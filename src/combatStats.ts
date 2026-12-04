@@ -27,11 +27,9 @@ export function combatSetConditions(sets:string[],conditions:CombatConditions):C
   return effects;
 }
 export type CharacterContext={characterId:string;eidolons:number;lightConeId?:string|null;superimposition?:number|null;gameData?:Pick<GameData,'light_cone_ranks'>};
-export function characterEidolonEffects(context:CharacterContext):CombatEffect[]{
-  // Explicitly verified character-specific sheet effect, not a general
-  // interpretation of free-form Eidolon descriptions.
-  if(context.characterId==='1505'&&context.eidolons>=2)
-    return [{stat:'CRIT DMG',value:36,source:'Evanescia E2: permanent CRIT DMG +36%'}];
+export function characterEidolonEffects(_context:CharacterContext):CombatEffect[]{
+  // Permanent Eidolons are handled in the sheet calculator. Combat-only
+  // Eidolon triggers require explicitly verified character-specific rules.
   return [];
 }
 export function conditionalConeEffects(context:CharacterContext,conditions:CombatConditions):CombatEffect[]{
