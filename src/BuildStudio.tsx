@@ -5,6 +5,7 @@ import {MAIN_STATS, SUBSTAT_OPTIONS, PERCENT_STATS, normalizeStat, readSubstats,
 import {mainStatValue, mainStatText} from './relicMainStats';
 import {GAME_DATA_ROOT, GAME_ART_ROOT, calculateSheet, effectiveAscension, legalAscension, matchGameCone, sheetStatText, userAscension, type GameData} from './hsrStats';
 import {isStatTrace,unlockedTraceIds,type TraceTreeNode} from './hsrEffects';
+import {calculateCombat,COMBAT_STATS,DEFAULT_CONDITIONS,type CombatBuff,type CombatConditions,type CombatStat} from './combatStats';
 
 type Row = {id:string;[key:string]:unknown};
 type Character = Row & {name:string;level?:number|null;eidolons?:number|null;path?:string|null;element?:string|null;trace_levels?:unknown;progress?:unknown};
@@ -45,6 +46,9 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const [editingItem,setEditingItem]=useState<string>('');
   const [form,setForm]=useState<Record<string,string>>({});
   const [optimizer,setOptimizer]=useState(false);
+  const [combatVisible,setCombatVisible]=useState(false);
+  const [combatConditions,setCombatConditions]=useState<CombatConditions>(DEFAULT_CONDITIONS);
+  const [combatBuffs,setCombatBuffs]=useState<CombatBuff[]>([]);
   const [busy,setBusy]=useState(false);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
@@ -61,6 +65,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     setLoading(false);
   },[userId,accountId]);
   useEffect(()=>{setSelected('');setModal(null);void reload();},[reload]);
+  useEffect(()=>{setCombatVisible(false);setCombatConditions({...DEFAULT_CONDITIONS});setCombatBuffs([]);},[selected,accountId]);
   useEffect(()=>{
     const controller=new AbortController();
     const read=async(name:string)=>{
@@ -97,6 +102,8 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const coneAscension=cone?effectiveAscension(Number(cone.level),userAscension(coneMeta.ascension)):null;
   const calculated=gameData&&character?calculateSheet({catalogue:gameData,characterName:character.name,level:Number(character.level),characterAscension:charAscension,coneName:cone?.name,coneLevel:cone?.level,coneAscension,coneSuperimposition:cone?.superimposition,traceLevels:character.trace_levels,relics:equippedRelics}):null;
   const computedSheet=calculated?.stats||[];
+  const combatResult=calculated?calculateCombat(calculated,equippedRelics.map(r=>r.set_name),combatConditions,combatBuffs):null;
+  const presentSets=(name:string,count:number)=>equippedRelics.filter(r=>simplify(r.set_name)===simplify(name)).length>=count;
   const statNodes=(gameData&&metadata?.id?metadata.id:null)?(gameData?.characters[metadata!.id]?.skill_trees||[]).map(id=>gameData?.character_skill_trees[id]).filter((node):node is TraceTreeNode=>!!node&&isStatTrace(node))||[]:[];
   const unlocked=unlockedTraceIds(character?.trace_levels);
   const calcReason=!gameData?'Game-data catalogue unavailable':!character?'No selected character':!calculated?'Missing compatible character/Light Cone data, level or ascension stage':'Base and equipment formulas available';
@@ -306,8 +313,58 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
           <p>Stat trace nodes are unavailable until this character is found in the pinned game catalogue.</p>}
         </div>
         <div className="studio-panel studio-team-context">
-          <div className="studio-card-header"><span><Users size={14}/> TEAM & COMBAT CONTEXT</span><span className="studio-honest-tag">Not simulated</span></div>
-          <p>Team buffs, combat stats and damage calculations will appear here after the calculation engine is validated. No invented DPS scores.</p>
+          <div className="studio-card-header"><span><Users size={14}/> COMBAT STAT SCENARIO</span><span className="studio-honest-tag">Interactive preview</span></div>
+          <p>Compare sheet stats with explicitly selected battle conditions and entered buffs. This is a stat preview—not a damage simulation or a full character rotation engine.</p>
+          <button className="studio-opt-toggle studio-combat-open" onClick={()=>setCombatVisible(v=>!v)}>
+            <BarChart3 size={16}/>{combatVisible?'Close combat stat comparison':'Open combat stat comparison'}<ChevronDown size={16}/>
+          </button>
+          {combatVisible&&<div className="studio-combat-editor">
+            {!calculated?<p className="studio-help">Combat comparison requires a calculated sheet. Verify the character, Light Cone, and ascension fields first.</p>:<>
+              <div className="studio-combat-conditions">
+                <strong>Available set conditions</strong>
+                {presentSets('Longevous Disciple',4)&&<label>Longevous Disciple active stacks
+                  <select value={combatConditions.longevousStacks} onChange={e=>setCombatConditions(c=>({...c,longevousStacks:Number(e.target.value)}))}>
+                    {[0,1,2].map(n=><option key={n} value={n}>{n} stack{n===1?'':'s'}</option>)}
+                  </select>
+                </label>}
+                {presentSets('Pioneer Diver of Dead Waters',4)&&<label><input type="checkbox" checked={combatConditions.pioneerTriggered} onChange={e=>setCombatConditions(c=>({...c,pioneerTriggered:e.target.checked}))}/> Pioneer 4-piece proc active</label>}
+                {presentSets('Izumo Gensei and Takama Divine Realm',2)&&<label><input type="checkbox" checked={combatConditions.izumoSamePath} onChange={e=>setCombatConditions(c=>({...c,izumoSamePath:e.target.checked}))}/> Same-path ally on team (Izumo)</label>}
+                {presentSets('The Wondrous BananAmusement Park',2)&&<label><input type="checkbox" checked={combatConditions.bananaSummon} onChange={e=>setCombatConditions(c=>({...c,bananaSummon:e.target.checked}))}/> Wearer's summon present (BananAmusement)</label>}
+                {!['Longevous Disciple','Pioneer Diver of Dead Waters','Izumo Gensei and Takama Divine Realm','The Wondrous BananAmusement Park'].some((name,i)=>presentSets(name,i<2?4:2))&&<p>No supported conditional set toggle for your currently equipped relics.</p>}
+              </div>
+              <div className="studio-combat-buffs">
+                <div className="studio-card-header"><span>USER-ENTERED BUFFS</span><button onClick={()=>setCombatBuffs(b=>[...b,{id:crypto.randomUUID(),label:'Custom buff',stat:'ATK%',value:0,enabled:true}])}><Plus size={14}/> Add buff</button></div>
+                {combatBuffs.map(buff=><div className="studio-combat-buff" key={buff.id}>
+                  <label><input aria-label="Enable buff" type="checkbox" checked={buff.enabled} onChange={e=>setCombatBuffs(b=>b.map(x=>x.id===buff.id?{...x,enabled:e.target.checked}:x))}/></label>
+                  <input aria-label="Buff name" placeholder="Source / buff name" value={buff.label} onChange={e=>setCombatBuffs(b=>b.map(x=>x.id===buff.id?{...x,label:e.target.value}:x))}/>
+                  <select aria-label="Affected stat" value={buff.stat} onChange={e=>setCombatBuffs(b=>b.map(x=>x.id===buff.id?{...x,stat:e.target.value as CombatStat}:x))}>
+                    {COMBAT_STATS.map(stat=><option key={stat} value={stat}>{stat}</option>)}
+                  </select>
+                  <input aria-label="Buff value" type="number" step="any" value={buff.value} onChange={e=>setCombatBuffs(b=>b.map(x=>x.id===buff.id?{...x,value:e.target.value===''?NaN:Number(e.target.value)}:x))}/>
+                  <button aria-label="Remove buff" title="Remove buff" onClick={()=>setCombatBuffs(b=>b.filter(x=>x.id!==buff.id))}><X size={15}/></button>
+                </div>)}
+                <p>Enter actual percentage points (e.g. ATK% 40) or flat stat values. Buffs are temporary and do not change Supabase or your normal sheet.</p>
+              </div>
+              <div className="studio-combat-compare">
+                <strong>Sheet vs Combat</strong>
+                <div className="studio-combat-compare-header"><span>Stat</span><span>Sheet</span><span>Combat</span></div>
+                {combatResult?.stats.map(row=>{
+                  const sheetValue=calculated.stats.find(stat=>stat.stat===row.stat)?.value??0;
+                  const changed=Math.abs(sheetValue-row.value)>0.00001;
+                  return <div className={'studio-combat-compare-row '+(changed?'changed':'')} key={row.stat}>
+                    <span>{row.stat}</span><span>{sheetStatText(row.stat,sheetValue)}</span><strong>{sheetStatText(row.stat,row.value)}</strong>
+                  </div>;
+                })}
+              </div>
+              {!!combatResult?.errors.length&&<div className="alert error">{combatResult.errors.join(' · ')}</div>}
+              <div className="studio-combat-sources">
+                <strong>Applied combat effects</strong>
+                {combatResult?.effects.length?combatResult.effects.map((effect,i)=><div key={i}>{effect.source}: {effect.stat} {effect.value>0?'+':''}{effect.value}</div>):<p>No scenario bonuses enabled. Combat and sheet stats match.</p>}
+              </div>
+              <button className="ghost" onClick={()=>{setCombatConditions({...DEFAULT_CONDITIONS});setCombatBuffs([]);}}>Reset combat scenario</button>
+              <p className="studio-calculation-note">Preview only. Buffs are additive within their stat category; no damage, enemy resistance, stacking restrictions, timing, teammate mechanics, or conditional Light Cone triggers are automatically inferred. Values use recorded relic precision.</p>
+            </>}
+          </div>}
         </div>
         <div className="studio-panel studio-targets">
           <div className="studio-card-header"><span><Target size={14}/> BUILD TARGETS</span><button onClick={openBuild}><Pencil size={14}/> Edit</button></div>
