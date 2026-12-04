@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import Auth from './Auth';
+import DataManager from './DataManager';
 import { Orbit, LayoutDashboard, Layers, Users, BookOpen, SlidersHorizontal, FlaskConical, Map, Plus, Pencil, Copy, Download, Upload, Trash2, Check, X, CloudOff } from 'lucide-react';
 
 type Team = { id: string; name: string; members: string[] };
@@ -9,7 +10,7 @@ type GameAccount = { id: string; name: string; teams: Team[]; createdAt: string 
 type CloudAccount = { id: string; user_id: string; name: string; created_at: string };
 const TEAMS_KEY = 'pathbound-local-teams-v1';
 const readTeams = (): Record<string, Team[]> => { try { return JSON.parse(localStorage.getItem(TEAMS_KEY) || '{}'); } catch { return {}; } };
-type View = 'overview' | 'teams' | 'suggested' | 'builds' | 'combat' | 'roadmap';
+type View = 'overview' | 'characters' | 'cones' | 'relics' | 'teams' | 'suggested' | 'builds' | 'combat' | 'roadmap';
 const STORE_KEY = 'pathbound-v2-prototype-v1';
 const makeId = () => crypto.randomUUID();
 const safeAccounts = (value: unknown): GameAccount[] => {
@@ -18,6 +19,9 @@ const safeAccounts = (value: unknown): GameAccount[] => {
 };
 const navigation: {id: View; label: string; icon: typeof Orbit}[] = [
   {id:'overview',label:'Account Overview',icon:LayoutDashboard},
+  {id:'characters',label:'Characters',icon:Layers},
+  {id:'cones',label:'Light Cones',icon:BookOpen},
+  {id:'relics',label:'Relic Inventory',icon:SlidersHorizontal},
   {id:'teams',label:'Teams',icon:Users},
   {id:'suggested',label:'Suggested Builds',icon:BookOpen},
   {id:'builds',label:'My Builds',icon:SlidersHorizontal},
@@ -166,21 +170,25 @@ export default function App() {
       <div className="brand"><Orbit size={30}/><div><strong>PATHBOUND</strong><small>BUILD PLANNER / V2 FOUNDATION</small></div></div>
       <div className="account-pick"><label>GAME ACCOUNT</label><select value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Select an account</option>{accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select><button className="ghost full" onClick={addAccount} disabled={busy}><Plus size={16}/> Add Game Account</button></div>
       <nav>{navigation.map(n=><button className={view===n.id?'nav active':'nav'} onClick={()=>setView(n.id)} key={n.id}><n.icon size={18}/>{n.label}</button>)}</nav>
-      <div className="sidebar-footer"><Check size={16}/> Game accounts synced · Teams local</div>
+      <div className="sidebar-footer"><Check size={16}/> Supabase cloud data · Phase 3</div>
     </aside>
     <main>
       <header><div><span className="eyebrow">PATHBOUND / {view.replace('-',' ').toUpperCase()}</span><h1>{navigation.find(n=>n.id===view)?.label}</h1></div><div className="session-actions"><span className="status">{session.user.email}</span><button className="ghost" onClick={()=>void supabase?.auth.signOut()}>Sign out</button></div></header>
-      <div className="alert"><Check size={18}/><span><b>Cloud connected:</b> Your game account names are saved securely in Supabase and sync when you sign in on other devices. Team presets are still local to this browser. Relics, builds and combat calculations are upcoming features.</span></div>
+      <div className="alert"><Check size={18}/><span><b>Phase 3 cloud tools:</b> Game accounts, characters, teams, builds, relics, Light Cones and roadmap entries can now be managed in Supabase. The original HTML dashboard migration is planned for Phase 4; there's no need to manually recreate your original data.</span></div>
       {error&&<div className="alert error" role="alert">{error}<button className="ghost" onClick={()=>setError('')}>Dismiss</button></div>}
       {notice&&<div className="notice"><Check size={16}/>{notice}<button onClick={()=>setNotice('')} aria-label="Dismiss"><X size={14}/></button></div>}
       {view==='overview' && <section><div className="section-title"><div><h2>My Game Accounts</h2><p>Each game account will have independent characters, relics, builds and teams.</p></div><button className="primary" disabled={busy} onClick={addAccount}><Plus size={17}/> Add Game Account</button></div>
-        {loading?<div className="empty">Loading your game accounts…</div>:accounts.length===0?<div className="empty"><Layers size={40}/><h3>No game accounts yet</h3><p>Create an account to test the new multi-account structure. Your personal profiles have not been placed in the public code.</p></div>:<div className="account-grid">{accounts.map(a=><article className="panel" key={a.id}><div className="panel-top"><span className="account-avatar"><Orbit/></span><button className="ghost" title="Rename account" onClick={()=>renameAccount(a)}><Pencil size={16}/></button></div><h3>{a.name}</h3><p>{a.teams.length} team preset{a.teams.length!==1?'s':''}</p><button className="ghost" onClick={()=>{setSelected(a.id);setView('teams');}}>Manage teams →</button></article>)}</div>}
+        {loading?<div className="empty">Loading your game accounts…</div>:accounts.length===0?<div className="empty"><Layers size={40}/><h3>No game accounts yet</h3><p>Your original HSR game accounts will be imported privately in Phase 4. You don't need to recreate them manually.</p></div>:<div className="account-grid">{accounts.map(a=><article className="panel" key={a.id}><div className="panel-top"><span className="account-avatar"><Orbit/></span><button className="ghost" title="Rename account" onClick={()=>renameAccount(a)}><Pencil size={16}/></button></div><h3>{a.name}</h3><p>Private cloud account · Phase 3 management ready</p><button className="ghost" onClick={()=>{setSelected(a.id);setView('teams');}}>Manage teams →</button></article>)}</div>}
         <div className="tool-row">{legacyAccounts.length>0&&<button className="ghost" onClick={importLegacy}><Upload size={16}/> Migrate old browser accounts</button>}<button className="ghost" onClick={exportAccounts}><Download size={16}/> Export account backup</button><button className="ghost" onClick={()=>setImportOpen(v=>!v)}><Upload size={16}/> Import Account</button></div>
         {importOpen&&<div className="panel"><h3>Import account profiles</h3><p>Paste a PATHBOUND JSON backup. Imports create new cloud game accounts and never overwrite existing ones; team presets are saved locally until team syncing is available.</p><textarea rows={6} value={importText} onChange={e=>{setImportText(e.target.value);setPendingImport([]);}} placeholder='Paste exported Pathbound JSON here'/><div className="tool-row"><button className="ghost" onClick={stageImport}>Preview import</button>{pendingImport.length>0&&<button className="primary" disabled={busy} onClick={()=>void confirmImport()}>Confirm import of {pendingImport.length} account(s)</button>}</div>{pendingImport.length>0&&<p>Accounts to add: {pendingImport.map(a=>a.name).join(', ')}</p>}{importError&&<p className="error">{importError}</p>}</div>}
       </section>}
-      {view==='teams'&&<section><div className="section-title"><div><h2>{active?active.name+' · Teams':'Teams'}</h2><p>Duplicate a composition without duplicating owned gear.</p></div><button className="primary" onClick={addTeam} disabled={!active}><Plus size={17}/> New team</button></div>{!active?<div className="empty">Add a game account first.</div>:active.teams.length===0?<div className="empty">No team presets in this account yet.</div>:<div className="account-grid">{active.teams.map(t=><article className="panel" key={t.id}><h3>{t.name}</h3><p>{t.members.length? t.members.join(' · '):'Empty composition'}</p><div className="tool-row"><button className="ghost" onClick={()=>duplicateTeam(t)}><Copy size={15}/> Duplicate Team</button><button className="ghost" title="Delete team" onClick={()=>deleteTeam(t)}><Trash2 size={15}/></button></div></article>)}</div>}</section>}
-      {view!=='overview'&&view!=='teams'&&<section className="empty"><FlaskConical size={42}/><h3>{navigation.find(n=>n.id===view)?.label} — being built</h3><p>This dedicated view is reserved for the upcoming migration. No estimated combat stats will be displayed until the calculation engine is validated against game data.</p></section>}
-      <footer>Pathbound v0.2 cloud accounts · Not affiliated with HoYoverse</footer>
+      {view!=='overview'&&view!=='suggested'&&view!=='combat'&&(active&&session?
+        <DataManager key={active.id+'-'+view} userId={session.user.id} accountId={active.id}
+          table={view==='characters'?'characters':view==='cones'?'light_cones':view==='relics'?'relics':
+            view==='teams'?'teams':view==='builds'?'character_builds':'roadmap_tasks'}/>:
+        <div className="empty"><h3>No game account selected</h3><p>Existing HSR accounts will be added through the private HTML migration in Phase 4.</p></div>)}
+      {(view==='suggested'||view==='combat')&&<section className="empty"><FlaskConical size={42}/><h3>{navigation.find(n=>n.id===view)?.label} — planned</h3><p>These features require verified game calculation data. Unsupported stat predictions will not be shown.</p></section>}
+      <footer>Pathbound v0.3 cloud management · Not affiliated with HoYoverse</footer>
     </main>
   </div>;
 }
