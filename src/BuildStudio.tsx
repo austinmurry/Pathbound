@@ -7,6 +7,7 @@ import {GAME_DATA_ROOT, GAME_ART_ROOT, calculateSheet, effectiveAscension, legal
 import {isStatTrace,unlockedTraceIds,type TraceTreeNode} from './hsrEffects';
 import HsrCatalogue from './HsrCatalogue';
 import {calculateCombat,COMBAT_STATS,DEFAULT_CONDITIONS,sanitizeScenario,type CombatBuff,type CombatConditions,type CombatStat} from './combatStats';
+import {COMBAT_RULES,type RuleCondition} from './effectRules';
 import {getTeamAbilities,calculateTeamEffects,readTeamAbilityState,resolveTeamMembers,type TeamAbility} from './teamBuffs';
 
 type Row = {id:string;[key:string]:unknown};
@@ -146,7 +147,10 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   }
   const teamEffects=gameData?calculateTeamEffects({targetId:selected,abilities:teamAbilities,data:gameData,casterStats}):{effects:[],otherEffects:[],warnings:[]};
   const combatResult=calculated?calculateCombat(calculated,equippedRelics.map(r=>r.set_name),combatConditions,combatBuffs,{characterId:calculated.character.id,eidolons:Number(character?.eidolons)||0,lightConeId:calculated.lightCone?.id,superimposition:cone?.superimposition,lightConePathEligible:!calculated.lightCone||calculated.lightCone.path===calculated.character.path,gameData:gameData||undefined},teamEffects.effects):null;
-  const presentSets=(name:string,count:number)=>equippedRelics.filter(r=>simplify(r.set_name)===simplify(name)).length>=count;
+  const availableCombatRules=COMBAT_RULES.filter(rule=>rule.source==='relic'
+    ?equippedRelics.filter(r=>simplify(r.set_name)===simplify(rule.sourceId)).length>=(rule.requiredPieces||2)
+    :calculated?.lightCone?.id===rule.sourceId&&calculated.lightCone.path===calculated.character.path);
+  const setCombatCondition=(condition:RuleCondition,value:boolean|number)=>setCombatConditions(prev=>({...prev,[condition]:value}));
   const statNodes=(gameData&&metadata?.id?metadata.id:null)?(gameData?.characters[metadata!.id]?.skill_trees||[]).map(id=>gameData?.character_skill_trees[id]).filter((node):node is TraceTreeNode=>!!node&&isStatTrace(node))||[]:[];
   const unlocked=unlockedTraceIds(character?.trace_levels);
   const calcReason=!gameData?'Game-data catalogue unavailable':!character?'No selected character':!calculated?'Missing compatible character/Light Cone data, level or ascension stage':'Base and equipment formulas available';
@@ -428,20 +432,15 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
             {!calculated?<p className="studio-help">Combat comparison requires a calculated sheet. Verify the character, Light Cone, and ascension fields first.</p>:<>
               <div className="studio-combat-conditions">
                 <strong>Supported relic & Light Cone conditions</strong>
-                {presentSets('Longevous Disciple',4)&&<label>Longevous Disciple active stacks
-                  <select value={combatConditions.longevousStacks} onChange={e=>setCombatConditions(c=>({...c,longevousStacks:Number(e.target.value)}))}>
-                    {[0,1,2].map(n=><option key={n} value={n}>{n} stack{n===1?'':'s'}</option>)}
-                  </select>
-                </label>}
-                {presentSets('Pioneer Diver of Dead Waters',4)&&<label><input type="checkbox" checked={combatConditions.pioneerTriggered} onChange={e=>setCombatConditions(c=>({...c,pioneerTriggered:e.target.checked}))}/> Pioneer 4-piece proc active</label>}
-                {presentSets('Izumo Gensei and Takama Divine Realm',2)&&<label><input type="checkbox" checked={combatConditions.izumoSamePath} onChange={e=>setCombatConditions(c=>({...c,izumoSamePath:e.target.checked}))}/> Same-path ally on team (Izumo)</label>}
-                {presentSets('The Wondrous BananAmusement Park',2)&&<label><input type="checkbox" checked={combatConditions.bananaSummon} onChange={e=>setCombatConditions(c=>({...c,bananaSummon:e.target.checked}))}/> Wearer's summon present (BananAmusement)</label>}
-                {calculated.lightCone?.id==='21003'&&<label><input type="checkbox" checked={combatConditions.onlySilenceFewEnemies} onChange={e=>setCombatConditions(c=>({...c,onlySilenceFewEnemies:e.target.checked}))}/> Only Silence Remains: 2 or fewer enemies present</label>}
-                {calculated.lightCone?.id==='24001'&&<>
-                  <label><input type="checkbox" checked={combatConditions.cruisingLowHp} onChange={e=>setCombatConditions(c=>({...c,cruisingLowHp:e.target.checked}))}/> Cruising: current target HP 50% or lower</label>
-                  <label><input type="checkbox" checked={combatConditions.cruisingDefeat} onChange={e=>setCombatConditions(c=>({...c,cruisingDefeat:e.target.checked}))}/> Cruising: enemy recently defeated (2 turns)</label>
-                </>}
-                {!['Longevous Disciple','Pioneer Diver of Dead Waters','Izumo Gensei and Takama Divine Realm','The Wondrous BananAmusement Park'].some((name,i)=>presentSets(name,i<2?4:2))&&<p>No supported conditional relic-set toggle for your current equipment. Certain Light Cones expose separate trigger controls.</p>}
+                {availableCombatRules.map(rule=><label key={rule.id}>
+                   {rule.operation==='stacked'?<>{rule.title}<select value={Number(combatConditions[rule.condition])||0} onChange={e=>setCombatCondition(rule.condition,Number(e.target.value))}>
+                     {Array.from({length:(rule.maxStacks||1)+1},(_,i)=>i).map(n=><option key={n} value={n}>{n} stack{n===1?'':'s'}</option>)}
+                   </select></>:<>
+                     <input type="checkbox" checked={combatConditions[rule.condition]===true} onChange={e=>setCombatCondition(rule.condition,e.target.checked)}/>
+                     {rule.title}{rule.duration?' · '+rule.duration:''}
+                   </>}
+                 </label>)}
+                 {availableCombatRules.length===0&&<p>No supported conditional rule for your currently equipped relics or Light Cone. Unsupported effects are not assumed active.</p>}
               </div>
               <div className="studio-combat-preset">
                 <div className="studio-card-header"><span><Users size={14}/> TEAM-BUFF PRESET</span><span className="studio-honest-tag">Cloud-saved on this build</span></div>
