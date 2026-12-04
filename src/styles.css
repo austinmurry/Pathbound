@@ -182,3 +182,17 @@
 @media(max-width:1350px){.studio-three{grid-template-columns:minmax(190px,.9fr) minmax(230px,1fr);gap:10px}.studio-right{grid-column:1/-1}.studio-relic-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.studio-art-panel,.studio-character-art,.studio-art-fallback{height:520px;min-height:520px}}
 @media(max-width:900px){.app:has(.studio-v2) .sidebar{width:100%}.studio-three{grid-template-columns:1fr 1fr}.studio-relic-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.studio-topbar{flex-wrap:wrap}}
 @media(max-width:560px){.studio-three{grid-template-columns:1fr}.studio-right{grid-column:auto}.studio-art-panel,.studio-character-art,.studio-art-fallback{height:360px;min-height:360px}.studio-relic-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.studio-relic-card{min-height:240px;padding:10px}.studio-relic-subs div{font-size:10px}.studio-top-actions{width:100%}.studio-top-actions .studio-search{flex:1;min-width:0}.studio-form-grid{grid-template-columns:1fr}}
+
+/* Structured relic editor and truthful automatic relic-only contribution panel */
+.studio-bonuses{margin-bottom:8px;padding:13px;background:linear-gradient(155deg,#272b49,#151d34);border-color:#615785}
+.studio-bonuses .studio-stat-list{margin-top:12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
+.studio-bonuses .studio-stat-list>div{padding:7px 0}
+.studio-calculation-note{font-size:10px!important;line-height:1.55;color:#a5a9c4;margin:13px 0 0!important}
+.studio-editor-substats{grid-column:1/-1;border-top:1px solid #445173;padding-top:16px;margin-top:2px}
+.studio-editor-substats h4{font-size:14px;margin:0 0 7px;color:#e8ddff}
+.studio-editor-substats p{font-size:11px;margin:0 0 14px}
+.studio-substat-row{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:10px;margin-bottom:12px}
+.studio-substat-row label{display:flex;flex-direction:column;gap:8px;min-width:0;font-size:11px;color:#c6d0e9}
+.studio-substat-row select,.studio-substat-row input{width:100%;min-width:0;margin:0;padding:11px;border:1px solid #4b5578;background:#111a30;color:#fff;border-radius:7px}
+.studio-substat-row input:disabled{opacity:.4}
+@media(max-width:560px){.studio-bonuses .studio-stat-list{grid-template-columns:1fr}.studio-substat-row{grid-template-columns:1.5fr 1fr;gap:7px}}
