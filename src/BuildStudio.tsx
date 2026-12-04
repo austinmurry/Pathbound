@@ -190,11 +190,11 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
         }
         const table=isCone?'light_cones':'relics';
         const result=editingItem?await supabase.from(table).update(payload).eq('id',editingItem).eq('user_id',userId).eq('game_account_id',accountId):
-          await supabase.from(table).insert({...payload,user_id:userId,game_account_id:accountId,equipped_character_id:selected});
+          await supabase.from(table).insert({...payload,user_id:userId,game_account_id:accountId,equipped_character_id:current?null:selected});
         failed=result.error;
       }
       if(failed)throw Error(failed.message);
-      await reload();setModal(null);setNotice('Changes saved to your private cloud account.');
+      await reload();setModal(null);setNotice(editMode==='new'&&isEquipment&&current?'Item saved to inventory without replacing your currently equipped item. Open this slot to equip the new one.':'Changes saved to your private cloud account.');
     }catch(err){setError(err instanceof Error?err.message:'Save failed');}
     finally{setBusy(false);}
   };
