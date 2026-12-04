@@ -1,4 +1,5 @@
 name: Deploy Pathbound to GitHub Pages
+# Rebuild on push to incorporate updated Supabase environment configuration.
 on:
   push:
     branches: [main]
