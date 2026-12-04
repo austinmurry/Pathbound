@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import ts from 'typescript';
+import {readFileSync} from 'node:fs';
+
+// This project runs its production build via TypeScript. Unit-test the pure
+// combat module without requiring a browser or Supabase connection.
+const source=readFileSync(new URL('../src/combatStats.ts',import.meta.url),'utf8');
+const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const {calculateCombat,combatSetConditions,DEFAULT_CONDITIONS}=await import('data:text/javascript;charset=utf-8,'+encodeURIComponent(compiled));
+const sheet={
+  stats:[{stat:'HP',value:3000},{stat:'ATK',value:2000},{stat:'DEF',value:1000},{stat:'SPD',value:134},{stat:'CRIT Rate',value:70},{stat:'CRIT DMG',value:130}],
+  rawStats:[{stat:'HP',value:3000.2},{stat:'ATK',value:2000.6},{stat:'DEF',value:1000.8},{stat:'SPD',value:134},{stat:'CRIT Rate',value:70},{stat:'CRIT DMG',value:130}],
+  base:[{stat:'HP',value:1500},{stat:'ATK',value:1000},{stat:'DEF',value:600},{stat:'SPD',value:100}]
+};
+const read=(result,stat)=>result.stats.find(v=>v.stat===stat)?.value;
+test('combat buffs do not mutate original sheet',()=>{
+  const before=structuredClone(sheet);
+  const result=calculateCombat(sheet,[],DEFAULT_CONDITIONS,[{id:'1',label:'ATK buff',stat:'ATK%',value:40,enabled:true}]);
+  assert.equal(read(result,'ATK'),2400);
+  assert.deepEqual(sheet,before);
+});
+test('percentage buffs scale combined base, not total stat',()=>{
+  const result=calculateCombat(sheet,[],DEFAULT_CONDITIONS,[{id:'1',label:'HP buff',stat:'HP%',value:20,enabled:true}]);
+  assert.equal(read(result,'HP'),3300);
+});
+test('SPD percentage scales base and flat speed adds separately',()=>{
+  const result=calculateCombat(sheet,[],DEFAULT_CONDITIONS,[
+    {id:'1',label:'SPD percent',stat:'SPD%',value:6,enabled:true},
+    {id:'2',label:'Flat SPD',stat:'SPD',value:5,enabled:true}
+  ]);
+  assert.equal(read(result,'SPD'),145);
+});
+test('only matching complete equipment sets activate conditions',()=>{
+  const full=Array(4).fill('Longevous Disciple');
+  assert.equal(combatSetConditions(full,{...DEFAULT_CONDITIONS,longevousStacks:2})[0].value,16);
+  assert.equal(combatSetConditions(full.slice(0,3),{...DEFAULT_CONDITIONS,longevousStacks:2}).length,0);
+  assert.equal(combatSetConditions(['Izumo Gensei and Takama Divine Realm','Izumo Gensei and Takama Divine Realm'],{...DEFAULT_CONDITIONS,izumoSamePath:true})[0].value,12);
+});
+test('conditional set stats and manual critical buffs add to sheet',()=>{
+  const result=calculateCombat(sheet,Array(4).fill('Pioneer Diver of Dead Waters'),{...DEFAULT_CONDITIONS,pioneerTriggered:true},[
+    {id:'1',label:'Ally buff',stat:'CRIT Rate',value:20,enabled:true},
+    {id:'2',label:'Disabled',stat:'CRIT DMG',value:99,enabled:false}
+  ]);
+  assert.equal(read(result,'CRIT Rate'),94);
+  assert.equal(read(result,'CRIT DMG'),130);
+});
+test('invalid buffs are rejected instead of changing displayed totals',()=>{
+  const result=calculateCombat(sheet,[],DEFAULT_CONDITIONS,[{id:'bad',label:'invalid',stat:'ATK%',value:Infinity,enabled:true}]);
+  assert.equal(read(result,'ATK'),2000);
+  assert.equal(result.errors.length,1);
+});
