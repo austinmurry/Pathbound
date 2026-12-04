@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeftRight, BarChart3, Check, ChevronDown, CircleHelp, Gem, Pencil, Plus, RefreshCw, Search, Settings2, ShieldCheck, Sparkles, Sword, Target, Users, X } from 'lucide-react';
 import { supabase } from './supabase';
+import {MAIN_STATS, SUBSTAT_OPTIONS, PERCENT_STATS, normalizeStat, readSubstats, validateRelic, relicContributions, formatStat} from './relicRules';
 
 type Row = {id:string;[key:string]:unknown};
 type Character = Row & {name:string;level?:number|null;eidolons?:number|null;path?:string|null;element?:string|null;trace_levels?:unknown};
@@ -31,6 +32,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const [relics,setRelics]=useState<Relic[]>([]);
   const [builds,setBuilds]=useState<Build[]>([]);
   const [catalogue,setCatalogue]=useState<CatalogueCharacter[]>([]);
+  const [relicSets,setRelicSets]=useState<string[]>([]);
   const [selected,setSelected]=useState('');
   const [query,setQuery]=useState('');
   const [modal,setModal]=useState<Modal>(null);
@@ -57,6 +59,16 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   useEffect(()=>{
     const controller=new AbortController();
     fetch(INDEX,{signal:controller.signal}).then(r=>r.ok?r.json():Promise.reject()).then((x:Record<string,CatalogueCharacter>)=>setCatalogue(Object.values(x))).catch(()=>{});
+    // A game-data catalogue supplies actual set names. Preserve existing saved
+    // names as options if the upstream index is unavailable.
+    fetch('https://vizualabstract.github.io/StarRailStaticAPI/db/en/relic_sets.json',{signal:controller.signal})
+      .then(r=>r.ok?r.json():Promise.reject())
+      .then((index:unknown)=>{
+        const entries=Array.isArray(index)?index:Object.values((index&&typeof index==='object')?index:{});
+        const names=entries.map(v=>v&&typeof v==='object'&&'name' in v?(v as {name:unknown}).name:null)
+          .filter((v):v is string=>typeof v==='string'&&v.length>0);
+        setRelicSets(Array.from(new Set(names)).sort());
+      }).catch(()=>{});
     return ()=>controller.abort();
   },[]);
   useEffect(()=>{if(!characters.some(c=>c.id===selected))setSelected(characters[0]?.id||'');},[characters,selected]);
@@ -71,6 +83,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const build=builds.find(b=>b.character_id===selected);
   const stats=statLines(build?.sheet_stats);
   const targets=statLines(build?.target_stats);
+  const bonuses=relicContributions(relics.filter(r=>r.equipped_character_id===selected));
   const isEquipment=modal!==null&&modal!=='progress'&&modal!=='build';
   const available=modal==='cone'?cones:relics.filter(r=>r.slot===modal);
   const current=modal==='cone'?cone:modal&&isEquipment?equipped(modal):undefined;
@@ -99,14 +112,40 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     const isCone=modal==='cone';
     setEditingItem(item?.id||'');
     setEditMode(item?'edit':'new');
-    setForm(isCone?{
+    const chosen=modal==='cone'?'head':modal;
+    const oldMain=normalizeStat((item as Relic|null)?.main_stat);
+    const allowed=MAIN_STATS[chosen as keyof typeof MAIN_STATS];
+    const oldSubs=readSubstats((item as Relic|null)?.substats);
+    const state:Record<string,string>=isCone?{
       name:(item as Cone|null)?.name||'',level:String(item?.level??''),superimposition:String((item as Cone|null)?.superimposition??1),
     }:{
-      set_name:(item as Relic|null)?.set_name||'',slot:modal,level:String(item?.level??0),
-      rarity:String((item as Relic|null)?.rarity??5),main_stat:(item as Relic|null)?.main_stat||'',
-      main_stat_value:String((item as Relic|null)?.main_stat_value??''),substats:printLines((item as Relic|null)?.substats)
-    });
+      set_name:(item as Relic|null)?.set_name||'',
+      slot:modal,
+      level:String(item?.level??0),
+      rarity:String((item as Relic|null)?.rarity??5),
+      main_stat:allowed.includes(oldMain as typeof allowed[number])?oldMain:allowed[0],
+      main_stat_value:String((item as Relic|null)?.main_stat_value??'')
+    };
+    oldSubs.forEach((sub,i)=>{state['sub'+i+'stat']=sub.stat;state['sub'+i+'value']=Number.isFinite(sub.value)?String(sub.value):'';});
+    setForm(state);
   };
+  const setMainStat=(stat:string)=>setForm(old=>{
+    const next={...old,main_stat:stat,main_stat_value:''};
+    for(let i=0;i<4;i++){
+      if(next['sub'+i+'stat']===stat){next['sub'+i+'stat']='';next['sub'+i+'value']='';}
+    }
+    return next;
+  });
+  const editorSubstats=()=>Array.from({length:4},(_,i)=>{
+    const stat=form['sub'+i+'stat']||'';
+    return <div className="studio-substat-row" key={i}>
+      <label><span>Substat {i+1}</span><select value={stat} onChange={e=>setForm(old=>({...old,['sub'+i+'stat']:e.target.value,['sub'+i+'value']:''}))}>
+        <option value="">Not set</option>
+        {SUBSTAT_OPTIONS.filter(x=>x===stat||(x!==form.main_stat&&!Array.from({length:4},(_,j)=>j).some(j=>j!==i&&form['sub'+j+'stat']===x))).map(x=><option value={x} key={x}>{x}{PERCENT_STATS.has(x)?' (%)':''}</option>)}
+      </select></label>
+      <label><span>Final value{PERCENT_STATS.has(stat)?' (%)':''}</span><input type="number" step="any" min="0" disabled={!stat} value={form['sub'+i+'value']||''} onChange={e=>setForm(old=>({...old,['sub'+i+'value']:e.target.value}))}/></label>
+    </div>;
+  });
   const number=(key:string,min:number,max:number,required=false)=>{
     const raw=form[key]?.trim()??'';
     if(!raw){if(required)throw Error(key+' is required');return null;}
@@ -137,10 +176,18 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
         }:{
           set_name:form.set_name?.trim(),slot:modal,level:number('level',0,15),rarity:number('rarity',2,5),
           main_stat:form.main_stat?.trim()||null,main_stat_value:form.main_stat_value?.trim()?Number(form.main_stat_value):null,
-          substats:parseLines(form.substats||'')
+          substats:Array.from({length:4},(_,i)=>({stat:form['sub'+i+'stat']||'',raw:form['sub'+i+'value']||''})).filter(x=>x.stat).map(x=>{
+            if(!x.raw.trim())throw Error('Enter a final value for '+x.stat);
+            return {stat:x.stat,value:Number(x.raw)};
+          })
         };
         if(!payload[isCone?'name':'set_name'])throw Error('Equipment name is required');
-        if(!isCone&&form.main_stat_value?.trim()&&!Number.isFinite(Number(form.main_stat_value)))throw Error('Main stat value must be numeric');
+        if(!isCone){
+          if(form.main_stat_value?.trim()&&!Number.isFinite(Number(form.main_stat_value)))throw Error('Main stat value must be numeric');
+          if(!form.main_stat_value?.trim())throw Error('Enter the relic main stat final value.');
+          if(number('rarity',2,5,true)===5 && (number('level',0,15,true)===15) && payload.substats.length!==4)throw Error('A fully enhanced five-star relic requires four substats.');
+          validateRelic(modal as keyof typeof MAIN_STATS,form.main_stat,payload.substats);
+        }
         const table=isCone?'light_cones':'relics';
         const result=editingItem?await supabase.from(table).update(payload).eq('id',editingItem).eq('user_id',userId).eq('game_account_id',accountId):
           await supabase.from(table).insert({...payload,user_id:userId,game_account_id:accountId,equipped_character_id:selected});
@@ -213,6 +260,12 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
           {stats.length?stats.map((s,i)=><div key={i}><span>{s.stat}</span><strong>{s.value||'—'}</strong></div>):
           <div className="studio-stats-empty"><BarChart3 size={22}/><p>No sheet stats recorded yet. Enter stats directly in Build Studio.</p><button className="ghost" onClick={openBuild}>Add recorded stats</button></div>}
         </div>
+        <div className="studio-panel studio-bonuses">
+          <div className="studio-card-header"><span><Gem size={14}/> EQUIPPED RELIC CONTRIBUTIONS</span><span className="studio-honest-tag">Auto-updated</span></div>
+          {bonuses.length?<div className="studio-stat-list">{bonuses.map(s=><div key={s.stat}><span>{s.stat}</span><strong>+{formatStat(s.stat,s.value)}</strong></div>)}</div>:
+            <p className="studio-help">Equip a relic and enter its main and substats to see automatic relic totals.</p>}
+          <p className="studio-calculation-note">These are added relic stat values, not complete character sheet totals. Character/Light Cone base stats, set effects and traces are excluded until verified.</p>
+        </div>
         <div className="studio-panel studio-traces">
           <div className="studio-card-header"><span>CHARACTER PROGRESSION</span><button onClick={openProgress}><Pencil size={14}/> Edit</button></div>
           <div className="studio-progress-metrics"><span>Level <b>{val(character.level)}</b></span><span>Eidolons <b>E{val(character.eidolons)}</b></span></div>
@@ -278,7 +331,20 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
               {!!current&&<button className="ghost" disabled={busy} onClick={()=>void assignGear(null)}>Unequip current</button>}</div>
           </>:<><p>{editingItem?'Update this inventory item.':'Create a new item and equip it to '+character.name+'.'} All changes are saved to Supabase.</p>
             <div className="studio-form-grid">{modal==='cone'?<>{field('name','Light Cone name')}{field('level','Level (1–80)','number')}{field('superimposition','Superimposition (1–5)','number')}</>:
-              <>{field('set_name','Relic set')}{field('level','Enhancement level (+0 to +15)','number')}{field('rarity','Rarity (2–5)','number')}{field('main_stat','Main stat')}{field('main_stat_value','Main stat value','number')}{field('substats','Substats (one per line: SPD: 4.6)','textarea')}</>}</div>
+              <>
+                <label className="studio-form-field wide"><span>Relic set</span><select value={relicSets.includes(form.set_name)?form.set_name:'__manual'} onChange={e=>setForm(old=>({...old,set_name:e.target.value==='__manual'?'':e.target.value}))}>
+                  <option value="__manual">Manual entry / unlisted set</option>
+                  {Array.from(new Set([...relicSets,...relics.map(x=>x.set_name).filter(Boolean)])).sort().map(name=><option value={name} key={name}>{name}</option>)}
+                </select></label>
+                {!relicSets.includes(form.set_name)&&field('set_name','Set name (unlisted or catalogue unavailable)')}
+                {field('level','Enhancement level (+0 to +15)','number')}
+                {field('rarity','Rarity (2–5)','number')}
+                <label className="studio-form-field"><span>Main stat</span><select value={form.main_stat||''} onChange={e=>setMainStat(e.target.value)}>
+                  {MAIN_STATS[modal as keyof typeof MAIN_STATS].map(stat=><option key={stat} value={stat}>{stat}{PERCENT_STATS.has(stat)?' (%)':''}</option>)}
+                </select></label>
+                {field('main_stat_value','Main stat final value'+(PERCENT_STATS.has(form.main_stat)?' (%)':''),'number')}
+                <div className="studio-editor-substats"><h4>Substats (up to 4)</h4><p>Choose each stat and enter its final value. Duplicate stats and the main stat are excluded.</p>{editorSubstats()}</div>
+              </>}</div>
             <div className="studio-drawer-actions"><button className="primary" disabled={busy} onClick={()=>void saveForm()}><Check size={16}/> Save {modal==='cone'?'Light Cone':'relic'}</button><button className="ghost" onClick={()=>{setEditMode('choose');setError('')}}>Back to inventory</button></div>
           </>}
         </>}
