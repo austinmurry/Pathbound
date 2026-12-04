@@ -28,7 +28,7 @@ export function legalAscension(level:number,stage:number):boolean {
   return Number.isInteger(level)&&Number.isInteger(stage)&&stage>=0&&stage<=6&&level>=min[stage]&&level<=max[stage];
 }
 export function effectiveAscension(level:number,explicit:unknown):number|null {
-  if(explicit!==null&&explicit!==undefined&&explicit!==''&&legalAscension(level,Number(explicit)))return Number(explicit);
+  if(explicit!==null&&explicit!==undefined&&explicit!=='')return legalAscension(level,Number(explicit))?Number(explicit):null;
   // Only 80 is unambiguously at ascension 6; level 1 is at ascension 0.
   if(level===80)return 6;
   if(level===1)return 0;
