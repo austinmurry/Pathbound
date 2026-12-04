@@ -6,7 +6,10 @@ import {readFileSync} from 'node:fs';
 // This project runs its production build via TypeScript. Unit-test the pure
 // combat module without requiring a browser or Supabase connection.
 const source=readFileSync(new URL('../src/combatStats.ts',import.meta.url),'utf8');
-const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const ruleSource=readFileSync(new URL('../src/effectRules.ts',import.meta.url),'utf8');
+const ruleJS=ts.transpileModule(ruleSource,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const ruleURL='data:text/javascript;charset=utf-8,'+encodeURIComponent(ruleJS);
+const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText.replace(/from ['"]\.\/effectRules['"]/,`from '${ruleURL}'`);
 const {calculateCombat,combatSetConditions,conditionalConeEffects,sanitizeScenario,DEFAULT_CONDITIONS}=await import('data:text/javascript;charset=utf-8,'+encodeURIComponent(compiled));
 const sheet={
   stats:[{stat:'HP',value:3000},{stat:'ATK',value:2000},{stat:'DEF',value:1000},{stat:'SPD',value:134},{stat:'CRIT Rate',value:70},{stat:'CRIT DMG',value:130}],
