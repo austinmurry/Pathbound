@@ -1,0 +1,67 @@
+// PATHBOUND / HSR relic validation and transparent relic-only stat contributions.
+// These calculations are NOT a complete character sheet: they exclude character
+// base stats, Light Cone base stats, traces and set bonuses.
+export type RelicSlot = 'head'|'hands'|'body'|'feet'|'sphere'|'rope';
+export type StatId = 'HP'|'ATK'|'DEF'|'HP%'|'ATK%'|'DEF%'|'SPD'|'CRIT Rate'|'CRIT DMG'|'Effect Hit Rate'|'Effect RES'|'Break Effect'|'Outgoing Healing Boost'|'Energy Regeneration Rate'|'Physical DMG'|'Fire DMG'|'Ice DMG'|'Lightning DMG'|'Wind DMG'|'Quantum DMG'|'Imaginary DMG';
+export type Substat = {stat:string;value:number};
+export type RelicLike = {slot:string;main_stat?:string|null;main_stat_value?:number|null;substats?:unknown};
+export const PERCENT_STATS = new Set<string>(['HP%','ATK%','DEF%','CRIT Rate','CRIT DMG','Effect Hit Rate','Effect RES','Break Effect','Outgoing Healing Boost','Energy Regeneration Rate','Physical DMG','Fire DMG','Ice DMG','Lightning DMG','Wind DMG','Quantum DMG','Imaginary DMG']);
+export const SUBSTAT_OPTIONS: StatId[]=['HP','HP%','ATK','ATK%','DEF','DEF%','SPD','CRIT Rate','CRIT DMG','Effect Hit Rate','Effect RES','Break Effect'];
+export const MAIN_STATS:Record<RelicSlot, StatId[]>={
+  head:['HP'],
+  hands:['ATK'],
+  body:['HP%','ATK%','DEF%','CRIT Rate','CRIT DMG','Outgoing Healing Boost','Effect Hit Rate'],
+  feet:['HP%','ATK%','DEF%','SPD'],
+  sphere:['HP%','ATK%','DEF%','Physical DMG','Fire DMG','Ice DMG','Lightning DMG','Wind DMG','Quantum DMG','Imaginary DMG'],
+  rope:['HP%','ATK%','DEF%','Break Effect','Energy Regeneration Rate']
+};
+const ALIASES:Record<string,string>={
+  'hp flat':'HP','flat hp':'HP','hp':'HP','hp percent':'HP%','hp%':'HP%',
+  'attack':'ATK','atk':'ATK','flat atk':'ATK','atk%':'ATK%','attack%':'ATK%',
+  'defense':'DEF','def':'DEF','def%':'DEF%','spd':'SPD','speed':'SPD',
+  'crit rate':'CRIT Rate','crit rate%':'CRIT Rate','crit dmg':'CRIT DMG','crit dmg%':'CRIT DMG',
+  'effect hit':'Effect Hit Rate','effect hit rate':'Effect Hit Rate','effect hit%':'Effect Hit Rate',
+  'effect res':'Effect RES','effect res%':'Effect RES','break effect':'Break Effect','break effect%':'Break Effect'
+};
+export const normalizeStat=(s:unknown):string=>{
+  const raw=String(s??'').trim();
+  return ALIASES[raw.toLowerCase()]??raw;
+};
+export function readSubstats(value:unknown):Substat[]{
+  if(!Array.isArray(value))return [];
+  return value.slice(0,4).map(v=>{
+    if(typeof v!=='object'||v===null)return {stat:'',value:NaN};
+    const row=v as Record<string,unknown>;
+    const stat=normalizeStat(row.stat??row.name??row.label);
+    const num=Number(row.value??row.amount);
+    return {stat,value:num};
+  });
+}
+export function validateRelic(slot:RelicSlot,main:string,substats:Substat[]){
+  if(!MAIN_STATS[slot].includes(main as StatId))throw Error(main+' is not a valid main stat for '+slot+'.');
+  if(substats.length>4)throw Error('A relic can have at most four substats.');
+  const used=new Set<string>();
+  for(const sub of substats){
+    if(!SUBSTAT_OPTIONS.includes(sub.stat as StatId))throw Error('Choose a valid substat.');
+    if(sub.stat===main)throw Error('A relic cannot repeat its main stat as a substat.');
+    if(used.has(sub.stat))throw Error('A relic cannot have duplicate substats.');
+    if(!Number.isFinite(sub.value)||sub.value<0)throw Error('Each substat needs a nonnegative numeric final value.');
+    used.add(sub.stat);
+  }
+}
+export function relicContributions(items:RelicLike[]):{stat:string;value:number}[]{
+  const total=new Map<string,number>();
+  for(const relic of items){
+    const main=normalizeStat(relic.main_stat);
+    const amount=Number(relic.main_stat_value);
+    if(main&&Number.isFinite(amount)&&relic.main_stat_value!=null)total.set(main,(total.get(main)||0)+amount);
+    for(const sub of readSubstats(relic.substats)){
+      if(sub.stat&&Number.isFinite(sub.value))total.set(sub.stat,(total.get(sub.stat)||0)+sub.value);
+    }
+  }
+  return Array.from(total.entries()).map(([stat,value])=>({stat,value:Math.round(value*10000)/10000}));
+}
+export function formatStat(stat:string,value:number){
+  const digits=stat==='SPD'?1:PERCENT_STATS.has(stat)?1:0;
+  return new Intl.NumberFormat('en-US',{minimumFractionDigits:digits,maximumFractionDigits:digits}).format(value)+(PERCENT_STATS.has(stat)?'%':'');
+}
