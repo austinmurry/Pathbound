@@ -343,3 +343,14 @@
 .studio-damage-hit-picker{display:flex;flex-direction:column;gap:7px;font-size:11px;color:#d6daf4;margin:9px 0}
 .studio-damage-hit-picker select{padding:9px;background:#131c35;border:1px solid #6c6692;border-radius:7px;color:#fff;width:100%;min-width:0}
 .studio-damage-fields input:disabled,.studio-damage-fields select:disabled{opacity:.65;cursor:not-allowed}
+
+/* Special damage: DoT, initial Break and Super Break single-instance calculator */
+.studio-special-damage{padding:14px;border:1px solid #586d91;border-radius:10px;background:linear-gradient(148deg,#1b2a42,#25223e);margin:12px 0}
+.studio-special-damage>.studio-card-header{margin-bottom:10px}
+.studio-special-damage>p{font-size:11px;color:#bccae4;line-height:1.5}
+.studio-special-mode{display:flex;flex-direction:column;gap:7px;margin:12px 0;color:#cdd7ed;font-size:11px}
+.studio-special-mode select{padding:9px;border:1px solid #6b7298;background:#131c32;color:#f6f0ff;border-radius:7px;width:100%}
+.studio-special-total{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px;margin:12px 0;background:#111e32;border:1px solid #686b97;border-radius:9px}
+.studio-special-total span{font-size:12px;color:#bccbe3}
+.studio-special-total strong{font-size:23px;color:#dfddff;font-variant-numeric:tabular-nums}
+.studio-special-damage .studio-warning{font-size:11px;color:#ffd09b}
