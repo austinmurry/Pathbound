@@ -130,7 +130,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     setForm(state);
   };
   const setMainStat=(stat:string)=>setForm(old=>{
-    const next={...old,main_stat:stat,main_stat_value:''};
+    const next:Record<string,string>={...old,main_stat:stat,main_stat_value:''};
     for(let i=0;i<4;i++){
       if(next['sub'+i+'stat']===stat){next['sub'+i+'stat']='';next['sub'+i+'value']='';}
     }
@@ -185,8 +185,8 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
         if(!isCone){
           if(form.main_stat_value?.trim()&&!Number.isFinite(Number(form.main_stat_value)))throw Error('Main stat value must be numeric');
           if(!form.main_stat_value?.trim())throw Error('Enter the relic main stat final value.');
-          if(number('rarity',2,5,true)===5 && (number('level',0,15,true)===15) && payload.substats.length!==4)throw Error('A fully enhanced five-star relic requires four substats.');
-          validateRelic(modal as keyof typeof MAIN_STATS,form.main_stat,payload.substats);
+          if(number('rarity',2,5,true)===5 && (number('level',0,15,true)===15) && (payload.substats??[]).length!==4)throw Error('A fully enhanced five-star relic requires four substats.');
+          validateRelic(modal as keyof typeof MAIN_STATS,form.main_stat,payload.substats??[]);
         }
         const table=isCone?'light_cones':'relics';
         const result=editingItem?await supabase.from(table).update(payload).eq('id',editingItem).eq('user_id',userId).eq('game_account_id',accountId):
