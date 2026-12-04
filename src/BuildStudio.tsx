@@ -67,18 +67,13 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
       if(!response.ok)throw Error('Game data request failed: '+name);
       return response.json();
     };
-    Promise.all([read('characters'),read('character_promotions'),read('light_cones'),read('light_cone_promotions')])
-      .then(([characters,character_promotions,light_cones,light_cone_promotions])=>{
-        const data:GameData={characters,character_promotions,light_cones,light_cone_promotions};
+    Promise.all([read('characters'),read('character_promotions'),read('light_cones'),read('light_cone_promotions'),read('relic_sets')])
+      .then(([characters,character_promotions,light_cones,light_cone_promotions,relic_sets])=>{
+        const data:GameData={characters,character_promotions,light_cones,light_cone_promotions,relic_sets};
         setGameData(data);setCatalogue(Object.values(data.characters));
+        setRelicSets(Object.values(data.relic_sets).map(x=>x.name).filter(Boolean).sort());
         setGameDataError('');
       }).catch(e=>{if(!controller.signal.aborted)setGameDataError(e instanceof Error?e.message:'Game-data catalogue unavailable');});
-    read('relic_sets').then((index:unknown)=>{
-      const entries=Array.isArray(index)?index:Object.values((index&&typeof index==='object')?index:{});
-      const names=entries.map(v=>v&&typeof v==='object'&&'name' in v?(v as {name:unknown}).name:null)
-        .filter((v):v is string=>typeof v==='string'&&v.length>0);
-      setRelicSets(Array.from(new Set(names)).sort());
-    }).catch(()=>{});
     return ()=>controller.abort();
   },[]);
   useEffect(()=>{if(!characters.some(c=>c.id===selected))setSelected(characters[0]?.id||'');},[characters,selected]);
@@ -279,7 +274,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
           {calculated?computedSheet.map(s=><div key={s.stat}><span>{s.stat}</span><strong>{sheetStatText(s.stat,s.value)}</strong></div>):stats.length?stats.map((s,i)=><div key={i}><span>{s.stat}</span><strong>{s.value||'—'}</strong></div>):
           <div className="studio-stats-empty"><BarChart3 size={22}/><p>No sheet stats recorded yet. Enter stats directly in Build Studio.</p><button className="ghost" onClick={openBuild}>Add recorded stats</button></div>}
         </div>
-        <div className="studio-calc-disclaimer"><ShieldCheck size={14}/><span>{calculated?'Calculated from character and Light Cone growth plus equipped relics. Trace bonuses, set bonuses, passives, Eidolons and in-combat effects are NOT YET INCLUDED.':'Using recorded sheet values, not automatic totals. '+calcReason+(gameDataError?' — '+gameDataError:'')}</span></div>
+        <div className="studio-calc-disclaimer"><ShieldCheck size={14}/><span>{calculated?'Calculated from pinned character and Light Cone growth, equipped relics, and unconditional 2-piece set bonuses. Four-piece effects, trace bonuses, passives, Eidolons and conditional effects are NOT YET INCLUDED.':'Using recorded sheet values, not automatic totals. '+calcReason+(gameDataError?' — '+gameDataError:'')}</span></div>
         <div className="studio-panel studio-bonuses">
           <div className="studio-card-header"><span><Gem size={14}/> EQUIPPED RELIC CONTRIBUTIONS</span><span className="studio-honest-tag">Auto-updated</span></div>
           {bonuses.length?<div className="studio-stat-list">{bonuses.map(s=><div key={s.stat}><span>{s.stat}</span><strong>+{formatStat(s.stat,s.value)}</strong></div>)}</div>:
