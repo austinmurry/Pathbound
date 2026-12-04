@@ -23,8 +23,12 @@ export type Calculation={stats:StatValue[]; base:StatValue[]; character:GameChar
 const N=(v:unknown)=>String(v??'').toLowerCase().replace(/[^a-z0-9]/g,'');
 export const matchGameCharacter=(list:Record<string,GameCharacter>,name:string)=>Object.values(list).find(c=>N(c.name)===N(name) || (N(name)==='aha'&&N(c.name)==='aeonaha'));
 export const matchGameCone=(list:Record<string,GameCone>,name:string)=>Object.values(list).find(c=>N(c.name)===N(name) || (N(name)==='mushyshroomy'&&N(c.name)==='mushyshroomysadventures'));
+export function legalAscension(level:number,stage:number):boolean {
+  const min=[1,20,30,40,50,60,70],max=[20,30,40,50,60,70,80];
+  return Number.isInteger(level)&&Number.isInteger(stage)&&stage>=0&&stage<=6&&level>=min[stage]&&level<=max[stage];
+}
 export function effectiveAscension(level:number,explicit:unknown):number|null {
-  if(explicit!==null&&explicit!==undefined&&explicit!==''&&Number.isInteger(Number(explicit))&&Number(explicit)>=0&&Number(explicit)<=6)return Number(explicit);
+  if(explicit!==null&&explicit!==undefined&&explicit!==''&&legalAscension(level,Number(explicit)))return Number(explicit);
   // Only 80 is unambiguously at ascension 6; level 1 is at ascension 0.
   if(level===80)return 6;
   if(level===1)return 0;
