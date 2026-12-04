@@ -1,206 +1,288 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeftRight, BarChart3, Check, CircleHelp, Gem, RefreshCw, Search, ShieldCheck, SlidersHorizontal, Sparkles, Sword, Target, Users } from 'lucide-react';
+import { ArrowLeftRight, BarChart3, Check, ChevronDown, CircleHelp, Gem, Pencil, Plus, RefreshCw, Search, Settings2, ShieldCheck, Sparkles, Sword, Target, Users, X } from 'lucide-react';
 import { supabase } from './supabase';
 
-type RecordRow = Record<string, unknown> & { id:string };
-type Character = RecordRow & { name:string; level?:number|null; eidolons?:number|null; path?:string|null; element?:string|null };
-type Cone = RecordRow & { name:string; level?:number|null; superimposition?:number|null; equipped_character_id?:string|null };
-type Relic = RecordRow & { set_name:string; slot:string; level?:number|null; main_stat?:string|null; main_stat_value?:number|null; substats?:unknown; equipped_character_id?:string|null };
-type Build = RecordRow & { name:string; character_id?:string|null; sheet_stats?:unknown; target_stats?:unknown; status?:string|null };
-type CatalogueCharacter = { id:string; name:string; icon?:string; portrait?:string; element?:string; path?:string };
-const ASSET_BASE='https://vizualabstract.github.io/StarRailStaticAPI/assets/';
-const CHARACTER_INDEX='https://vizualabstract.github.io/StarRailStaticAPI/db/en/characters.json';
-const slots=[{key:'head',name:'Head'},{key:'hands',name:'Hands'},{key:'body',name:'Body'},{key:'feet',name:'Feet'},{key:'sphere',name:'Planar Sphere'},{key:'rope',name:'Link Rope'}] as const;
-type GearSlot=typeof slots[number]['key']|'cone';
-
-function normalized(value:unknown) { return String(value||'').toLowerCase().replace(/[^a-z0-9]/g,''); }
-function asset(path:unknown) {
-  return typeof path==='string' && /^(icon|image)\/[a-zA-Z0-9_\/-]+\.png$/.test(path) ? ASSET_BASE+path : undefined;
-}
-function statLines(value:unknown):{label:string;value:string}[] {
-  if(Array.isArray(value)) return value.slice(0,24).map(entry=>{
-    if(typeof entry==='object'&&entry!==null){
-      const r=entry as Record<string,unknown>;
-      return {label:String(r.stat||r.name||r.label||'Stat'),value:String(r.value??r.amount??'—')};
-    }
-    return {label:'Stat',value:String(entry)};
-  });
-  if(value&&typeof value==='object') return Object.entries(value as Record<string,unknown>).slice(0,24).map(([label,v])=>({label,value:String(v)}));
+type Row = {id:string;[key:string]:unknown};
+type Character = Row & {name:string;level?:number|null;eidolons?:number|null;path?:string|null;element?:string|null;trace_levels?:unknown};
+type Cone = Row & {name:string;level?:number|null;superimposition?:number|null;equipped_character_id?:string|null};
+type Relic = Row & {set_name:string;slot:string;level?:number|null;rarity?:number|null;main_stat?:string|null;main_stat_value?:number|null;substats?:unknown;equipped_character_id?:string|null};
+type Build = Row & {name:string;character_id?:string|null;sheet_stats?:unknown;target_stats?:unknown;status?:string|null;notes?:string|null};
+type CatalogueCharacter = {id:string;name:string;icon?:string;portrait?:string;element?:string;path?:string};
+type Modal = 'progress'|'build'|'cone'|'head'|'hands'|'body'|'feet'|'sphere'|'rope'|null;
+const SLOT_NAMES:Record<string,string>={head:'Head',hands:'Hands',body:'Body',feet:'Feet',sphere:'Planar Sphere',rope:'Link Rope'};
+const SLOTS=['head','hands','body','feet','sphere','rope'] as const;
+const ASSETS='https://vizualabstract.github.io/StarRailStaticAPI/assets/';
+const INDEX='https://vizualabstract.github.io/StarRailStaticAPI/db/en/characters.json';
+const simplify=(s:unknown)=>String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const asset=(s:unknown)=>typeof s==='string'&&/^(icon|image)\/[a-zA-Z0-9_\/-]+\.png$/.test(s)?ASSETS+s:undefined;
+const isObject=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
+const statLines=(value:unknown):{stat:string;value:string}[]=>{
+  if(Array.isArray(value))return value.map(x=>isObject(x)?{stat:String(x.stat||x.name||x.label||'Stat'),value:String(x.value??x.amount??'')}:{stat:'Stat',value:String(x)}).slice(0,30);
+  if(isObject(value))return Object.entries(value).map(([stat,v])=>({stat,value:String(v)})).slice(0,30);
   return [];
-}
-function substatText(value:unknown) {
-  const entries=statLines(value);
-  return entries.length?entries.slice(0,4).map(s=>s.label+' '+s.value).join(' · '):'Substats not recorded';
-}
+};
+const printLines=(v:unknown)=>statLines(v).map(s=>s.stat+': '+s.value).join('\n');
+const parseLines=(v:string)=>v.split('\n').map(s=>s.trim()).filter(Boolean).map(s=>{const i=s.indexOf(':');if(i<1)throw Error('Use one stat per line, for example SPD: 134');return {stat:s.slice(0,i).trim(),value:s.slice(i+1).trim()};});
+const val=(v:unknown)=>v==null||v===''?'—':String(v);
 
-export default function BuildStudio({accountId,userId,onManage}:{accountId:string;userId:string;onManage:(view:'characters'|'cones'|'relics'|'builds')=>void}) {
+export default function BuildStudio({accountId,userId,onManage}:{accountId:string;userId:string;onManage:(v:'characters'|'cones'|'relics'|'builds')=>void}){
   const [characters,setCharacters]=useState<Character[]>([]);
   const [cones,setCones]=useState<Cone[]>([]);
   const [relics,setRelics]=useState<Relic[]>([]);
   const [builds,setBuilds]=useState<Build[]>([]);
   const [catalogue,setCatalogue]=useState<CatalogueCharacter[]>([]);
   const [selected,setSelected]=useState('');
-  const [search,setSearch]=useState('');
-  const [slot,setSlot]=useState<GearSlot|null>(null);
-  const [showOptimizer,setShowOptimizer]=useState(false);
-  const [loading,setLoading]=useState(true);
+  const [query,setQuery]=useState('');
+  const [modal,setModal]=useState<Modal>(null);
+  const [editMode,setEditMode]=useState<'choose'|'edit'|'new'>('choose');
+  const [editingItem,setEditingItem]=useState<string>('');
+  const [form,setForm]=useState<Record<string,string>>({});
+  const [optimizer,setOptimizer]=useState(false);
   const [busy,setBusy]=useState(false);
+  const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
 
   const reload=useCallback(async()=>{
     if(!supabase)return;
-    setLoading(true);setError('');
-    const client=supabase;
+    const client=supabase;setLoading(true);setError('');
     const tables=['characters','light_cones','relics','character_builds'] as const;
-    const responses=await Promise.all(tables.map(t=>client.from(t).select('*').eq('user_id',userId).eq('game_account_id',accountId)));
-    const failure=responses.find(r=>r.error);
-    if(failure?.error) setError(failure.error.message);
-    else {
-      setCharacters(responses[0].data as Character[]);
-      setCones(responses[1].data as Cone[]);
-      setRelics(responses[2].data as Relic[]);
-      setBuilds(responses[3].data as Build[]);
-    }
+    const results=await Promise.all(tables.map(table=>client.from(table).select('*').eq('user_id',userId).eq('game_account_id',accountId)));
+    const failed=results.find(r=>r.error);
+    if(failed?.error)setError(failed.error.message);
+    else {setCharacters(results[0].data as Character[]);setCones(results[1].data as Cone[]);setRelics(results[2].data as Relic[]);setBuilds(results[3].data as Build[]);}
     setLoading(false);
   },[userId,accountId]);
-  useEffect(()=>{setSelected('');setSlot(null);void reload();},[reload]);
+  useEffect(()=>{setSelected('');setModal(null);void reload();},[reload]);
   useEffect(()=>{
     const controller=new AbortController();
-    fetch(CHARACTER_INDEX,{signal:controller.signal}).then(res=>{
-      if(!res.ok)throw Error('Game asset directory unavailable');
-      return res.json() as Promise<Record<string,CatalogueCharacter>>;
-    }).then(data=>setCatalogue(Object.values(data))).catch(()=>{});
+    fetch(INDEX,{signal:controller.signal}).then(r=>r.ok?r.json():Promise.reject()).then((x:Record<string,CatalogueCharacter>)=>setCatalogue(Object.values(x))).catch(()=>{});
     return ()=>controller.abort();
   },[]);
-  useEffect(()=>{
-    if(!characters.some(c=>c.id===selected)) setSelected(characters[0]?.id||'');
-  },[characters,selected]);
-  const character=characters.find(c=>c.id===selected);
-  const catalogMatch=(name:string)=>catalogue.find(c=>normalized(c.name)===normalized(name));
-  const matched=character?catalogMatch(character.name):undefined;
-  const image=asset(matched?.portrait||matched?.icon);
-  const visible=useMemo(()=>characters.filter(c=>c.name.toLowerCase().includes(search.toLowerCase())),[characters,search]);
-  const selectedCone=cones.find(c=>c.equipped_character_id===selected);
-  const equipped=(key:string)=>relics.find(r=>r.equipped_character_id===selected&&r.slot===key);
-  const build=builds.find(b=>b.character_id===selected);
-  const sheet=statLines(build?.sheet_stats);
-  const target=statLines(build?.target_stats);
-  const relevantItems=slot==='cone'?cones:relics.filter(r=>r.slot===slot);
-  const currentForSlot=slot==='cone'?selectedCone:slot?equipped(slot):undefined;
+  useEffect(()=>{if(!characters.some(c=>c.id===selected))setSelected(characters[0]?.id||'');},[characters,selected]);
 
-  const setGear=async(item:Relic|Cone|null)=>{
-    if(!supabase||!slot||!character||busy)return;
+  const character=characters.find(c=>c.id===selected);
+  const metadata=character?catalogue.find(c=>simplify(c.name)===simplify(character.name)):undefined;
+  const portrait=asset(metadata?.portrait)||asset(metadata?.icon);
+  const icon=asset(metadata?.icon);
+  const visible=useMemo(()=>characters.filter(c=>c.name.toLowerCase().includes(query.toLowerCase())),[characters,query]);
+  const cone=cones.find(c=>c.equipped_character_id===selected);
+  const equipped=(slot:string)=>relics.find(r=>r.equipped_character_id===selected&&r.slot===slot);
+  const build=builds.find(b=>b.character_id===selected);
+  const stats=statLines(build?.sheet_stats);
+  const targets=statLines(build?.target_stats);
+  const isEquipment=modal!==null&&modal!=='progress'&&modal!=='build';
+  const available=modal==='cone'?cones:relics.filter(r=>r.slot===modal);
+  const current=modal==='cone'?cone:modal&&isEquipment?equipped(modal):undefined;
+  const field=(key:string,label:string,kind:'text'|'number'|'textarea'|'select'='text',options:string[]=[])=>(
+    <label className={'studio-form-field '+(kind==='textarea'?'wide':'')} key={key}>
+      <span>{label}</span>
+      {kind==='textarea'?<textarea rows={5} value={form[key]??''} onChange={e=>setForm({...form,[key]:e.target.value})}/>:
+       kind==='select'?<select value={form[key]??''} onChange={e=>setForm({...form,[key]:e.target.value})}>{options.map(s=><option key={s} value={s}>{s}</option>)}</select>:
+       <input type={kind} value={form[key]??''} onChange={e=>setForm({...form,[key]:e.target.value})}/>}
+    </label>);
+
+  const openProgress=()=>{
+    if(!character)return;
+    setForm({level:String(character.level??''),eidolons:String(character.eidolons??''),trace_levels:JSON.stringify(character.trace_levels??{},null,2)});
+    setError('');setModal('progress');
+  };
+  const openBuild=()=>{
+    setForm({name:build?.name||character?.name+' — Main Build',sheet_stats:printLines(build?.sheet_stats),target_stats:printLines(build?.target_stats),notes:build?.notes||''});
+    setError('');setModal('build');
+  };
+  const openEquipment=(slot:Modal)=>{
+    setModal(slot);setEditMode('choose');setEditingItem('');setError('');
+  };
+  const editEquipment=(item:Cone|Relic|null)=>{
+    if(!modal||!isEquipment)return;
+    const isCone=modal==='cone';
+    setEditingItem(item?.id||'');
+    setEditMode(item?'edit':'new');
+    setForm(isCone?{
+      name:(item as Cone|null)?.name||'',level:String(item?.level??''),superimposition:String((item as Cone|null)?.superimposition??1),
+    }:{
+      set_name:(item as Relic|null)?.set_name||'',slot:modal,level:String(item?.level??0),
+      rarity:String((item as Relic|null)?.rarity??5),main_stat:(item as Relic|null)?.main_stat||'',
+      main_stat_value:String((item as Relic|null)?.main_stat_value??''),substats:printLines((item as Relic|null)?.substats)
+    });
+  };
+  const number=(key:string,min:number,max:number,required=false)=>{
+    const raw=form[key]?.trim()??'';
+    if(!raw){if(required)throw Error(key+' is required');return null;}
+    const n=Number(raw);if(!Number.isFinite(n)||n<min||n>max||!Number.isInteger(n))throw Error(key+' must be a whole number from '+min+' to '+max);
+    return n;
+  };
+  const saveForm=async()=>{
+    if(!supabase||!character||!modal||busy)return;
     setBusy(true);setError('');setNotice('');
-    const table=slot==='cone'?'light_cones':'relics';
-    const existing=currentForSlot;
-    if(item?.id===existing?.id){setSlot(null);setBusy(false);return;}
-    // Update the existing assignment first, and attempt to restore it if
-    // the incoming assignment fails. Do not claim atomicity here.
-    if(existing){
-      const removed=await supabase.from(table).update({equipped_character_id:null}).eq('id',existing.id).eq('game_account_id',accountId).eq('user_id',userId);
-      if(removed.error){setError(removed.error.message);setBusy(false);return;}
-    }
-    if(item){
-      const result=await supabase.from(table).update({equipped_character_id:selected}).eq('id',item.id).eq('game_account_id',accountId).eq('user_id',userId);
-      if(result.error){
-        if(existing)await supabase.from(table).update({equipped_character_id:selected}).eq('id',existing.id).eq('game_account_id',accountId).eq('user_id',userId);
-        setError('Equip failed: '+result.error.message+'. Reload to confirm equipment assignments.');
-        await reload();setBusy(false);return;
+    try {
+      let failed: {message:string}|null=null;
+      if(modal==='progress'){
+        let traces:unknown;try{traces=JSON.parse(form.trace_levels||'{}');}catch{throw Error('Trace levels must contain valid JSON');}
+        if(!isObject(traces))throw Error('Trace levels must be a JSON object');
+        const result=await supabase.from('characters').update({level:number('level',1,80),eidolons:number('eidolons',0,6),trace_levels:traces})
+          .eq('id',selected).eq('user_id',userId).eq('game_account_id',accountId);
+        failed=result.error;
+      }else if(modal==='build'){
+        const name=form.name?.trim();if(!name)throw Error('Build name is required');
+        const payload={name,character_id:selected,sheet_stats:parseLines(form.sheet_stats||''),target_stats:parseLines(form.target_stats||''),notes:form.notes||null};
+        const result=build?await supabase.from('character_builds').update(payload).eq('id',build.id).eq('user_id',userId).eq('game_account_id',accountId):
+          await supabase.from('character_builds').insert({...payload,user_id:userId,game_account_id:accountId});
+        failed=result.error;
+      }else if(editMode!=='choose'){
+        const isCone=modal==='cone';
+        const payload=isCone?{
+          name:form.name?.trim(),level:number('level',1,80),superimposition:number('superimposition',1,5),
+        }:{
+          set_name:form.set_name?.trim(),slot:modal,level:number('level',0,15),rarity:number('rarity',2,5),
+          main_stat:form.main_stat?.trim()||null,main_stat_value:form.main_stat_value?.trim()?Number(form.main_stat_value):null,
+          substats:parseLines(form.substats||'')
+        };
+        if(!payload[isCone?'name':'set_name'])throw Error('Equipment name is required');
+        if(!isCone&&form.main_stat_value?.trim()&&!Number.isFinite(Number(form.main_stat_value)))throw Error('Main stat value must be numeric');
+        const table=isCone?'light_cones':'relics';
+        const result=editingItem?await supabase.from(table).update(payload).eq('id',editingItem).eq('user_id',userId).eq('game_account_id',accountId):
+          await supabase.from(table).insert({...payload,user_id:userId,game_account_id:accountId,equipped_character_id:selected});
+        failed=result.error;
       }
-    }
-    await reload();
-    setBusy(false);setSlot(null);
-    setNotice(item?'Equipment assignment saved to Supabase.':'Equipment unequipped.');
+      if(failed)throw Error(failed.message);
+      await reload();setModal(null);setNotice('Changes saved to your private cloud account.');
+    }catch(err){setError(err instanceof Error?err.message:'Save failed');}
+    finally{setBusy(false);}
+  };
+  const assignGear=async(item:Cone|Relic|null)=>{
+    if(!supabase||!character||!modal||!isEquipment||busy)return;
+    setBusy(true);setError('');setNotice('');
+    const table=modal==='cone'?'light_cones':'relics';
+    try{
+      if(item?.id===current?.id){setModal(null);return;}
+      if(current){
+        const res=await supabase.from(table).update({equipped_character_id:null}).eq('id',current.id).eq('user_id',userId).eq('game_account_id',accountId);
+        if(res.error)throw Error(res.error.message);
+      }
+      if(item){
+        const res=await supabase.from(table).update({equipped_character_id:selected}).eq('id',item.id).eq('user_id',userId).eq('game_account_id',accountId);
+        if(res.error){
+          if(current)await supabase.from(table).update({equipped_character_id:selected}).eq('id',current.id).eq('user_id',userId).eq('game_account_id',accountId);
+          throw Error(res.error.message+' — Reload to verify your equipment assignment.');
+        }
+      }
+      await reload();setModal(null);setNotice(item?'Equipment updated in Supabase.':'Equipment unequipped.');
+    }catch(err){setError(err instanceof Error?err.message:'Equipment change failed');await reload();}
+    finally{setBusy(false);}
   };
 
-  return <section className="studio">
-    <div className="studio-heading">
-      <div><div className="studio-eyebrow"><Sparkles size={15}/> BUILD STUDIO / CLOUD WORKSPACE</div>
-        <h2>Character Builder</h2>
-        <p>Visual loadouts, linked inventory and stat targets — scoped to your selected game account.</p></div>
-      <button className="ghost" onClick={()=>void reload()} disabled={busy||loading}><RefreshCw size={15}/> Refresh</button>
+  return <section className="studio studio-v2">
+    <div className="studio-topbar">
+      <div><div className="studio-eyebrow"><Sparkles size={14}/> PATHBOUND · CHARACTER WORKSPACE</div>
+        <h2>Build Studio <span className="studio-preview-tag">Visual editor</span></h2>
+      </div>
+      <div className="studio-top-actions"><label className="studio-search"><Search size={15}/><input aria-label="Search character roster" placeholder="Search characters" value={query} onChange={e=>setQuery(e.target.value)}/></label><button className="ghost" onClick={()=>void reload()} disabled={busy||loading}><RefreshCw size={15}/> Refresh</button></div>
     </div>
-    {error&&<div className="alert error" role="alert">{error}</div>}
-    {notice&&<div className="notice" role="status"><Check size={15}/>{notice}</div>}
-    <div className="studio-layout">
-      <aside className="studio-roster">
-        <div className="studio-subheading"><strong>Character roster</strong><span>{characters.length}</span></div>
-        <label className="studio-search"><Search size={15}/><input placeholder="Find a character" value={search} onChange={e=>setSearch(e.target.value)}/></label>
-        <div className="studio-roster-list">
-          {visible.map(c=>{
-            const meta=catalogMatch(c.name);
-            return <button key={c.id} className={'studio-roster-card '+(selected===c.id?'active':'')} onClick={()=>{setSelected(c.id);setSlot(null);setShowOptimizer(false);}}>
-              {asset(meta?.icon)?<img alt="" src={asset(meta?.icon)}/>:<span className="studio-monogram">{c.name.slice(0,2).toUpperCase()}</span>}
-              <span><strong>{c.name}</strong><small>{c.path||meta?.path||'Path unknown'} · {c.level?'Lv '+c.level:'Level not set'}</small></span>
+    {notice&&<div className="notice"><Check size={15}/>{notice}</div>}
+    {error&&!modal&&<div className="alert error" role="alert">{error}</div>}
+    <div className="studio-roster-strip" aria-label="Character roster">
+      {visible.map(c=>{
+        const meta=catalogue.find(m=>simplify(m.name)===simplify(c.name));
+        return <button key={c.id} className={'studio-roster-chip '+(selected===c.id?'active':'')} onClick={()=>{setSelected(c.id);setModal(null);setOptimizer(false);}}>
+          {asset(meta?.icon)?<img src={asset(meta?.icon)} alt=""/>:<span className="studio-roster-fallback">{c.name.slice(0,1)}</span>}
+          <span>{c.name}</span>
+        </button>;
+      })}
+      <button className="studio-roster-add" onClick={()=>onManage('characters')}><Plus size={15}/> Roster</button>
+      {!loading&&!characters.length&&<span className="studio-help">No characters in this account yet. Your original roster will be imported during Phase 4.</span>}
+    </div>
+    {!character?<div className="studio-welcome"><Users size={35}/><h3>{loading?'Loading character data…':'Select a character to begin'}</h3><p>The legacy dashboard migration will populate your character roster in Phase 4. Your existing cloud records are preserved.</p></div>:
+    <div className="studio-three">
+      <div className="studio-left">
+        <div className="studio-art-panel">
+          {portrait?<img className="studio-character-art" src={portrait} alt={character.name+' artwork'}/>:<div className="studio-art-fallback"><Sparkles size={62}/><span>{character.name}</span></div>}
+          <div className="studio-art-caption">{character.name}<span>{val(character.path||metadata?.path)} · {val(character.element||metadata?.element)}</span></div>
+        </div>
+        <button className="studio-feature-cone" onClick={()=>openEquipment('cone')}>
+          <div className="studio-card-header"><span><Sword size={16}/> LIGHT CONE</span><Pencil size={14}/></div>
+          <div className="studio-cone-content"><div className="studio-cone-symbol"><Sword size={34}/></div><div><strong>{cone?.name||'No Light Cone equipped'}</strong><small>{cone?'Level '+val(cone.level)+'  ·  S'+val(cone.superimposition):'Click to equip or create'}</small></div></div>
+        </button>
+      </div>
+      <div className="studio-middle">
+        <div className="studio-character-heading"><div className="studio-rarity">✦ ✦ ✦ ✦ ✦</div><h2>{character.name}</h2><button className="studio-edit-icon" onClick={openProgress} aria-label="Edit level, Eidolons and traces"><Pencil size={17}/></button>
+          <div className="studio-character-meta">Lv {val(character.level)} · E{val(character.eidolons)} <span>{val(character.path||metadata?.path)}</span></div></div>
+        <div className="studio-stats-title"><span>RECORDED SHEET STATS</span><button onClick={openBuild}><Pencil size={13}/> Edit stats</button></div>
+        <div className="studio-full-stats">
+          {stats.length?stats.map((s,i)=><div key={i}><span>{s.stat}</span><strong>{s.value||'—'}</strong></div>):
+          <div className="studio-stats-empty"><BarChart3 size={22}/><p>No sheet stats recorded yet. Enter stats directly in Build Studio.</p><button className="ghost" onClick={openBuild}>Add recorded stats</button></div>}
+        </div>
+        <div className="studio-panel studio-traces">
+          <div className="studio-card-header"><span>CHARACTER PROGRESSION</span><button onClick={openProgress}><Pencil size={14}/> Edit</button></div>
+          <div className="studio-progress-metrics"><span>Level <b>{val(character.level)}</b></span><span>Eidolons <b>E{val(character.eidolons)}</b></span></div>
+          <p>{isObject(character.trace_levels)&&Object.keys(character.trace_levels).length?Object.entries(character.trace_levels).map(([k,v])=>k+': '+String(v)).join(' · '):'Trace details not entered yet'}</p>
+        </div>
+        <div className="studio-panel studio-team-context">
+          <div className="studio-card-header"><span><Users size={14}/> TEAM & COMBAT CONTEXT</span><span className="studio-honest-tag">Not simulated</span></div>
+          <p>Team buffs, combat stats and damage calculations will appear here after the calculation engine is validated. No invented DPS scores.</p>
+        </div>
+        <div className="studio-panel studio-targets">
+          <div className="studio-card-header"><span><Target size={14}/> BUILD TARGETS</span><button onClick={openBuild}><Pencil size={14}/> Edit</button></div>
+          {targets.length?<div className="studio-stat-list">{targets.map((s,i)=><div key={i}><span>{s.stat}</span><strong>{s.value}</strong></div>)}</div>:<p className="studio-help">No stat targets recorded.</p>}
+        </div>
+        <button className="studio-opt-toggle" onClick={()=>setOptimizer(v=>!v)}><Target size={17}/>{optimizer?'Hide optimizer panel':'Optimizer / Relic comparisons'}<ChevronDown size={17}/></button>
+        {optimizer&&<div className="studio-panel studio-optimizer"><div className="studio-card-header"><span>OPTIMIZATION LAB</span><span className="studio-honest-tag">In development</span></div>
+          <p>Inventory: {relics.length} relics · {targets.length} recorded target stats. This workspace will support constraints, set bonuses, transparent scoring and candidate comparison.</p>
+          <p>Rankings and simulated DPS will remain unavailable until the HSR stat calculation engine is verified.</p>
+        </div>}
+      </div>
+      <div className="studio-right">
+        <div className="studio-relic-title"><span><Gem size={17}/> EQUIPPED RELICS</span><small>Click to edit or swap</small></div>
+        <div className="studio-relic-grid">
+          {SLOTS.map(s=>{
+            const r=equipped(s);
+            const subs=statLines(r?.substats).slice(0,4);
+            return <button key={s} className={'studio-relic-card '+(r?'filled':'empty')} onClick={()=>openEquipment(s)}>
+              <div className="studio-card-header"><span><Gem size={15}/>{SLOT_NAMES[s]}</span><span>{r?'+'+val(r.level):'Empty'}</span></div>
+              <div className="studio-relic-top"><div className="studio-relic-emblem"><Gem size={25}/></div><div className="studio-relic-name">{r?.set_name||'Select relic'}</div></div>
+              <div className="studio-relic-mainstat"><span>{r?.main_stat||'Main stat'}</span><strong>{r?val(r.main_stat_value):'—'}</strong></div>
+              <div className="studio-relic-subs">{subs.length?subs.map((line,i)=><div key={i}><span>{line.stat}</span><strong>{line.value}</strong></div>):<p>{r?'No substats recorded':'Choose from inventory or create a piece'}</p>}</div>
+              <div className="studio-relic-footer">{r?'Relic data saved':'Equip / Add relic'}<span>{r?'✦'.repeat(Math.min(5,Math.max(0,Number(r.rarity)||0))):'+'}</span></div>
             </button>;
           })}
-          {!loading&&visible.length===0&&<p className="studio-help">No matching characters. Your existing HTML data will be migrated in Phase 4.</p>}
         </div>
-        <button className="ghost full" onClick={()=>onManage('characters')}>Manage roster</button>
-      </aside>
-      <div className="studio-main">
-        {!character?<div className="studio-welcome"><Users size={36}/><h3>{loading?'Loading cloud builds…':'No characters yet'}</h3>
-          <p>Your original dashboard roster is coming in Phase 4. The workspace will use it without forcing you to reenter your characters.</p></div>:
-        <>
-          <div className="studio-hero">
-            <div className="studio-hero-text">
-              <span className="studio-eyebrow">SELECTED CHARACTER</span>
-              <h2>{character.name}</h2>
-              <div className="studio-pills"><span>{character.path||matched?.path||'Unknown Path'}</span><span>{character.element||matched?.element||'Unknown Element'}</span><span>Lv. {character.level??'—'}</span><span>E{character.eidolons??'—'}</span></div>
-              <div className="studio-hero-actions"><button className="ghost" onClick={()=>onManage('characters')}><SlidersHorizontal size={14}/> Edit character</button><button className="ghost" onClick={()=>onManage('builds')}><BarChart3 size={14}/> Edit build stats</button></div>
-            </div>
-            <div className="studio-art">{image?<img src={image} alt={character.name+' character portrait'}/>:<div className="studio-noart"><Sparkles size={44}/><span>Portrait unavailable</span></div>}</div>
+        <p className="studio-score-note"><ShieldCheck size={13}/> Relic scores are intentionally hidden until stat-weight scoring is validated.</p>
+      </div>
+    </div>}
+    {modal&&character&&<div className="studio-overlay" onClick={()=>!busy&&setModal(null)}>
+      <div className="studio-drawer studio-edit-drawer" role="dialog" aria-modal="true" aria-label="Build Studio editor" onClick={e=>e.stopPropagation()}>
+        <div className="studio-drawer-top"><div><span className="studio-eyebrow">EDIT WITHOUT LEAVING BUILD STUDIO</span><h3>{modal==='progress'?'Character progression':modal==='build'?'Build and stat values':modal==='cone'?'Light Cone':SLOT_NAMES[modal]}</h3></div><button className="ghost" disabled={busy} onClick={()=>setModal(null)}><X size={16}/> Close</button></div>
+        {error&&<div className="alert error" role="alert">{error}</div>}
+        {modal==='progress'&&<><p>Update {character.name}'s level, Eidolons and trace details.</p>
+          <div className="studio-form-grid">{field('level','Level (1–80)','number')}{field('eidolons','Eidolons (0–6)','number')}{field('trace_levels','Trace levels (JSON object)','textarea')}</div>
+          <div className="studio-drawer-actions"><button className="primary" disabled={busy} onClick={()=>void saveForm()}><Check size={16}/> Save character</button></div></>}
+        {modal==='build'&&<><p>These are recorded sheet values and targets, not automatically calculated game stats. Enter one stat per line, for example <code>SPD: 134</code>.</p>
+          <div className="studio-form-grid">{field('name','Build name')}{field('sheet_stats','Current recorded stats','textarea')}{field('target_stats','Target stats','textarea')}{field('notes','Build notes','textarea')}</div>
+          <div className="studio-drawer-actions"><button className="primary" disabled={busy} onClick={()=>void saveForm()}><Check size={16}/> Save build</button></div></>}
+        {isEquipment&&<><div className="studio-drawer-mode">
+            <button className={editMode==='choose'?'active':''} onClick={()=>{setEditMode('choose');setError('')}}><ArrowLeftRight size={14}/> Swap / equip</button>
+            <button className={editMode!=='choose'?'active':''} onClick={()=>editEquipment(current||null)}><Pencil size={14}/> Edit {current?'equipped':'new'} item</button>
           </div>
-          <div className="studio-tabs"><button className={!showOptimizer?'active':''} onClick={()=>setShowOptimizer(false)}><ShieldCheck size={16}/> Loadout & stats</button><button className={showOptimizer?'active':''} onClick={()=>setShowOptimizer(true)}><Target size={16}/> Optimization lab</button></div>
-          {showOptimizer?<div className="studio-panel">
-            <div className="studio-subheading"><strong>Optimization workspace</strong><span>Foundation</span></div>
-            <div className="optimizer-steps">
-              <div><Gem size={24}/><strong>{relics.length} relics inventoried</strong><span>Inventory can be filtered and equipped from your cloud account.</span></div>
-              <div><Target size={24}/><strong>{target.length} stat targets recorded</strong><span>Targets are stored with the selected character build.</span></div>
-              <div><CircleHelp size={24}/><strong>Calculation engine not yet validated</strong><span>Damage simulations, relic scores and ranked combinations remain disabled rather than showing misleading numbers.</span></div>
-            </div>
-            <p className="studio-help">Planned: validated substat scoring, per-character stat weights, speed constraints, set bonuses, buffs, and candidate-combination search. Build data remains private to this account.</p>
-          </div>:<>
-            <div className="studio-grid-title"><h3>Equipped gear</h3><span>Click a slot to choose from your inventory</span></div>
-            <div className="studio-loadout">
-              <button className="studio-gear cone" onClick={()=>setSlot('cone')}><span className="studio-slot-label"><Sword size={16}/> Light Cone</span>
-                <strong>{selectedCone?.name||'Not equipped'}</strong><small>{selectedCone?'Lv. '+(selectedCone.level??'—')+' · S'+(selectedCone.superimposition??'—'):'Select a Light Cone'}</small>
-              </button>
-              {slots.map(s=>{const r=equipped(s.key);return <button key={s.key} className="studio-gear" onClick={()=>setSlot(s.key)}>
-                <span className="studio-slot-label"><Gem size={15}/>{s.name}</span>
-                <strong>{r?.set_name||'Empty slot'}</strong><small>{r?(r.main_stat||'Main stat unknown')+' · +'+(r.level??'?'):'Choose from inventory'}</small>
-              </button>;})}
-            </div>
-            <div className="studio-stat-panels">
-              <div className="studio-panel"><div className="studio-subheading"><strong>Recorded character stats</strong><span>{build?.name||'No linked build'}</span></div>
-                {sheet.length?<div className="studio-stat-list">{sheet.map((s,i)=><div key={i}><span>{s.label}</span><strong>{s.value}</strong></div>)}</div>:<p className="studio-help">No recorded sheet stats yet. Open My Builds to add the actual values. No calculated or invented stats are displayed.</p>}
-              </div>
-              <div className="studio-panel"><div className="studio-subheading"><strong>Optimization targets</strong><span>{target.length} targets</span></div>
-                {target.length?<div className="studio-stat-list">{target.map((s,i)=><div key={i}><span>{s.label}</span><strong>{s.value}</strong></div>)}</div>:<p className="studio-help">Add target stats in My Builds to begin tracking your optimization goals.</p>}
-              </div>
-            </div>
+          {editMode==='choose'?<><p>Choose owned equipment to assign to {character.name}. Items equipped to other characters are locked until unequipped.</p>
+            <div className="studio-drawer-list">{available.map(item=>{
+              const active=item.equipped_character_id===selected;
+              const elsewhere=!!item.equipped_character_id&&!active;
+              const label=modal==='cone'?(item as Cone).name:(item as Relic).set_name;
+              return <div key={item.id} className={'studio-inventory-row '+(active?'selected':'')}>
+                <button disabled={busy||elsewhere} onClick={()=>void assignGear(item)} className="studio-inventory-select"><Gem size={21}/><span><strong>{label}</strong><small>{modal==='cone'?'Lv '+val(item.level)+' · S'+val((item as Cone).superimposition):val((item as Relic).main_stat)+' · +'+val(item.level)}</small></span><span>{active?'Equipped':elsewhere?'In use':'Equip'}</span></button>
+                <button className="studio-inventory-edit" title="Edit item stats" onClick={()=>editEquipment(item)}><Pencil size={15}/></button>
+              </div>;
+            })}{!available.length&&<div className="studio-help">No saved items for this slot. Create one here.</div>}</div>
+            <div className="studio-drawer-actions"><button className="primary" onClick={()=>editEquipment(null)}><Plus size={15}/> Create {modal==='cone'?'Light Cone':'relic'}</button>
+              {!!current&&<button className="ghost" disabled={busy} onClick={()=>void assignGear(null)}>Unequip current</button>}</div>
+          </>:<><p>{editingItem?'Update this inventory item.':'Create a new item and equip it to '+character.name+'.'} All changes are saved to Supabase.</p>
+            <div className="studio-form-grid">{modal==='cone'?<>{field('name','Light Cone name')}{field('level','Level (1–80)','number')}{field('superimposition','Superimposition (1–5)','number')}</>:
+              <>{field('set_name','Relic set')}{field('level','Enhancement level (+0 to +15)','number')}{field('rarity','Rarity (2–5)','number')}{field('main_stat','Main stat')}{field('main_stat_value','Main stat value','number')}{field('substats','Substats (one per line: SPD: 4.6)','textarea')}</>}</div>
+            <div className="studio-drawer-actions"><button className="primary" disabled={busy} onClick={()=>void saveForm()}><Check size={16}/> Save {modal==='cone'?'Light Cone':'relic'}</button><button className="ghost" onClick={()=>{setEditMode('choose');setError('')}}>Back to inventory</button></div>
           </>}
         </>}
       </div>
-    </div>
-    {slot&&character&&<div className="studio-overlay" onClick={()=>setSlot(null)}><div className="studio-drawer" role="dialog" aria-modal="true" aria-label="Equipment selector" onClick={e=>e.stopPropagation()}>
-      <div className="studio-drawer-top"><div><span className="studio-eyebrow">EQUIPMENT INVENTORY</span><h3>{slot==='cone'?'Light Cones':slots.find(s=>s.key===slot)?.name}</h3></div><button className="ghost" onClick={()=>setSlot(null)}>Close</button></div>
-      <p>Choose an item to equip to {character.name}. Switching equipment updates your private Supabase inventory.</p>
-      <div className="studio-drawer-list">
-        {relevantItems.map(item=>{
-          const isEquipped=item.equipped_character_id===selected;
-          const elsewhere=item.equipped_character_id&&item.equipped_character_id!==selected;
-          const label=slot==='cone'?(item as Cone).name:(item as Relic).set_name;
-          return <button key={item.id} disabled={busy||!!elsewhere} className={'studio-inventory-option '+(isEquipped?'selected':'')} onClick={()=>void setGear(item)}>
-            <Gem size={20}/><span><strong>{label}</strong><small>{slot==='cone'?'Lv '+((item as Cone).level??'—')+' · S'+((item as Cone).superimposition??'—'):(item as Relic).main_stat+' · '+substatText((item as Relic).substats)}</small></span>
-            {isEquipped?<span className="studio-equipped">Equipped</span>:elsewhere?<span className="studio-equipped">In use</span>:<ArrowLeftRight size={16}/>}
-          </button>;
-        })}
-        {!relevantItems.length&&<div className="studio-help">No items in this slot. Add equipment through the inventory manager.</div>}
-      </div>
-      <div className="studio-drawer-actions"><button className="ghost" onClick={()=>{setSlot(null);onManage(slot==='cone'?'cones':'relics')}}>Open inventory manager</button>
-        {!!currentForSlot&&<button className="ghost" disabled={busy} onClick={()=>void setGear(null)}>Unequip current</button>}</div>
-    </div></div>}
+    </div>}
   </section>;
 }
