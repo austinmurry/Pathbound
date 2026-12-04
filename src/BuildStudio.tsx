@@ -9,6 +9,7 @@ import HsrCatalogue from './HsrCatalogue';
 import {calculateCombat,COMBAT_STATS,DEFAULT_CONDITIONS,sanitizeScenario,type CombatBuff,type CombatConditions,type CombatStat} from './combatStats';
 import {COMBAT_RULES,type RuleCondition} from './effectRules';
 import {calculateDirectDamage,DEFAULT_DAMAGE_SCENARIO,sanitizeDamageScenario,type DamageScenario} from './damagePreview';
+import {HIT_PROFILES,resolveHitProfile} from './hitProfiles';
 import {getTeamAbilities,calculateTeamEffects,readTeamAbilityState,resolveTeamMembers,type TeamAbility} from './teamBuffs';
 
 type Row = {id:string;[key:string]:unknown};
@@ -57,6 +58,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const [combatConditions,setCombatConditions]=useState<CombatConditions>(DEFAULT_CONDITIONS);
   const [combatBuffs,setCombatBuffs]=useState<CombatBuff[]>([]);
   const [damageSettings,setDamageSettings]=useState<DamageScenario>(DEFAULT_DAMAGE_SCENARIO);
+  const [selectedHit,setSelectedHit]=useState('manual');
   const [combatPresetName,setCombatPresetName]=useState('Default combat scenario');
   const [combatSavedNotice,setCombatSavedNotice]=useState('');
   const [selectedTeam,setSelectedTeam]=useState('');
@@ -77,7 +79,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     setLoading(false);
   },[userId,accountId]);
   useEffect(()=>{setSelected('');setModal(null);void reload();},[reload]);
-  useEffect(()=>{setCombatVisible(false);setCombatConditions({...DEFAULT_CONDITIONS});setCombatBuffs([]);setDamageSettings({...DEFAULT_DAMAGE_SCENARIO});setCombatPresetName('Default combat scenario');setCombatSavedNotice('');setSelectedTeam('');setAbilitySelections({});},[selected,accountId]);
+  useEffect(()=>{setCombatVisible(false);setCombatConditions({...DEFAULT_CONDITIONS});setCombatBuffs([]);setDamageSettings({...DEFAULT_DAMAGE_SCENARIO});setSelectedHit('manual');setCombatPresetName('Default combat scenario');setCombatSavedNotice('');setSelectedTeam('');setAbilitySelections({});},[selected,accountId]);
   useEffect(()=>{
     const controller=new AbortController();
     const read=async(name:string)=>{
@@ -112,6 +114,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     setCombatConditions(recovered.conditions);
     setCombatBuffs(recovered.buffs);
     setDamageSettings(sanitizeDamageScenario(isObject(storedScenario)?storedScenario.damage:undefined));
+    setSelectedHit(isObject(storedScenario)&&typeof storedScenario.hit_profile==='string'?storedScenario.hit_profile:'manual');
     setCombatPresetName(isObject(storedScenario)&&typeof storedScenario.name==='string'?storedScenario.name:'Default combat scenario');
     setSelectedTeam(isObject(storedScenario)&&typeof storedScenario.team_id==='string'?storedScenario.team_id:'');
     const entries=readTeamAbilityState(isObject(storedScenario)?storedScenario.team_abilities:undefined);
@@ -150,9 +153,14 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   }
   const teamEffects=gameData&&teamMembers.some(m=>m.id===selected)?calculateTeamEffects({targetId:selected,abilities:teamAbilities,data:gameData,casterStats}):{effects:[],damageEffects:[],otherEffects:[],warnings:[]};
   const combatResult=calculated?calculateCombat(calculated,equippedRelics.map(r=>r.set_name),combatConditions,combatBuffs,{characterId:calculated.character.id,eidolons:Number(character?.eidolons)||0,lightConeId:calculated.lightCone?.id,superimposition:cone?.superimposition,lightConePathEligible:!calculated.lightCone||calculated.lightCone.path===calculated.character.path,gameData:gameData||undefined},teamEffects.effects):null;
-  const directHit=calculated&&combatResult?calculateDirectDamage({
+  const hitProfiles=calculated?HIT_PROFILES.filter(p=>p.characterId===calculated.character.id):[];
+  const resolvedHit=calculated&&gameData&&selectedHit!=='manual'
+    ?resolveHitProfile(selectedHit,calculated.character.id,gameData.character_skills,character?.trace_levels):null;
+  const damageInput:DamageScenario={...damageSettings,attackerLevel:Number(character?.level)||80,
+    ...(resolvedHit?{multiplier:resolvedHit.multiplier,scalingStat:resolvedHit.profile.scalingStat,element:resolvedHit.profile.element}:{})};
+  const directHit=calculated&&combatResult&&(selectedHit==='manual'||resolvedHit)?calculateDirectDamage({
     stats:combatResult.stats,
-    scenario:{...damageSettings,attackerLevel:Number(character?.level)||80},
+    scenario:damageInput,
     effects:teamEffects.damageEffects
   }):null;
   const changeDamageSetting=<K extends keyof DamageScenario>(key:K,value:DamageScenario[K])=>
@@ -310,7 +318,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     const updated={...metadata,combat_scenario:{
       version:1,name:combatPresetName.trim().slice(0,120),
       conditions:combatConditions,buffs:combatBuffs.map(b=>({...b,label:b.label.slice(0,120)})),
-      damage:sanitizeDamageScenario(damageSettings),
+      damage:sanitizeDamageScenario(damageSettings),hit_profile:selectedHit,
       team_id:selectedTeam,
       team_abilities:teamAbilities.map(a=>({casterId:a.casterId,skillId:a.skillId,level:a.level,enabled:a.enabled}))
     }};
@@ -524,14 +532,23 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
               <div className="studio-damage-preview">
                 <div className="studio-card-header"><span><Target size={15}/> SINGLE-HIT DIRECT DAMAGE</span><span className="studio-honest-tag">Scenario estimate</span></div>
                 <p>Calculate one ordinary direct hit using the combat stats above. This is <b>not</b> a character rotation, DPS, Break, DoT or Elation simulation. Set the scaling and ability coefficient for the specific hit you're testing.</p>
+                {hitProfiles.length>0&&<label className="studio-damage-hit-picker">Hit source
+                  <select value={selectedHit} onChange={e=>setSelectedHit(e.target.value)}>
+                    <option value="manual">Manual single hit</option>
+                    {hitProfiles.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}
+                  </select>
+                </label>}
+                {selectedHit!=='manual'&&<p className="studio-calculation-note">
+                  {resolvedHit?'Using verified '+resolvedHit.profile.label+' coefficient at recorded skill Lv '+resolvedHit.level+' ('+resolvedHit.multiplier.toFixed(1)+'%).':'Select the actual ability level in Character Progression before this hit can be calculated.'}
+                </p>}
                 <div className="studio-damage-fields">
-                  <label>Scaling attribute<select value={damageSettings.scalingStat} onChange={e=>changeDamageSetting('scalingStat',e.target.value as DamageScenario['scalingStat'])}>
+                  <label>Scaling attribute<select value={damageInput.scalingStat} disabled={selectedHit!=='manual'} onChange={e=>changeDamageSetting('scalingStat',e.target.value as DamageScenario['scalingStat'])}>
                     {(['ATK','HP','DEF'] as const).map(stat=><option key={stat} value={stat}>{stat}</option>)}
                   </select></label>
-                  <label>Attack element<select value={damageSettings.element} onChange={e=>changeDamageSetting('element',e.target.value as DamageScenario['element'])}>
+                  <label>Attack element<select value={damageInput.element} disabled={selectedHit!=='manual'} onChange={e=>changeDamageSetting('element',e.target.value as DamageScenario['element'])}>
                     {(['Physical','Fire','Ice','Lightning','Wind','Quantum','Imaginary'] as const).map(element=><option key={element} value={element}>{element}</option>)}
                   </select></label>
-                  <label>Hit scaling (%)<input type="number" min="0" max="5000" step="1" value={damageSettings.multiplier} onChange={e=>changeDamageSetting('multiplier',Number(e.target.value))}/></label>
+                  <label>Hit scaling (%)<input type="number" min="0" max="5000" step="1" value={damageInput.multiplier} disabled={selectedHit!=='manual'} onChange={e=>changeDamageSetting('multiplier',Number(e.target.value))}/></label>
                   <label>Enemy level<input type="number" min="1" max="200" value={damageSettings.enemyLevel} onChange={e=>changeDamageSetting('enemyLevel',Number(e.target.value))}/></label>
                   <label>Enemy elemental RES (%)<input type="number" min="-100" max="100" step="1" value={damageSettings.enemyRes} onChange={e=>changeDamageSetting('enemyRes',Number(e.target.value))}/></label>
                   <label>Enemy DEF reduction (%)<input type="number" min="-100" max="100" step="1" value={damageSettings.defReduction} onChange={e=>changeDamageSetting('defReduction',Number(e.target.value))}/></label>
