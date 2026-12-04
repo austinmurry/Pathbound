@@ -5,6 +5,7 @@
  */
 import {TEAM_ABILITIES} from './teamBuffs';
 import {propertyEffects,type Property} from './hsrEffects';
+import {rulesForSource} from './effectRules';
 
 export type Coverage='modelled'|'partial'|'reference';
 export function skillCoverage(skillId:string):Coverage{
@@ -18,7 +19,7 @@ export function traceCoverage(hasStaticProperties:boolean):Coverage{
 }
 export function lightConeCoverage(coneId:string,properties:Property[][]|undefined):Coverage{
   const hasStatic=(properties||[]).some(p=>propertyEffects(p,'audit').length>0);
-  const conditional=['21003','24001'].includes(coneId);
+  const conditional=rulesForSource('light_cone',coneId).length>0;
   return hasStatic||conditional?'partial':'reference';
 }
 export const COVERAGE_LABEL:Record<Coverage,string>={
