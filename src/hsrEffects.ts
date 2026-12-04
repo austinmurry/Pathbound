@@ -3,7 +3,7 @@
  */
 export type Property={type:string;value:number};
 export type TraceTreeNode={id:string;name?:string;max_level?:number;levels?:{promotion:number;properties?:Property[]}[];icon?:string};
-export type ConeRank={id:string;skill?:string;desc?:string;properties?:Property[][]};
+export type ConeRank={id:string;skill?:string;desc?:string;params?:number[][];properties?:Property[][]};
 export type Effect={stat:string;value:number;origin:string};
 const PROP:Record<string,string>={
   HPAddedRatio:'HP%',AttackAddedRatio:'ATK%',DefenceAddedRatio:'DEF%',
