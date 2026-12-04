@@ -205,3 +205,18 @@
 /* Live partial sheet calculation with explicit provenance */
 .studio-calc-disclaimer{margin:-2px 0 9px;padding:11px 12px;border:1px solid #555177;background:#242540;border-radius:8px;display:flex;align-items:flex-start;gap:9px;color:#c1b9df;font-size:10px;line-height:1.55}
 .studio-calc-disclaimer svg{flex-shrink:0;margin-top:1px;color:#ab91f2}
+
+/* Trace node editor and auditable stat effect breakdown */
+.studio-applied{margin-bottom:8px;padding:13px;border-color:#555a80;background:#171f37}
+.studio-applied .studio-stat-list{margin-top:10px;max-height:188px;overflow-y:auto}
+.studio-applied .studio-stat-list>div{font-size:11px}
+.studio-trace-editor{border-top:1px solid #3b4a69;margin-top:18px;padding-top:16px}
+.studio-trace-editor h4{font-size:14px;margin:0 0 8px}
+.studio-trace-editor p{font-size:11px}
+.studio-trace-node{display:flex;align-items:center;gap:10px;padding:10px 12px;margin:6px 0;border:1px solid #384669;border-radius:9px;background:#1d2641;cursor:pointer}
+.studio-trace-node input{width:17px;height:17px;accent-color:#a28cff;flex-shrink:0}
+.studio-trace-node strong{display:block;font-size:11px;color:#e7e4fc;font-weight:650}
+.studio-trace-node small{display:block;color:#9baad0;margin-top:4px;font-size:10px}
+.studio-trace-node.restricted{opacity:.48;cursor:not-allowed}
+.studio-trace-advanced{padding-top:12px;margin-top:12px;border-top:1px solid #3b4a69;font-size:11px;color:#b0bfde}
+.studio-trace-advanced summary{cursor:pointer;margin-bottom:12px}
