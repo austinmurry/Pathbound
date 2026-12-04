@@ -4,6 +4,7 @@ import { supabase } from './supabase';
 import {MAIN_STATS, SUBSTAT_OPTIONS, PERCENT_STATS, normalizeStat, readSubstats, validateRelic, relicContributions, formatStat} from './relicRules';
 import {mainStatValue, mainStatText} from './relicMainStats';
 import {GAME_DATA_ROOT, GAME_ART_ROOT, calculateSheet, effectiveAscension, legalAscension, matchGameCone, sheetStatText, userAscension, type GameData} from './hsrStats';
+import {isStatTrace,unlockedTraceIds,type TraceTreeNode} from './hsrEffects';
 
 type Row = {id:string;[key:string]:unknown};
 type Character = Row & {name:string;level?:number|null;eidolons?:number|null;path?:string|null;element?:string|null;trace_levels?:unknown;progress?:unknown};
@@ -67,9 +68,9 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
       if(!response.ok)throw Error('Game data request failed: '+name);
       return response.json();
     };
-    Promise.all([read('characters'),read('character_promotions'),read('light_cones'),read('light_cone_promotions'),read('relic_sets')])
-      .then(([characters,character_promotions,light_cones,light_cone_promotions,relic_sets])=>{
-        const data:GameData={characters,character_promotions,light_cones,light_cone_promotions,relic_sets};
+    Promise.all([read('characters'),read('character_promotions'),read('light_cones'),read('light_cone_promotions'),read('relic_sets'),read('character_skill_trees'),read('light_cone_ranks')])
+      .then(([characters,character_promotions,light_cones,light_cone_promotions,relic_sets,character_skill_trees,light_cone_ranks])=>{
+        const data:GameData={characters,character_promotions,light_cones,light_cone_promotions,relic_sets,character_skill_trees,light_cone_ranks};
         setGameData(data);setCatalogue(Object.values(data.characters));
         setRelicSets(Object.values(data.relic_sets).map(x=>x.name).filter(Boolean).sort());
         setGameDataError('');
@@ -94,8 +95,10 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const coneMeta=isObject(cone?.source_metadata)?cone.source_metadata:{};
   const charAscension=character?effectiveAscension(Number(character.level),userAscension(characterProgress.ascension)):null;
   const coneAscension=cone?effectiveAscension(Number(cone.level),userAscension(coneMeta.ascension)):null;
-  const calculated=gameData&&character?calculateSheet({catalogue:gameData,characterName:character.name,level:Number(character.level),characterAscension:charAscension,coneName:cone?.name,coneLevel:cone?.level,coneAscension,relics:equippedRelics}):null;
+  const calculated=gameData&&character?calculateSheet({catalogue:gameData,characterName:character.name,level:Number(character.level),characterAscension:charAscension,coneName:cone?.name,coneLevel:cone?.level,coneAscension,coneSuperimposition:cone?.superimposition,traceLevels:character.trace_levels,relics:equippedRelics}):null;
   const computedSheet=calculated?.stats||[];
+  const statNodes=(gameData&&metadata?.id?metadata.id:null)?(gameData?.characters[metadata!.id]?.skill_trees||[]).map(id=>gameData?.character_skill_trees[id]).filter((node):node is TraceTreeNode=>!!node&&isStatTrace(node))||[]:[];
+  const unlocked=unlockedTraceIds(character?.trace_levels);
   const calcReason=!gameData?'Game-data catalogue unavailable':!character?'No selected character':!calculated?'Missing compatible character/Light Cone data, level or ascension stage':'Base and equipment formulas available';
   const isEquipment=modal!==null&&modal!=='progress'&&modal!=='build';
   const available=modal==='cone'?cones:relics.filter(r=>r.slot===modal);
@@ -112,6 +115,14 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     if(!character)return;
     setForm({level:String(character.level??''),eidolons:String(character.eidolons??''),ascension:String(charAscension??''),trace_levels:JSON.stringify(character.trace_levels??{},null,2)});
     setError('');setModal('progress');
+  };
+  const toggleTrace=(id:string)=>{
+    setForm(previous=>{
+      let existing:Record<string,unknown>={};
+      try{const parsed=JSON.parse(previous.trace_levels||'{}');if(isObject(parsed))existing=parsed;}catch{return previous;}
+      const active=existing[id]===true||existing[id]===1||isObject(existing[id])&&existing[id].unlocked===true;
+      return {...previous,trace_levels:JSON.stringify({...existing,[id]:!active},null,2)};
+    });
   };
   const openBuild=()=>{
     setForm({name:build?.name||character?.name+' — Main Build',sheet_stats:printLines(build?.sheet_stats),target_stats:printLines(build?.target_stats),notes:build?.notes||''});
@@ -276,7 +287,12 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
           {calculated?computedSheet.map(s=><div key={s.stat}><span>{s.stat}</span><strong>{sheetStatText(s.stat,s.value)}</strong></div>):stats.length?stats.map((s,i)=><div key={i}><span>{s.stat}</span><strong>{s.value||'—'}</strong></div>):
           <div className="studio-stats-empty"><BarChart3 size={22}/><p>No sheet stats recorded yet. Enter stats directly in Build Studio.</p><button className="ghost" onClick={openBuild}>Add recorded stats</button></div>}
         </div>
-        <div className="studio-calc-disclaimer"><ShieldCheck size={14}/><span>{calculated?'Calculated from pinned character and Light Cone growth, equipped relics, and unconditional 2-piece set bonuses. Four-piece effects, trace bonuses, passives, Eidolons and conditional effects are NOT YET INCLUDED.':'Using recorded sheet values, not automatic totals. '+calcReason+(gameDataError?' — '+gameDataError:'')}</span></div>
+        <div className="studio-calc-disclaimer"><ShieldCheck size={14}/><span>{calculated?'Calculated from pinned character and Light Cone base data, relics, selected stat traces, and supported unconditional Light Cone and set bonuses. Conditional skills, combat effects, and Eidolons are NOT included.':'Using recorded sheet values, not automatic totals. '+calcReason+(gameDataError?' — '+gameDataError:'')}</span></div>
+        <div className="studio-panel studio-applied">
+          <div className="studio-card-header"><span><ShieldCheck size={14}/> APPLIED PERMANENT BONUSES</span><span className="studio-honest-tag">From saved build</span></div>
+          {calculated?.effects.length?<div className="studio-stat-list">{calculated.effects.map((effect,i)=><div key={i}><span>{effect.origin} · {effect.stat}</span><strong>+{formatStat(effect.stat,effect.value)}</strong></div>)}</div>:
+            <p className="studio-help">No supported passive, set, or unlocked trace bonuses currently applied.</p>}
+        </div>
         <div className="studio-panel studio-bonuses">
           <div className="studio-card-header"><span><Gem size={14}/> EQUIPPED RELIC CONTRIBUTIONS</span><span className="studio-honest-tag">Auto-updated</span></div>
           {bonuses.length?<div className="studio-stat-list">{bonuses.map(s=><div key={s.stat}><span>{s.stat}</span><strong>+{formatStat(s.stat,s.value)}</strong></div>)}</div>:
@@ -284,9 +300,10 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
           <p className="studio-calculation-note">These are added relic stat values, not complete character sheet totals. Character/Light Cone base stats, set effects and traces are excluded until verified.</p>
         </div>
         <div className="studio-panel studio-traces">
-          <div className="studio-card-header"><span>CHARACTER PROGRESSION</span><button onClick={openProgress}><Pencil size={14}/> Edit</button></div>
+          <div className="studio-card-header"><span>CHARACTER PROGRESSION & TRACES</span><button onClick={openProgress}><Pencil size={14}/> Edit</button></div>
           <div className="studio-progress-metrics"><span>Level <b>{val(character.level)}</b></span><span>Eidolons <b>E{val(character.eidolons)}</b></span></div>
-          <p>{isObject(character.trace_levels)&&Object.keys(character.trace_levels).length?Object.entries(character.trace_levels).map(([k,v])=>k+': '+String(v)).join(' · '):'Trace details not entered yet'}</p>
+          {statNodes.length?<p>{statNodes.filter(node=>unlocked.has(node.id)).length} / {statNodes.length} permanent stat nodes unlocked. Click Edit to toggle each node.</p>:
+          <p>Stat trace nodes are unavailable until this character is found in the pinned game catalogue.</p>}
         </div>
         <div className="studio-panel studio-team-context">
           <div className="studio-card-header"><span><Users size={14}/> TEAM & COMBAT CONTEXT</span><span className="studio-honest-tag">Not simulated</span></div>
@@ -325,7 +342,23 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
         <div className="studio-drawer-top"><div><span className="studio-eyebrow">EDIT WITHOUT LEAVING BUILD STUDIO</span><h3>{modal==='progress'?'Character progression':modal==='build'?'Build and stat values':modal==='cone'?'Light Cone':SLOT_NAMES[modal]}</h3></div><button className="ghost" disabled={busy} onClick={()=>setModal(null)}><X size={16}/> Close</button></div>
         {error&&<div className="alert error" role="alert">{error}</div>}
         {modal==='progress'&&<><p>Update {character.name}'s level, Eidolons and trace details.</p>
-          <div className="studio-form-grid">{field('level','Level (1–80)','number')}{field('ascension','Ascension stage (0–6)','number')}{field('eidolons','Eidolons (0–6)','number')}{field('trace_levels','Trace levels (JSON object)','textarea')}</div>
+          <div className="studio-form-grid">{field('level','Level (1–80)','number')}{field('ascension','Ascension stage (0–6)','number')}{field('eidolons','Eidolons (0–6)','number')}</div>
+          <div className="studio-trace-editor">
+            <h4>Permanent stat traces</h4>
+            <p>Select the nodes you've unlocked in-game. Locked nodes do not contribute stats. Non-stat traces, ability levels and skill-based effects will be handled separately.</p>
+            {statNodes.length?statNodes.map(node=>{
+              const parsed=(()=>{try{return JSON.parse(form.trace_levels||'{}') as unknown;}catch{return {};}})();
+              const selected=isObject(parsed)&&(parsed[node.id]===true||parsed[node.id]===1||(isObject(parsed[node.id])&&parsed[node.id].unlocked===true));
+              const promotion=node.levels?.[0]?.promotion??0;
+              const valid=Number(form.ascension)>=promotion;
+              const description=node.levels?.[0]?.properties?.map(x=>x.type.replace(/([a-z])([A-Z])/g,'$1 $2')+' +'+(x.type==='SpeedDelta'?x.value:(x.value*100).toFixed(1)+'%')).join(' · ')||'Stat bonus';
+              return <label className={'studio-trace-node '+(!valid?'restricted':'')} key={node.id}>
+                <input type="checkbox" checked={selected} disabled={!valid} onChange={()=>toggleTrace(node.id)}/>
+                <span><strong>{description}</strong><small>Requires ascension {promotion} · node {node.id}</small></span>
+              </label>;
+            }):<p>Trace catalogue unavailable for this character.</p>}
+          </div>
+          <details className="studio-trace-advanced"><summary>Advanced / imported trace data</summary>{field('trace_levels','Preserved trace-level data (JSON object)','textarea')}</details>
           <div className="studio-drawer-actions"><button className="primary" disabled={busy} onClick={()=>void saveForm()}><Check size={16}/> Save character</button></div></>}
         {modal==='build'&&<><p>These are recorded sheet values and targets, not automatically calculated game stats. Enter one stat per line, for example <code>SPD: 134</code>.</p>
           <div className="studio-form-grid">{field('name','Build name')}{field('sheet_stats','Current recorded stats','textarea')}{field('target_stats','Target stats','textarea')}{field('notes','Build notes','textarea')}</div>
