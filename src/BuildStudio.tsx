@@ -145,7 +145,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     if(ownSheet)casterStats[member.id]=Object.fromEntries(ownSheet.stats.filter(v=>v.stat==='ATK'||v.stat==='Elation').map(v=>[v.stat,v.value]));
   }
   const teamEffects=gameData?calculateTeamEffects({targetId:selected,abilities:teamAbilities,data:gameData,casterStats}):{effects:[],otherEffects:[],warnings:[]};
-  const combatResult=calculated?calculateCombat(calculated,equippedRelics.map(r=>r.set_name),combatConditions,combatBuffs,{characterId:calculated.character.id,eidolons:Number(character?.eidolons)||0,lightConeId:calculated.lightCone?.id,superimposition:cone?.superimposition,gameData:gameData||undefined},teamEffects.effects):null;
+  const combatResult=calculated?calculateCombat(calculated,equippedRelics.map(r=>r.set_name),combatConditions,combatBuffs,{characterId:calculated.character.id,eidolons:Number(character?.eidolons)||0,lightConeId:calculated.lightCone?.id,superimposition:cone?.superimposition,lightConePathEligible:!calculated.lightCone||calculated.lightCone.path===calculated.character.path,gameData:gameData||undefined},teamEffects.effects):null;
   const presentSets=(name:string,count:number)=>equippedRelics.filter(r=>simplify(r.set_name)===simplify(name)).length>=count;
   const statNodes=(gameData&&metadata?.id?metadata.id:null)?(gameData?.characters[metadata!.id]?.skill_trees||[]).map(id=>gameData?.character_skill_trees[id]).filter((node):node is TraceTreeNode=>!!node&&isStatTrace(node))||[]:[];
   const unlocked=unlockedTraceIds(character?.trace_levels);
