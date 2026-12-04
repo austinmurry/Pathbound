@@ -7,7 +7,7 @@ import {readFileSync} from 'node:fs';
 // combat module without requiring a browser or Supabase connection.
 const source=readFileSync(new URL('../src/combatStats.ts',import.meta.url),'utf8');
 const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
-const {calculateCombat,combatSetConditions,DEFAULT_CONDITIONS}=await import('data:text/javascript;charset=utf-8,'+encodeURIComponent(compiled));
+const {calculateCombat,combatSetConditions,conditionalConeEffects,sanitizeScenario,DEFAULT_CONDITIONS}=await import('data:text/javascript;charset=utf-8,'+encodeURIComponent(compiled));
 const sheet={
   stats:[{stat:'HP',value:3000},{stat:'ATK',value:2000},{stat:'DEF',value:1000},{stat:'SPD',value:134},{stat:'CRIT Rate',value:70},{stat:'CRIT DMG',value:130}],
   rawStats:[{stat:'HP',value:3000.2},{stat:'ATK',value:2000.6},{stat:'DEF',value:1000.8},{stat:'SPD',value:134},{stat:'CRIT Rate',value:70},{stat:'CRIT DMG',value:130}],
@@ -49,4 +49,32 @@ test('invalid buffs are rejected instead of changing displayed totals',()=>{
   const result=calculateCombat(sheet,[],DEFAULT_CONDITIONS,[{id:'bad',label:'invalid',stat:'ATK%',value:Infinity,enabled:true}]);
   assert.equal(read(result,'ATK'),2000);
   assert.equal(result.errors.length,1);
+});
+
+test('Only Silence Remains trigger uses selected superimposition rank',()=>{
+  const context={characterId:'1001',eidolons:0,lightConeId:'21003',superimposition:2,gameData:{light_cone_ranks:{'21003':{params:[[0.16,0.12],[0.20,0.15]]}}}};
+  const result=calculateCombat(sheet,[],{...DEFAULT_CONDITIONS,onlySilenceFewEnemies:true},[],context);
+  assert.equal(read(result,'CRIT Rate'),85);
+  assert.equal(conditionalConeEffects(context,DEFAULT_CONDITIONS).length,0);
+});
+test('Cruising triggers use separate low HP and defeat conditions',()=>{
+  const context={characterId:'1001',eidolons:0,lightConeId:'24001',superimposition:1,gameData:{light_cone_ranks:{'24001':{params:[[0.08,0.5,0.08,0.20,2]]}}}};
+  const result=calculateCombat(sheet,[],{...DEFAULT_CONDITIONS,cruisingLowHp:true,cruisingDefeat:true},[],context);
+  assert.equal(read(result,'CRIT Rate'),78);
+  assert.equal(read(result,'ATK'),2200);
+});
+test('permanent character Eidolon does not double apply in combat',()=>{
+  const context={characterId:'1505',eidolons:2};
+  const result=calculateCombat(sheet,[],DEFAULT_CONDITIONS,[],context);
+  assert.equal(read(result,'CRIT DMG'),130);
+});
+test('saved scenarios sanitize malformed buffs and restore valid ones',()=>{
+  const restored=sanitizeScenario({conditions:{longevousStacks:9,cruisingLowHp:true},buffs:[
+    {id:'ok',label:'Robin skill',stat:'ATK%',value:40,enabled:true},
+    {id:'bad',label:'Fake',stat:'ATK%',value:Infinity,enabled:true}
+  ]});
+  assert.equal(restored.conditions.longevousStacks,2);
+  assert.equal(restored.conditions.cruisingLowHp,true);
+  assert.equal(restored.buffs.length,1);
+  assert.equal(restored.buffs[0].label,'Robin skill');
 });
