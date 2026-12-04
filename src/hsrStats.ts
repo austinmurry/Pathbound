@@ -52,9 +52,9 @@ function numeric(v:unknown):number|null{
 }
 export function calculateSheet(args:{
   catalogue:GameData;characterName:string;level:number;characterAscension:number|null;
-  coneName?:string|null;coneLevel?:number|null;coneAscension?:number|null;coneSuperimposition?:number|null;traceLevels?:unknown;relics:(RelicLike & {set_name?:string})[];
+  coneName?:string|null;coneLevel?:number|null;coneAscension?:number|null;coneSuperimposition?:number|null;eidolons?:number|null;traceLevels?:unknown;relics:(RelicLike & {set_name?:string})[];
 }):Calculation|null{
-  const {catalogue,characterName,level,characterAscension,coneName,coneLevel,coneAscension,relics,traceLevels,coneSuperimposition}=args;
+  const {catalogue,characterName,level,characterAscension,coneName,coneLevel,coneAscension,relics,traceLevels,coneSuperimposition,eidolons}=args;
   const character=matchGameCharacter(catalogue.characters,characterName);
   if(!character||!Number.isInteger(level)||level<1||level>80||characterAscension===null)return null;
   const charPromo=catalogue.character_promotions[character.id]?.values[characterAscension];
@@ -85,6 +85,9 @@ export function calculateSheet(args:{
     if(count>=4)apply(propertyEffects(set.properties?.[1],set.name+' (4-piece)'));
   }
   apply(traceEffects(character.skill_trees,catalogue.character_skill_trees,traceLevels,characterAscension));
+  // Verified permanent character-specific Eidolon, included in SHEET stats.
+  // All other Eidolons remain explicitly unsupported pending per-character rules.
+  if(character.id==='1505'&&Number(eidolons)>=2)apply([{stat:'CRIT DMG',value:36,origin:'Evanescia E2'}]);
   if(cone){
     apply(coneEffects(catalogue.light_cone_ranks[cone.id],Number(coneSuperimposition)));
   }
@@ -104,7 +107,7 @@ export function calculateSheet(args:{
   extras.forEach(stat=>{rawStats.push({stat,value:bonus[stat]||0});result.push({stat,value:round(bonus[stat]||0)});});
   notes.push('Character and Light Cone base growth, equipped relics, unlocked permanent stat traces, and data-defined unconditional Light Cone/set properties.');
   if(effects.length)notes.push('Applied effects: '+effects.map(e=>e.origin+' '+e.stat+' +'+e.value).join('; '));
-  notes.push('Not included: conditional effects, active skills, Eidolon effects, in-combat buffs or unrecognized property types.');
+  notes.push('Not included: conditional effects, active skills, unmodeled Eidolons, in-combat buffs or unrecognized property types.');
   notes.push('Displayed relic substats can differ from hidden in-game precision.');
   return {stats:result,base:Object.entries(charBase).map(([stat,value])=>({stat,value:round(value+(lcBase[stat]||0))})),
     character,lightCone:cone,notes,effects,rawStats};
