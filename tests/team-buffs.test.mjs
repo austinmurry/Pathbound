@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import ts from 'typescript';
+import {readFileSync} from 'node:fs';
+const source=readFileSync(new URL('../src/teamBuffs.ts',import.meta.url),'utf8');
+const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const {getTeamAbilities,calculateTeamEffects,resolveTeamMembers,readTeamAbilityState}=await import('data:text/javascript;charset=utf-8,'+encodeURIComponent(compiled));
+const data={
+  characters:{'1217':{id:'1217',name:'Huohuo'},'1309':{id:'1309',name:'Robin'},'1502':{id:'1502',name:'Yao Guang'}},
+  character_skills:{
+    '121703':{id:'121703',name:'Tail',params:Array.from({length:15},(_,i)=>[.15,.24+.016*i,2])},
+    '130904':{id:'130904',name:'Talent',params:Array.from({length:15},(_,i)=>[.05+.015*i,2])},
+    '130903':{id:'130903',name:'Concerto',params:Array.from({length:15},(_,i)=>[.152+.0076*i,90,50+15*i,1,1,1])},
+    '150202':{id:'150202',name:'Zone',params:Array.from({length:15},(_,i)=>[3,.10+.01*i,3])},
+    '150203':{id:'150203',name:'RES PEN',params:Array.from({length:15},(_,i)=>[5,.10+.01*i,3,20])}
+  }
+};
+test('team name matching uses private owned roster, never arbitrary entries',()=>{
+  const members=resolveTeamMembers(['Huohuo',{name:'Robin'},'Unknown'],[{id:'a',name:'Huohuo'},{id:'b',name:'Robin'}]);
+  assert.deepEqual(members.map(x=>x.id),['a','b']);
+});
+test('Huohuo ultimate uses selected skill level; missing level contributes nothing',()=>{
+  const members=[{id:'h',name:'Huohuo'}];
+  const empty=getTeamAbilities(members,data,[]);
+  assert.equal(empty[0].level,0);
+  const result=calculateTeamEffects({targetId:'target',abilities:[{...empty[0],level:10,enabled:true}],data,casterStats:{}});
+  assert.ok(result.effects.length===1);
+  assert.equal(Math.round(result.effects[0].value*10)/10,38.4);
+  const missing=calculateTeamEffects({targetId:'target',abilities:[{...empty[0],enabled:true}],data,casterStats:{}});
+  assert.equal(missing.effects.length,0);
+  assert.equal(missing.warnings.length,1);
+});
+test('Huohuo ultimate does not buff herself',()=>{
+  const selected={...getTeamAbilities([{id:'h',name:'Huohuo'}],data,[])[0],enabled:true,level:10};
+  assert.equal(calculateTeamEffects({targetId:'h',abilities:[selected],data,casterStats:{}}).effects.length,0);
+});
+test('Robin ultimate uses caster sheet ATK for flat attack bonus',()=>{
+  const ability=getTeamAbilities([{id:'r',name:'Robin'}],data,[]).find(x=>x.skillId==='130903');
+  const target={...ability,enabled:true,level:1};
+  const res=calculateTeamEffects({targetId:'main',abilities:[target],data,casterStats:{r:{ATK:3000}}});
+  assert.equal(res.effects[0].stat,'ATK');
+  assert.equal(res.effects[0].value,506);
+  assert.equal(calculateTeamEffects({targetId:'main',abilities:[target],data,casterStats:{}}).effects.length,0);
+});
+test('Yao Guang zone derives Elation from her calculated sheet; RES PEN separate',()=>{
+  const abilities=getTeamAbilities([{id:'y',name:'Yao Guang'}],data,[]).map(x=>({...x,level:10,enabled:true}));
+  const res=calculateTeamEffects({targetId:'main',abilities,data,casterStats:{y:{Elation:200}}});
+  assert.equal(res.effects.find(x=>x.stat==='Elation')?.value,38);
+  assert.equal(res.otherEffects.length,1);
+});
+test('recorded trace skill levels fill selector; saved choice overrides',()=>{
+  const listed=getTeamAbilities([{id:'h',name:'Huohuo',trace_levels:{ultimate:10}}],data,[]);
+  assert.equal(listed[0].level,10);
+  const saved=getTeamAbilities([{id:'h',name:'Huohuo',trace_levels:{ultimate:10}}],data,[{...listed[0],level:6,enabled:true}]);
+  assert.equal(saved[0].level,6);
+  assert.equal(readTeamAbilityState([{casterId:'h',skillId:'121703',level:10,enabled:true}]).length,1);
+});
