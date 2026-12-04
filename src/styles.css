@@ -220,3 +220,25 @@
 .studio-trace-node.restricted{opacity:.48;cursor:not-allowed}
 .studio-trace-advanced{padding-top:12px;margin-top:12px;border-top:1px solid #3b4a69;font-size:11px;color:#b0bfde}
 .studio-trace-advanced summary{cursor:pointer;margin-bottom:12px}
+
+/* Combat scenario: stat-only, fully separate from sheet and saved inventory */
+.studio-combat-open{margin-top:11px}
+.studio-combat-editor{padding:14px 0 0}
+.studio-combat-conditions,.studio-combat-buffs,.studio-combat-sources{padding:13px;border:1px solid #4b537b;background:#19223a;border-radius:9px;margin:9px 0}
+.studio-combat-conditions>strong,.studio-combat-sources>strong,.studio-combat-compare>strong{display:block;font-size:12px;color:#e4d8ff;margin-bottom:10px}
+.studio-combat-conditions label{display:flex;align-items:center;gap:9px;font-size:11px;color:#cbd3e9;padding:7px 0}
+.studio-combat-conditions select{margin-left:auto;background:#101a31;color:#fff;border:1px solid #575778;padding:6px;border-radius:6px}
+.studio-combat-conditions input[type=checkbox],.studio-combat-buff input[type=checkbox]{accent-color:#a38ff4;width:16px;height:16px;flex-shrink:0}
+.studio-combat-buffs>.studio-card-header{margin-bottom:12px}
+.studio-combat-buff{display:grid;grid-template-columns:20px minmax(65px,1fr) minmax(90px,.8fr) 65px 25px;gap:6px;align-items:center;margin-bottom:8px}
+.studio-combat-buff input:not([type=checkbox]),.studio-combat-buff select{width:100%;min-width:0;background:#10172b;border:1px solid #47557a;color:#f1f3ff;border-radius:6px;padding:7px;font-size:10px}
+.studio-combat-buff>button{border:0;background:none;color:#c9baf0;padding:4px}
+.studio-combat-buffs p,.studio-combat-conditions p,.studio-combat-sources p{font-size:10px;margin:8px 0 0}
+.studio-combat-compare{border:1px solid #51527b;border-radius:9px;overflow:hidden;background:#161f36;margin:13px 0;padding:12px}
+.studio-combat-compare-header,.studio-combat-compare-row{display:grid;grid-template-columns:1fr 75px 75px;gap:7px;align-items:center;padding:7px 0;font-size:11px;border-bottom:1px solid #ffffff13}
+.studio-combat-compare-header{color:#8997bb;font-weight:700;font-size:10px}
+.studio-combat-compare-row>span:first-child{color:#c0cbe5}.studio-combat-compare-row>span:nth-child(2){color:#9daccc;text-align:right}
+.studio-combat-compare-row>strong{text-align:right;font-variant-numeric:tabular-nums}
+.studio-combat-compare-row.changed>strong{color:#b8edcf}
+.studio-combat-sources>div{font-size:10px;line-height:1.55;padding:5px 0;border-bottom:1px solid #ffffff12;color:#d2d7f0}
+@media(max-width:560px){.studio-combat-buff{grid-template-columns:18px minmax(55px,1fr) minmax(72px,.8fr) 58px 18px;gap:4px}.studio-combat-buff input:not([type=checkbox]),.studio-combat-buff select{padding:6px 4px;font-size:9px}.studio-combat-compare-header,.studio-combat-compare-row{grid-template-columns:1fr 63px 63px}}
