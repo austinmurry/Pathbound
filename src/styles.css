@@ -251,3 +251,19 @@
 .studio-combat-preset>p{font-size:10px;margin:10px 0;color:#acb9da}
 .studio-preset-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .studio-preset-actions small{color:#a9e2cc;font-size:11px}
+
+/* Verified teammate skill effects and team selection */
+.studio-auto-team{margin:10px 0;padding:13px;border:1px solid #68608c;border-radius:9px;background:linear-gradient(145deg,#252741,#1a223a)}
+.studio-auto-team>.studio-card-header{margin-bottom:12px}
+.studio-auto-team p{font-size:11px;margin:9px 0;color:#acbad5}
+.studio-team-picker{display:flex;flex-direction:column;gap:6px;font-size:11px;color:#c6d2eb}
+.studio-team-picker select,.studio-ability-line select{background:#141b34;border:1px solid #565a80;color:#edf1ff;padding:9px;border-radius:7px;min-width:0}
+.studio-ability-line{display:grid;grid-template-columns:minmax(0,1fr) 112px;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #ffffff20}
+.studio-ability-toggle{display:flex;align-items:center;gap:8px;font-size:11px;line-height:1.35;color:#dce4f4}
+.studio-ability-toggle input{accent-color:#ac90ed;flex-shrink:0}
+.studio-ability-line select{font-size:11px}
+.studio-auto-team .studio-warning{color:#f2c78f}
+.studio-team-damage-effects{padding:11px;margin:10px 0;border-radius:8px;background:#242941;border:1px solid #585875}
+.studio-team-damage-effects strong{font-size:11px}
+.studio-team-damage-effects p{font-size:10px}
+@media(max-width:560px){.studio-ability-line{grid-template-columns:minmax(0,1fr) 86px;gap:6px}.studio-ability-line select{padding:6px;font-size:10px}}
