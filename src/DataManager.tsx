@@ -211,7 +211,7 @@ export default function DataManager({accountId,userId,table}:{accountId:string;u
         <span>{field.label}{field.required?' *':''}</span>
         {field.kind==='select'?<select value={editing[field.key]??''} onChange={e=>setEditing({...editing,[field.key]:e.target.value})}>
           {!field.required&&<option value="">Not specified</option>}
-          {field.options?.map(option=><option key={option} value={option}>{option.replaceAll('_',' ')}</option>)}
+          {field.options?.map(option=><option key={option} value={option}>{option.replace(/_/g,' ')}</option>)}
         </select>:field.kind==='character'?<select value={editing[field.key]??''} onChange={e=>setEditing({...editing,[field.key]:e.target.value})}>
           <option value="">Not equipped / linked</option>{characters.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
         </select>:field.kind==='textarea'||field.kind==='json'||field.kind==='members'?<textarea rows={field.kind==='json'?4:3} value={editing[field.key]??''} onChange={e=>setEditing({...editing,[field.key]:e.target.value})}/>:
@@ -227,7 +227,7 @@ export default function DataManager({accountId,userId,table}:{accountId:string;u
       visible.length===0?<div className="empty">No entries match your filter.</div>:
       <div className="account-grid">{visible.map(row=><article className="panel" key={row.id}>
         <div className="panel-top"><h3>{row.name||row.title||row.set_name}</h3>
-          <span className="status">{row.status?.replaceAll('_',' ')||config.singular}</span></div>
+          <span className="status">{row.status?.replace(/_/g,' ')||config.singular}</span></div>
         <p>{config.summary(row)||'Details not yet specified'}</p>
         {row.notes&&<p>{row.notes}</p>}
         <div className="tool-row"><button className="ghost" disabled={busy} onClick={()=>openEdit(row)}><Pencil size={15}/> Edit</button>
