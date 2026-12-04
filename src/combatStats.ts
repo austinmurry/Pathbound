@@ -1,10 +1,10 @@
-import type {Calculation,StatValue} from './hsrStats';
+import type {Calculation,StatValue,GameData} from './hsrStats';
 
 export type CombatStat='HP%'|'HP'|'ATK%'|'ATK'|'DEF%'|'DEF'|'SPD%'|'SPD'|'CRIT Rate'|'CRIT DMG'|'Effect Hit Rate'|'Effect RES'|'Break Effect'|'Outgoing Healing Boost'|'Energy Regeneration Rate'|'Physical DMG'|'Fire DMG'|'Ice DMG'|'Lightning DMG'|'Wind DMG'|'Quantum DMG'|'Imaginary DMG'|'Elation';
 export const COMBAT_STATS:CombatStat[]=['HP%','HP','ATK%','ATK','DEF%','DEF','SPD%','SPD','CRIT Rate','CRIT DMG','Effect Hit Rate','Effect RES','Break Effect','Outgoing Healing Boost','Energy Regeneration Rate','Physical DMG','Fire DMG','Ice DMG','Lightning DMG','Wind DMG','Quantum DMG','Imaginary DMG','Elation'];
 export type CombatBuff={id:string;label:string;stat:CombatStat;value:number;enabled:boolean};
-export type CombatConditions={longevousStacks:number;pioneerTriggered:boolean;izumoSamePath:boolean;bananaSummon:boolean};
-export const DEFAULT_CONDITIONS:CombatConditions={longevousStacks:0,pioneerTriggered:false,izumoSamePath:false,bananaSummon:false};
+export type CombatConditions={longevousStacks:number;pioneerTriggered:boolean;izumoSamePath:boolean;bananaSummon:boolean;onlySilenceFewEnemies:boolean;cruisingLowHp:boolean;cruisingDefeat:boolean};
+export const DEFAULT_CONDITIONS:CombatConditions={longevousStacks:0,pioneerTriggered:false,izumoSamePath:false,bananaSummon:false,onlySilenceFewEnemies:false,cruisingLowHp:false,cruisingDefeat:false};
 export type CombatEffect={stat:CombatStat;value:number;source:string};
 export type CombatResult={stats:StatValue[];effects:CombatEffect[];errors:string[]};
 const key=(x:string)=>x.toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -26,9 +26,53 @@ export function combatSetConditions(sets:string[],conditions:CombatConditions):C
     effects.push({stat:'CRIT DMG',value:32,source:'BananAmusement: summon present'});
   return effects;
 }
-export function calculateCombat(sheet:Calculation,sets:string[],conditions:CombatConditions,buffs:CombatBuff[]):CombatResult{
+export type CharacterContext={characterId:string;eidolons:number;lightConeId?:string|null;superimposition?:number|null;gameData?:Pick<GameData,'light_cone_ranks'>};
+export function characterEidolonEffects(context:CharacterContext):CombatEffect[]{
+  // Explicitly verified character-specific sheet effect, not a general
+  // interpretation of free-form Eidolon descriptions.
+  if(context.characterId==='1505'&&context.eidolons>=2)
+    return [{stat:'CRIT DMG',value:36,source:'Evanescia E2: permanent CRIT DMG +36%'}];
+  return [];
+}
+export function conditionalConeEffects(context:CharacterContext,conditions:CombatConditions):CombatEffect[]{
+  const rank=context.lightConeId&&context.gameData?.light_cone_ranks[context.lightConeId];
+  const level=context.superimposition;
+  if(!rank||!level||!Number.isInteger(level)||level<1||level>5)return [];
+  const params=(rank as {params?:number[][]}).params?.[level-1];
+  if(!params)return [];
+  const effects:CombatEffect[]=[];
+  const add=(stat:CombatStat,value:number,source:string)=>{
+    if(Number.isFinite(value))effects.push({stat,value:Math.round(value*10000)/10000,source});
+  };
+  if(context.lightConeId==='21003'&&conditions.onlySilenceFewEnemies)
+    add('CRIT Rate',params[1]*100,'Only Silence Remains: ≤2 enemies');
+  if(context.lightConeId==='24001'){
+    if(conditions.cruisingLowHp)add('CRIT Rate',params[2]*100,'Cruising in the Stellar Sea: target HP ≤50%');
+    if(conditions.cruisingDefeat)add('ATK%',params[3]*100,'Cruising in the Stellar Sea: after defeating enemy (2 turns)');
+  }
+  return effects;
+}
+export function sanitizeScenario(value:unknown):{conditions:CombatConditions;buffs:CombatBuff[]}{
+  const obj=value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:{};
+  const saved=obj.conditions&&typeof obj.conditions==='object'&&!Array.isArray(obj.conditions)?obj.conditions as Record<string,unknown>:{};
+  const conditions={...DEFAULT_CONDITIONS};
+  (Object.keys(DEFAULT_CONDITIONS) as (keyof CombatConditions)[]).forEach(k=>{
+    if(k==='longevousStacks'){
+      const n=Number(saved[k]);conditions.longevousStacks=Number.isInteger(n)?Math.min(2,Math.max(0,n)):0;
+    }else if(typeof saved[k]==='boolean')conditions[k]=saved[k] as never;
+  });
+  const buffs=Array.isArray(obj.buffs)?obj.buffs.slice(0,24).flatMap((raw:unknown)=>{
+    if(!raw||typeof raw!=='object'||Array.isArray(raw))return [];
+    const v=raw as Record<string,unknown>;
+    if(typeof v.id!=='string'||typeof v.label!=='string'||typeof v.stat!=='string'||!COMBAT_STATS.includes(v.stat as CombatStat)||typeof v.value!=='number'||!Number.isFinite(v.value)||Math.abs(v.value)>100000)return [];
+    return [{id:v.id.slice(0,120),label:v.label.slice(0,120),stat:v.stat as CombatStat,value:v.value,enabled:v.enabled===true}];
+  }):[];
+  return {conditions,buffs};
+}
+export function calculateCombat(sheet:Calculation,sets:string[],conditions:CombatConditions,buffs:CombatBuff[],context?:CharacterContext):CombatResult{
   const errors:string[]=[];
   const effects=combatSetConditions(sets,conditions);
+  if(context)effects.push(...conditionalConeEffects(context,conditions),...characterEidolonEffects(context));
   for(const buff of buffs){
     if(!buff.enabled)continue;
     if(!COMBAT_STATS.includes(buff.stat)||!Number.isFinite(buff.value)||Math.abs(buff.value)>100000){
