@@ -1,9 +1,10 @@
 import type {CombatEffect} from './combatStats';
 import type {GameData} from './hsrStats';
+import type {DamageEffect} from './damagePreview';
 
 export type TeamMember={id:string;name:string;trace_levels?:unknown};
 export type TeamAbility={id:string;casterId:string;casterName:string;skillId:string;label:string;level:number;enabled:boolean;needsCasterSheet:boolean};
-export type TeamResult={effects:CombatEffect[];otherEffects:{source:string;description:string}[];warnings:string[]};
+export type TeamResult={effects:CombatEffect[];damageEffects:DamageEffect[];otherEffects:{source:string;description:string}[];warnings:string[]};
 const canon=(v:string)=>v.toLowerCase().replace(/[^a-z0-9]/g,'');
 export const TEAM_ABILITIES=[
   {characterId:'1217',skillId:'121703',label:'Huohuo · Ultimate ATK buff',type:'huohuo_ult',needsCasterSheet:false},
@@ -44,7 +45,7 @@ export function calculateTeamEffects(args:{
   casterStats:Record<string,{ATK?:number;Elation?:number}>;
 }):TeamResult{
   const {targetId,abilities,data,casterStats}=args;
-  const effects:CombatEffect[]=[];const otherEffects:TeamResult['otherEffects']=[];const warnings:string[]=[];
+  const effects:CombatEffect[]=[];const damageEffects:DamageEffect[]=[];const otherEffects:TeamResult['otherEffects']=[];const warnings:string[]=[];
   for(const ability of abilities){
     if(!ability.enabled)continue;
     const skill=data.character_skills[ability.skillId];
@@ -67,10 +68,14 @@ export function calculateTeamEffects(args:{
       const extra=params[1]*elation;
       if(Number.isFinite(extra))effects.push({stat:'Elation',value:extra,source});
     }else if(ability.skillId==='150203'){
-      if(Number.isFinite(params[1]))otherEffects.push({source,description:'All-Type RES PEN +'+(params[1]*100).toFixed(1)+'% (damage mechanic; not added to sheet stats)'});
+      if(Number.isFinite(params[1])){
+        const value=params[1]*100;
+        damageEffects.push({kind:'resPen',value,source,target:'self'});
+        otherEffects.push({source,description:'All-Type RES PEN +'+value.toFixed(1)+'% (applied to direct-hit damage preview, not sheet stats)'});
+      }
     }
   }
-  return {effects,otherEffects,warnings};
+  return {effects,damageEffects,otherEffects,warnings};
 }
 export function readTeamAbilityState(input:unknown):TeamAbility[]{
   if(!Array.isArray(input))return [];
