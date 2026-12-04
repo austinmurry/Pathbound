@@ -1,0 +1,84 @@
+import type {CombatEffect} from './combatStats';
+import type {GameData} from './hsrStats';
+
+export type TeamMember={id:string;name:string};
+export type TeamAbility={id:string;casterId:string;casterName:string;skillId:string;label:string;level:number;enabled:boolean;needsCasterSheet:boolean};
+export type TeamResult={effects:CombatEffect[];otherEffects:{source:string;description:string}[];warnings:string[]};
+const canon=(v:string)=>v.toLowerCase().replace(/[^a-z0-9]/g,'');
+export const TEAM_ABILITIES=[
+  {characterId:'1217',skillId:'121703',label:'Huohuo · Ultimate ATK buff',type:'huohuo_ult',needsCasterSheet:false},
+  {characterId:'1309',skillId:'130904',label:'Robin · Talent CRIT DMG buff',type:'robin_talent',needsCasterSheet:false},
+  {characterId:'1309',skillId:'130903',label:'Robin · Ultimate Concerto ATK buff',type:'robin_ult',needsCasterSheet:true},
+  {characterId:'1502',skillId:'150202',label:'Yao Guang · Skill Zone Elation buff',type:'yao_zone',needsCasterSheet:true},
+  {characterId:'1502',skillId:'150203',label:'Yao Guang · Ultimate RES PEN',type:'yao_ult',needsCasterSheet:false}
+] as const;
+export function getTeamAbilities(members:TeamMember[],data:GameData,saved:TeamAbility[]):TeamAbility[]{
+  const found:TeamAbility[]=[];
+  for(const member of members){
+    const char=Object.values(data.characters).find(c=>canon(c.name)===canon(member.name));
+    if(!char)continue;
+    for(const def of TEAM_ABILITIES){
+      if(def.characterId!==char.id)continue;
+      const old=saved.find(s=>s.casterId===member.id&&s.skillId===def.skillId);
+      const skill=data.character_skills[def.skillId];
+      if(!skill?.params?.length)continue;
+      const max=skill.params.length;
+      found.push({
+        id:member.id+':'+def.skillId,casterId:member.id,casterName:member.name,
+        skillId:def.skillId,label:def.label,level:old?.level&&Number.isInteger(old.level)&&old.level>=1&&old.level<=max?old.level:0,
+        enabled:old?.enabled===true,needsCasterSheet:def.needsCasterSheet
+      });
+    }
+  }
+  return found;
+}
+export function calculateTeamEffects(args:{
+  targetId:string;abilities:TeamAbility[];data:GameData;
+  casterStats:Record<string,{ATK?:number;Elation?:number}>;
+}):TeamResult{
+  const {targetId,abilities,data,casterStats}=args;
+  const effects:CombatEffect[]=[];const otherEffects:TeamResult['otherEffects']=[];const warnings:string[]=[];
+  for(const ability of abilities){
+    if(!ability.enabled)continue;
+    const skill=data.character_skills[ability.skillId];
+    const params=skill?.params?.[ability.level-1];
+    if(!params){warnings.push(ability.label+': select a verified skill level before enabling.');continue;}
+    if(ability.casterId===targetId&&['121703','130903'].includes(ability.skillId))continue;
+    const source=ability.casterName+' · '+skill.name+' Lv '+ability.level;
+    const atk=casterStats[ability.casterId]?.ATK;
+    const elation=casterStats[ability.casterId]?.Elation;
+    if(ability.skillId==='121703'){
+      if(Number.isFinite(params[1]))effects.push({stat:'ATK%',value:params[1]*100,source});
+    }else if(ability.skillId==='130904'){
+      if(Number.isFinite(params[0]))effects.push({stat:'CRIT DMG',value:params[0]*100,source});
+    }else if(ability.skillId==='130903'){
+      if(atk===undefined||!Number.isFinite(atk)){warnings.push(source+': Robin must have a calculable build for the ATK conversion.');continue;}
+      const flat=params[0]*atk+params[2];
+      if(Number.isFinite(flat))effects.push({stat:'ATK',value:flat,source});
+    }else if(ability.skillId==='150202'){
+      if(elation===undefined||!Number.isFinite(elation)){warnings.push(source+': Yao Guang must have a calculable Elation stat for her Zone bonus.');continue;}
+      const extra=params[1]*elation;
+      if(Number.isFinite(extra))effects.push({stat:'Elation',value:extra,source});
+    }else if(ability.skillId==='150203'){
+      if(Number.isFinite(params[1]))otherEffects.push({source,description:'All-Type RES PEN +'+(params[1]*100).toFixed(1)+'% (damage mechanic; not added to sheet stats)'});
+    }
+  }
+  return {effects,otherEffects,warnings};
+}
+export function readTeamAbilityState(input:unknown):TeamAbility[]{
+  if(!Array.isArray(input))return [];
+  return input.slice(0,24).flatMap(item=>{
+    if(!item||typeof item!=='object'||Array.isArray(item))return [];
+    const obj=item as Record<string,unknown>;
+    if(typeof obj.casterId!=='string'||typeof obj.skillId!=='string'||!Number.isInteger(obj.level)||!TEAM_ABILITIES.some(x=>x.skillId===obj.skillId))return [];
+    return [{id:obj.casterId+':'+obj.skillId,casterId:obj.casterId,casterName:'',skillId:obj.skillId,label:'',level:Number(obj.level),enabled:obj.enabled===true,needsCasterSheet:false}];
+  });
+}
+export function resolveTeamMembers(raw:unknown,characters:TeamMember[]):TeamMember[]{
+  if(!Array.isArray(raw))return [];
+  return raw.slice(0,8).flatMap(item=>{
+    const text=typeof item==='string'?item:(item&&typeof item==='object'&&!Array.isArray(item)?String((item as Record<string,unknown>).id||(item as Record<string,unknown>).name||''):'');
+    const c=characters.find(x=>x.id===text||canon(x.name)===canon(text));
+    return c?[c]:[];
+  }).filter((x,i,items)=>items.findIndex(y=>y.id===x.id)===i);
+}
