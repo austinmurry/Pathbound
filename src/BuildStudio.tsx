@@ -166,6 +166,16 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     setForm({level:String(character.level??''),eidolons:String(character.eidolons??''),ascension:String(charAscension??''),trace_levels:JSON.stringify(character.trace_levels??{},null,2)});
     setError('');setModal('progress');
   };
+  const changeAbilityLevel=(id:string,level:number)=>{
+    setForm(previous=>{
+      let existing:Record<string,unknown>={};
+      try{const parsed=JSON.parse(previous.trace_levels||'{}');if(isObject(parsed))existing=parsed;}catch{return previous;}
+      const next={...existing};
+      if(level===0)delete next[id];
+      else next[id]=level;
+      return {...previous,trace_levels:JSON.stringify(next,null,2)};
+    });
+  };
   const toggleTrace=(id:string)=>{
     setForm(previous=>{
       let existing:Record<string,unknown>={};
@@ -512,6 +522,38 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
         {error&&<div className="alert error" role="alert">{error}</div>}
         {modal==='progress'&&<><p>Update {character.name}'s level, Eidolons and trace details.</p>
           <div className="studio-form-grid">{field('level','Level (1–80)','number')}{field('ascension','Ascension stage (0–6)','number')}{field('eidolons','Eidolons (0–6)','number')}</div>
+          <div className="studio-ability-editor">
+            <h4>Character skill levels — all catalogue abilities</h4>
+            <p>Record the actual level for each ability, including levels increased by Eidolons. An unset skill level is not treated as maxed.</p>
+            {(metadata?.skills||[]).map(id=>{
+              const skill=gameData?.character_skills[id];
+              if(!skill?.params?.length)return null;
+              let recorded:Record<string,unknown>={};
+              try{const parsed:unknown=JSON.parse(form.trace_levels||'{}');if(isObject(parsed))recorded=parsed;}catch{}
+              const known=Number(recorded[id]);
+              const level=Number.isInteger(known)&&known>=1&&known<=skill.params.length?known:0;
+              return <label key={id} className="studio-ability-level">
+                <span><strong>{skill.name}</strong><small>{skill.type_text||'Ability'} · ID {id}</small></span>
+                <select value={level} onChange={e=>changeAbilityLevel(id,Number(e.target.value))}>
+                  <option value={0}>Not recorded</option>
+                  {skill.params.map((_,i)=><option value={i+1} key={i+1}>Lv {i+1}</option>)}
+                </select>
+              </label>;
+            })}
+            {!metadata?.skills?.length&&<p>Character ability data isn't available in this snapshot. Open the game library to check coverage.</p>}
+          </div>
+          <div className="studio-eidolons-info">
+            <h4>Eidolon effects — from game catalogue</h4>
+            <p>Unlocking Eidolons records the character's actual E-level. Full effect descriptions are available here; effects without verified formulas aren't silently included in the calculated sheet.</p>
+            {(metadata?.ranks||[]).map(id=>{
+              const rank=gameData?.character_ranks[id];
+              if(!rank)return null;
+              return <details key={id} className="studio-eidolon-detail">
+                <summary>E{rank.rank} · {rank.name} {Number(form.eidolons)>=rank.rank?'✓':''}</summary>
+                <p>{rank.desc}</p>
+              </details>;
+            })}
+          </div>
           <div className="studio-trace-editor">
             <h4>Permanent stat traces</h4>
             <p>Select the nodes you've unlocked in-game. Locked nodes do not contribute stats. Non-stat traces, ability levels and skill-based effects will be handled separately.</p>
