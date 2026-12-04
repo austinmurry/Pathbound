@@ -91,7 +91,13 @@ export function calculateSheet(args:{
   // All other Eidolons remain explicitly unsupported pending per-character rules.
   if(character.id==='1505'&&Number(eidolons)>=2)apply([{stat:'CRIT DMG',value:36,origin:'Evanescia E2'}]);
   if(cone){
-    apply(coneEffects(catalogue.light_cone_ranks[cone.id],Number(coneSuperimposition)));
+    // Off-path Light Cones still contribute base HP/ATK/DEF, but their
+    // superimposition passives do not activate in HSR.
+    if(cone.path===character.path){
+      apply(coneEffects(catalogue.light_cone_ranks[cone.id],Number(coneSuperimposition)));
+    }else{
+      notes.push('Equipped Light Cone Path does not match character Path: base stats apply, passive effects are disabled.');
+    }
   }
   // Relic bonuses are entered in DISPLAY units: 8.6 means 8.6%.
   const combined=(key:string)=>(charBase[key]||0)+(lcBase[key]||0);
