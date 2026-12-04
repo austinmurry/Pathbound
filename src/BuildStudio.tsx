@@ -3,7 +3,7 @@ import { ArrowLeftRight, BarChart3, Check, ChevronDown, CircleHelp, Gem, Pencil,
 import { supabase } from './supabase';
 import {MAIN_STATS, SUBSTAT_OPTIONS, PERCENT_STATS, normalizeStat, readSubstats, validateRelic, relicContributions, formatStat} from './relicRules';
 import {mainStatValue, mainStatText} from './relicMainStats';
-import {GAME_DATA_ROOT, GAME_ART_ROOT, calculateSheet, effectiveAscension, matchGameCone, sheetStatText, userAscension, type GameData} from './hsrStats';
+import {GAME_DATA_ROOT, GAME_ART_ROOT, calculateSheet, effectiveAscension, legalAscension, matchGameCone, sheetStatText, userAscension, type GameData} from './hsrStats';
 
 type Row = {id:string;[key:string]:unknown};
 type Character = Row & {name:string;level?:number|null;eidolons?:number|null;path?:string|null;element?:string|null;trace_levels?:unknown;progress?:unknown};
@@ -174,6 +174,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
       if(modal==='progress'){
         let traces:unknown;try{traces=JSON.parse(form.trace_levels||'{}');}catch{throw Error('Trace levels must contain valid JSON');}
         if(!isObject(traces))throw Error('Trace levels must be a JSON object');
+        if(!legalAscension(number('level',1,80,true)!,number('ascension',0,6,true)!))throw Error('The selected ascension stage does not support this character level.');
         const result=await supabase.from('characters').update({level:number('level',1,80),eidolons:number('eidolons',0,6),trace_levels:traces,progress:{...characterProgress,ascension:number('ascension',0,6,true)}})
           .eq('id',selected).eq('user_id',userId).eq('game_account_id',accountId);
         failed=result.error;
@@ -202,6 +203,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
           if(number('rarity',2,5,true)===5 && (number('level',0,15,true)===15) && (payload.substats??[]).length!==4)throw Error('A fully enhanced five-star relic requires four substats.');
           validateRelic(modal as keyof typeof MAIN_STATS,form.main_stat,payload.substats??[]);
         }
+        if(isCone&&!legalAscension(number('level',1,80,true)!,number('ascension',0,6,true)!))throw Error('The selected ascension stage does not support this Light Cone level.');
         const table=isCone?'light_cones':'relics';
         const result=editingItem?await supabase.from(table).update(payload).eq('id',editingItem).eq('user_id',userId).eq('game_account_id',accountId):
           await supabase.from(table).insert({...payload,user_id:userId,game_account_id:accountId,equipped_character_id:current?null:selected});
