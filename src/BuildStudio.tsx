@@ -348,7 +348,8 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
             <p>Select the nodes you've unlocked in-game. Locked nodes do not contribute stats. Non-stat traces, ability levels and skill-based effects will be handled separately.</p>
             {statNodes.length?statNodes.map(node=>{
               const parsed=(()=>{try{return JSON.parse(form.trace_levels||'{}') as unknown;}catch{return {};}})();
-              const selected=isObject(parsed)&&(parsed[node.id]===true||parsed[node.id]===1||(isObject(parsed[node.id])&&parsed[node.id].unlocked===true));
+              const traceValue=isObject(parsed)?parsed[node.id]:null;
+              const selected=traceValue===true||traceValue===1||(isObject(traceValue)&&traceValue.unlocked===true);
               const promotion=node.levels?.[0]?.promotion??0;
               const valid=Number(form.ascension)>=promotion;
               const description=node.levels?.[0]?.properties?.map(x=>x.type.replace(/([a-z])([A-Z])/g,'$1 $2')+' +'+(x.type==='SpeedDelta'?x.value:(x.value*100).toFixed(1)+'%')).join(' · ')||'Stat bonus';
