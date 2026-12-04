@@ -22,7 +22,7 @@ export type GameData = {
   light_cone_ranks:Record<string,ConeRank>;
 };
 export type StatValue={stat:string;value:number};
-export type Calculation={stats:StatValue[]; base:StatValue[]; character:GameCharacter;lightCone:GameCone|null;notes:string[];effects:Effect[]};
+export type Calculation={stats:StatValue[]; base:StatValue[]; character:GameCharacter;lightCone:GameCone|null;notes:string[];effects:Effect[];rawStats:StatValue[]};
 const N=(v:unknown)=>String(v??'').toLowerCase().replace(/[^a-z0-9]/g,'');
 export const matchGameCharacter=(list:Record<string,GameCharacter>,name:string)=>Object.values(list).find(c=>N(c.name)===N(name) || (N(name)==='aha'&&N(c.name)==='aeonaha'));
 export const matchGameCone=(list:Record<string,GameCone>,name:string)=>Object.values(list).find(c=>N(c.name)===N(name) || (N(name)==='mushyshroomy'&&N(c.name)==='mushyshroomysadventures'));
@@ -91,22 +91,23 @@ export function calculateSheet(args:{
   // Relic bonuses are entered in DISPLAY units: 8.6 means 8.6%.
   const combined=(key:string)=>(charBase[key]||0)+(lcBase[key]||0);
   const formula=(key:string)=>combined(key)*(1+(bonus[key+'%']||0)/100)+(bonus[key]||0);
-  const result:StatValue[]=[
-    {stat:'HP',value:Math.floor(formula('HP')+1e-7)},
-    {stat:'ATK',value:Math.floor(formula('ATK')+1e-7)},
-    {stat:'DEF',value:Math.floor(formula('DEF')+1e-7)},
-    {stat:'SPD',value:round(combined('SPD')*(1+(bonus['SPD%']||0)/100)+(bonus.SPD||0))},
-    {stat:'CRIT Rate',value:round((charBase['CRIT Rate']||0)+(bonus['CRIT Rate']||0))},
-    {stat:'CRIT DMG',value:round((charBase['CRIT DMG']||0)+(bonus['CRIT DMG']||0))}
+  const rawStats:StatValue[]=[
+    {stat:'HP',value:formula('HP')},
+    {stat:'ATK',value:formula('ATK')},
+    {stat:'DEF',value:formula('DEF')},
+    {stat:'SPD',value:combined('SPD')*(1+(bonus['SPD%']||0)/100)+(bonus.SPD||0)},
+    {stat:'CRIT Rate',value:(charBase['CRIT Rate']||0)+(bonus['CRIT Rate']||0)},
+    {stat:'CRIT DMG',value:(charBase['CRIT DMG']||0)+(bonus['CRIT DMG']||0)}
   ];
+  const result:StatValue[]=rawStats.map(v=>({stat:v.stat,value:['HP','ATK','DEF'].includes(v.stat)?Math.floor(v.value+1e-7):round(v.value)}));
   const extras=['Effect Hit Rate','Effect RES','Break Effect','Outgoing Healing Boost','Energy Regeneration Rate','Physical DMG','Fire DMG','Ice DMG','Lightning DMG','Wind DMG','Quantum DMG','Imaginary DMG','Elation'];
-  extras.forEach(stat=>result.push({stat,value:round(bonus[stat]||0)}));
+  extras.forEach(stat=>{rawStats.push({stat,value:bonus[stat]||0});result.push({stat,value:round(bonus[stat]||0)});});
   notes.push('Character and Light Cone base growth, equipped relics, unlocked permanent stat traces, and data-defined unconditional Light Cone/set properties.');
   if(effects.length)notes.push('Applied effects: '+effects.map(e=>e.origin+' '+e.stat+' +'+e.value).join('; '));
   notes.push('Not included: conditional effects, active skills, Eidolon effects, in-combat buffs or unrecognized property types.');
   notes.push('Displayed relic substats can differ from hidden in-game precision.');
-  return {stats:result,base:Object.entries(charBase).map(([stat,value])=>({stat,value:round(value)})),
-    character,lightCone:cone,notes,effects};
+  return {stats:result,base:Object.entries(charBase).map(([stat,value])=>({stat,value:round(value+(lcBase[stat]||0))})),
+    character,lightCone:cone,notes,effects,rawStats};
 }
 export function sheetStatText(stat:string,value:number):string {
   if(PERCENT_STATS.has(stat))return value.toFixed(1)+'%';
