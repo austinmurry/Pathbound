@@ -67,10 +67,14 @@ export function sanitizeScenario(value:unknown):{conditions:CombatConditions;buf
   }):[];
   return {conditions,buffs};
 }
-export function calculateCombat(sheet:Calculation,sets:string[],conditions:CombatConditions,buffs:CombatBuff[],context?:CharacterContext):CombatResult{
+export function calculateCombat(sheet:Calculation,sets:string[],conditions:CombatConditions,buffs:CombatBuff[],context?:CharacterContext,teammateEffects:CombatEffect[]=[]):CombatResult{
   const errors:string[]=[];
   const effects=combatSetConditions(sets,conditions);
   if(context)effects.push(...conditionalConeEffects(context,conditions),...characterEidolonEffects(context));
+  for(const effect of teammateEffects){
+    if(COMBAT_STATS.includes(effect.stat)&&Number.isFinite(effect.value)&&Math.abs(effect.value)<100000)effects.push(effect);
+    else errors.push('Invalid teammate effect: '+effect.source);
+  }
   for(const buff of buffs){
     if(!buff.enabled)continue;
     if(!COMBAT_STATS.includes(buff.stat)||!Number.isFinite(buff.value)||Math.abs(buff.value)>100000){
