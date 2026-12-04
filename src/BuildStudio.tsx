@@ -5,13 +5,13 @@ import {MAIN_STATS, SUBSTAT_OPTIONS, PERCENT_STATS, normalizeStat, readSubstats,
 import {mainStatValue, mainStatText} from './relicMainStats';
 import {GAME_DATA_ROOT, GAME_ART_ROOT, calculateSheet, effectiveAscension, legalAscension, matchGameCone, sheetStatText, userAscension, type GameData} from './hsrStats';
 import {isStatTrace,unlockedTraceIds,type TraceTreeNode} from './hsrEffects';
-import {calculateCombat,COMBAT_STATS,DEFAULT_CONDITIONS,type CombatBuff,type CombatConditions,type CombatStat} from './combatStats';
+import {calculateCombat,COMBAT_STATS,DEFAULT_CONDITIONS,sanitizeScenario,type CombatBuff,type CombatConditions,type CombatStat} from './combatStats';
 
 type Row = {id:string;[key:string]:unknown};
 type Character = Row & {name:string;level?:number|null;eidolons?:number|null;path?:string|null;element?:string|null;trace_levels?:unknown;progress?:unknown};
 type Cone = Row & {name:string;level?:number|null;superimposition?:number|null;equipped_character_id?:string|null;source_metadata?:unknown};
 type Relic = Row & {set_name:string;slot:string;level?:number|null;rarity?:number|null;main_stat?:string|null;main_stat_value?:number|null;substats?:unknown;equipped_character_id?:string|null};
-type Build = Row & {name:string;character_id?:string|null;sheet_stats?:unknown;target_stats?:unknown;status?:string|null;notes?:string|null};
+type Build = Row & {name:string;character_id?:string|null;sheet_stats?:unknown;target_stats?:unknown;status?:string|null;notes?:string|null;source_metadata?:unknown};
 type CatalogueCharacter = {id:string;name:string;icon?:string;portrait?:string;element?:string;path?:string};
 type Modal = 'progress'|'build'|'cone'|'head'|'hands'|'body'|'feet'|'sphere'|'rope'|null;
 const SLOT_NAMES:Record<string,string>={head:'Head',hands:'Hands',body:'Body',feet:'Feet',sphere:'Planar Sphere',rope:'Link Rope'};
@@ -49,6 +49,8 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const [combatVisible,setCombatVisible]=useState(false);
   const [combatConditions,setCombatConditions]=useState<CombatConditions>(DEFAULT_CONDITIONS);
   const [combatBuffs,setCombatBuffs]=useState<CombatBuff[]>([]);
+  const [combatPresetName,setCombatPresetName]=useState('Default combat scenario');
+  const [combatSavedNotice,setCombatSavedNotice]=useState('');
   const [busy,setBusy]=useState(false);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
@@ -65,7 +67,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     setLoading(false);
   },[userId,accountId]);
   useEffect(()=>{setSelected('');setModal(null);void reload();},[reload]);
-  useEffect(()=>{setCombatVisible(false);setCombatConditions({...DEFAULT_CONDITIONS});setCombatBuffs([]);},[selected,accountId]);
+  useEffect(()=>{setCombatVisible(false);setCombatConditions({...DEFAULT_CONDITIONS});setCombatBuffs([]);setCombatPresetName('Default combat scenario');setCombatSavedNotice('');},[selected,accountId]);
   useEffect(()=>{
     const controller=new AbortController();
     const read=async(name:string)=>{
@@ -94,15 +96,24 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const build=builds.find(b=>b.character_id===selected);
   const stats=statLines(build?.sheet_stats);
   const targets=statLines(build?.target_stats);
+  const storedScenario=isObject(build?.source_metadata)?build.source_metadata.combat_scenario:undefined;
+  useEffect(()=>{
+    const recovered=sanitizeScenario(storedScenario);
+    setCombatConditions(recovered.conditions);
+    setCombatBuffs(recovered.buffs);
+    setCombatPresetName(isObject(storedScenario)&&typeof storedScenario.name==='string'?storedScenario.name:'Default combat scenario');
+    setCombatSavedNotice('');
+  },[selected,build?.id,storedScenario]);
+
   const equippedRelics=relics.filter(r=>r.equipped_character_id===selected);
   const bonuses=relicContributions(equippedRelics);
   const characterProgress=isObject(character?.progress)?character.progress:{};
   const coneMeta=isObject(cone?.source_metadata)?cone.source_metadata:{};
   const charAscension=character?effectiveAscension(Number(character.level),userAscension(characterProgress.ascension)):null;
   const coneAscension=cone?effectiveAscension(Number(cone.level),userAscension(coneMeta.ascension)):null;
-  const calculated=gameData&&character?calculateSheet({catalogue:gameData,characterName:character.name,level:Number(character.level),characterAscension:charAscension,coneName:cone?.name,coneLevel:cone?.level,coneAscension,coneSuperimposition:cone?.superimposition,traceLevels:character.trace_levels,relics:equippedRelics}):null;
+  const calculated=gameData&&character?calculateSheet({catalogue:gameData,characterName:character.name,level:Number(character.level),characterAscension:charAscension,coneName:cone?.name,coneLevel:cone?.level,coneAscension,coneSuperimposition:cone?.superimposition,eidolons:character.eidolons,traceLevels:character.trace_levels,relics:equippedRelics}):null;
   const computedSheet=calculated?.stats||[];
-  const combatResult=calculated?calculateCombat(calculated,equippedRelics.map(r=>r.set_name),combatConditions,combatBuffs):null;
+  const combatResult=calculated?calculateCombat(calculated,equippedRelics.map(r=>r.set_name),combatConditions,combatBuffs,{characterId:calculated.character.id,eidolons:Number(character?.eidolons)||0,lightConeId:calculated.lightCone?.id,superimposition:cone?.superimposition,gameData:gameData||undefined}):null;
   const presentSets=(name:string,count:number)=>equippedRelics.filter(r=>simplify(r.set_name)===simplify(name)).length>=count;
   const statNodes=(gameData&&metadata?.id?metadata.id:null)?(gameData?.characters[metadata!.id]?.skill_trees||[]).map(id=>gameData?.character_skill_trees[id]).filter((node):node is TraceTreeNode=>!!node&&isStatTrace(node))||[]:[];
   const unlocked=unlockedTraceIds(character?.trace_levels);
@@ -232,6 +243,28 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     }catch(err){setError(err instanceof Error?err.message:'Save failed');}
     finally{setBusy(false);}
   };
+  const saveCombatScenario=async()=>{
+    if(!supabase||!character||busy)return;
+    if(!combatPresetName.trim()){setError('Give the combat scenario a name.');return;}
+    if(combatBuffs.some(b=>!Number.isFinite(b.value)||Math.abs(b.value)>100000||!COMBAT_STATS.includes(b.stat))){
+      setError('Fix invalid combat buff values before saving.');return;
+    }
+    setBusy(true);setError('');setCombatSavedNotice('');
+    const metadata=isObject(build?.source_metadata)?build.source_metadata:{};
+    const updated={...metadata,combat_scenario:{
+      version:1,name:combatPresetName.trim().slice(0,120),
+      conditions:combatConditions,buffs:combatBuffs.map(b=>({...b,label:b.label.slice(0,120)}))
+    }};
+    const result=build?await supabase.from('character_builds').update({source_metadata:updated})
+      .eq('id',build.id).eq('user_id',userId).eq('game_account_id',accountId):
+      await supabase.from('character_builds').insert({
+        user_id:userId,game_account_id:accountId,character_id:selected,
+        name:character.name+' — Main Build',source_metadata:updated
+      });
+    if(result.error)setError(result.error.message);
+    else {await reload();setCombatSavedNotice('Combat preset saved to your private cloud build.');}
+    setBusy(false);
+  };
   const assignGear=async(item:Cone|Relic|null)=>{
     if(!supabase||!character||!modal||!isEquipment||busy)return;
     setBusy(true);setError('');setNotice('');
@@ -321,7 +354,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
           {combatVisible&&<div className="studio-combat-editor">
             {!calculated?<p className="studio-help">Combat comparison requires a calculated sheet. Verify the character, Light Cone, and ascension fields first.</p>:<>
               <div className="studio-combat-conditions">
-                <strong>Available set conditions</strong>
+                <strong>Supported relic & Light Cone conditions</strong>
                 {presentSets('Longevous Disciple',4)&&<label>Longevous Disciple active stacks
                   <select value={combatConditions.longevousStacks} onChange={e=>setCombatConditions(c=>({...c,longevousStacks:Number(e.target.value)}))}>
                     {[0,1,2].map(n=><option key={n} value={n}>{n} stack{n===1?'':'s'}</option>)}
@@ -330,7 +363,21 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
                 {presentSets('Pioneer Diver of Dead Waters',4)&&<label><input type="checkbox" checked={combatConditions.pioneerTriggered} onChange={e=>setCombatConditions(c=>({...c,pioneerTriggered:e.target.checked}))}/> Pioneer 4-piece proc active</label>}
                 {presentSets('Izumo Gensei and Takama Divine Realm',2)&&<label><input type="checkbox" checked={combatConditions.izumoSamePath} onChange={e=>setCombatConditions(c=>({...c,izumoSamePath:e.target.checked}))}/> Same-path ally on team (Izumo)</label>}
                 {presentSets('The Wondrous BananAmusement Park',2)&&<label><input type="checkbox" checked={combatConditions.bananaSummon} onChange={e=>setCombatConditions(c=>({...c,bananaSummon:e.target.checked}))}/> Wearer's summon present (BananAmusement)</label>}
-                {!['Longevous Disciple','Pioneer Diver of Dead Waters','Izumo Gensei and Takama Divine Realm','The Wondrous BananAmusement Park'].some((name,i)=>presentSets(name,i<2?4:2))&&<p>No supported conditional set toggle for your currently equipped relics.</p>}
+                {calculated.lightCone?.id==='21003'&&<label><input type="checkbox" checked={combatConditions.onlySilenceFewEnemies} onChange={e=>setCombatConditions(c=>({...c,onlySilenceFewEnemies:e.target.checked}))}/> Only Silence Remains: 2 or fewer enemies present</label>}
+                {calculated.lightCone?.id==='24001'&&<>
+                  <label><input type="checkbox" checked={combatConditions.cruisingLowHp} onChange={e=>setCombatConditions(c=>({...c,cruisingLowHp:e.target.checked}))}/> Cruising: current target HP 50% or lower</label>
+                  <label><input type="checkbox" checked={combatConditions.cruisingDefeat} onChange={e=>setCombatConditions(c=>({...c,cruisingDefeat:e.target.checked}))}/> Cruising: enemy recently defeated (2 turns)</label>
+                </>}
+                {!['Longevous Disciple','Pioneer Diver of Dead Waters','Izumo Gensei and Takama Divine Realm','The Wondrous BananAmusement Park'].some((name,i)=>presentSets(name,i<2?4:2))&&<p>No supported conditional relic-set toggle for your current equipment. Certain Light Cones expose separate trigger controls.</p>}
+              </div>
+              <div className="studio-combat-preset">
+                <div className="studio-card-header"><span><Users size={14}/> TEAM-BUFF PRESET</span><span className="studio-honest-tag">Cloud-saved on this build</span></div>
+                <label>Scenario name<input aria-label="Combat scenario name" value={combatPresetName} maxLength={120} onChange={e=>setCombatPresetName(e.target.value)}/></label>
+                <p>Use the source field on each manual buff to name its teammate or ability. Only the values you enter are applied; teammate skills are not automatically inferred.</p>
+                <div className="studio-preset-actions">
+                  <button className="primary" disabled={busy} onClick={()=>void saveCombatScenario()}><Check size={14}/> Save scenario</button>
+                  {combatSavedNotice&&<small role="status">{combatSavedNotice}</small>}
+                </div>
               </div>
               <div className="studio-combat-buffs">
                 <div className="studio-card-header"><span>USER-ENTERED BUFFS</span><button onClick={()=>setCombatBuffs(b=>[...b,{id:crypto.randomUUID(),label:'Custom buff',stat:'ATK%',value:0,enabled:true}])}><Plus size={14}/> Add buff</button></div>
@@ -343,7 +390,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
                   <input aria-label="Buff value" type="number" step="any" value={buff.value} onChange={e=>setCombatBuffs(b=>b.map(x=>x.id===buff.id?{...x,value:e.target.value===''?NaN:Number(e.target.value)}:x))}/>
                   <button aria-label="Remove buff" title="Remove buff" onClick={()=>setCombatBuffs(b=>b.filter(x=>x.id!==buff.id))}><X size={15}/></button>
                 </div>)}
-                <p>Enter actual percentage points (e.g. ATK% 40) or flat stat values. Buffs are temporary and do not change Supabase or your normal sheet.</p>
+                <p>Enter actual percentage points (e.g. ATK% 40) or flat stat values. Buff effects are combat-only; they change no character or relic records. Save this scenario to your build if you'd like to reuse it.</p>
               </div>
               <div className="studio-combat-compare">
                 <strong>Sheet vs Combat</strong>
@@ -362,7 +409,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
                 {combatResult?.effects.length?combatResult.effects.map((effect,i)=><div key={i}>{effect.source}: {effect.stat} {effect.value>0?'+':''}{effect.value}</div>):<p>No scenario bonuses enabled. Combat and sheet stats match.</p>}
               </div>
               <button className="ghost" onClick={()=>{setCombatConditions({...DEFAULT_CONDITIONS});setCombatBuffs([]);}}>Reset combat scenario</button>
-              <p className="studio-calculation-note">Preview only. Buffs are additive within their stat category; no damage, enemy resistance, stacking restrictions, timing, teammate mechanics, or conditional Light Cone triggers are automatically inferred. Values use recorded relic precision.</p>
+              <p className="studio-calculation-note">Stat preview only. Two specific Hunt Light Cone triggers and selected relic triggers are modeled from verified data. All other conditional Light Cone effects, stacking rules, rotations, target mechanics and actual teammate abilities still require explicit modeling. Buffs entered here are manual scenario assumptions, not automatically validated against team skills.</p>
             </>}
           </div>}
         </div>
