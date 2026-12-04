@@ -26,13 +26,14 @@ export function combatSetConditions(sets:string[],conditions:CombatConditions):C
     effects.push({stat:'CRIT DMG',value:32,source:'BananAmusement: summon present'});
   return effects;
 }
-export type CharacterContext={characterId:string;eidolons:number;lightConeId?:string|null;superimposition?:number|null;gameData?:Pick<GameData,'light_cone_ranks'>};
+export type CharacterContext={characterId:string;eidolons:number;lightConeId?:string|null;superimposition?:number|null;lightConePathEligible?:boolean;gameData?:Pick<GameData,'light_cone_ranks'>};
 export function characterEidolonEffects(_context:CharacterContext):CombatEffect[]{
   // Permanent Eidolons are handled in the sheet calculator. Combat-only
   // Eidolon triggers require explicitly verified character-specific rules.
   return [];
 }
 export function conditionalConeEffects(context:CharacterContext,conditions:CombatConditions):CombatEffect[]{
+  if(context.lightConePathEligible===false)return [];
   const rank=context.lightConeId&&context.gameData?.light_cone_ranks[context.lightConeId];
   const level=context.superimposition;
   if(!rank||!level||!Number.isInteger(level)||level<1||level>5)return [];
