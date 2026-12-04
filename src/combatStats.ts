@@ -1,4 +1,5 @@
 import type {Calculation,StatValue,GameData} from './hsrStats';
+import {evaluateRules} from './effectRules';
 
 export type CombatStat='HP%'|'HP'|'ATK%'|'ATK'|'DEF%'|'DEF'|'SPD%'|'SPD'|'CRIT Rate'|'CRIT DMG'|'Effect Hit Rate'|'Effect RES'|'Break Effect'|'Outgoing Healing Boost'|'Energy Regeneration Rate'|'Physical DMG'|'Fire DMG'|'Ice DMG'|'Lightning DMG'|'Wind DMG'|'Quantum DMG'|'Imaginary DMG'|'Elation';
 export const COMBAT_STATS:CombatStat[]=['HP%','HP','ATK%','ATK','DEF%','DEF','SPD%','SPD','CRIT Rate','CRIT DMG','Effect Hit Rate','Effect RES','Break Effect','Outgoing Healing Boost','Energy Regeneration Rate','Physical DMG','Fire DMG','Ice DMG','Lightning DMG','Wind DMG','Quantum DMG','Imaginary DMG','Elation'];
@@ -9,22 +10,7 @@ export type CombatEffect={stat:CombatStat;value:number;source:string};
 export type CombatResult={stats:StatValue[];effects:CombatEffect[];errors:string[]};
 const key=(x:string)=>x.toLowerCase().replace(/[^a-z0-9]/g,'');
 export function combatSetConditions(sets:string[],conditions:CombatConditions):CombatEffect[]{
-  const count=(name:string)=>sets.filter(x=>key(x)===key(name)).length;
-  const effects:CombatEffect[]=[];
-  // 4-piece Longevous Disciple: +8% CRIT Rate per proc, max 2.
-  if(count('Longevous Disciple')>=4&&conditions.longevousStacks>0)
-    effects.push({stat:'CRIT Rate',value:8*Math.min(2,Math.max(0,conditions.longevousStacks)),source:'Longevous Disciple: active stacks'});
-  // 4-piece Pioneer: already grants permanent 4% CRIT Rate in sheet;
-  // triggering doubles that property, adding an extra 4%.
-  if(count('Pioneer Diver of Dead Waters')>=4&&conditions.pioneerTriggered)
-    effects.push({stat:'CRIT Rate',value:4,source:'Pioneer: triggered 4-piece CRIT bonus'});
-  // Izumo planar: same-path teammate grants +12% CRIT Rate upon entering battle.
-  if(count('Izumo Gensei and Takama Divine Realm')>=2&&conditions.izumoSamePath)
-    effects.push({stat:'CRIT Rate',value:12,source:'Izumo: another ally shares the Path'});
-  // BananAmusement: active summon grants 32% additional CRIT DMG.
-  if(count('The Wondrous BananAmusement Park')>=2&&conditions.bananaSummon)
-    effects.push({stat:'CRIT DMG',value:32,source:'BananAmusement: summon present'});
-  return effects;
+  return evaluateRules({sets,conditions}).map(({stat,value,source})=>({stat,value,source}));
 }
 export type CharacterContext={characterId:string;eidolons:number;lightConeId?:string|null;superimposition?:number|null;lightConePathEligible?:boolean;gameData?:Pick<GameData,'light_cone_ranks'>};
 export function characterEidolonEffects(_context:CharacterContext):CombatEffect[]{
@@ -33,23 +19,13 @@ export function characterEidolonEffects(_context:CharacterContext):CombatEffect[
   return [];
 }
 export function conditionalConeEffects(context:CharacterContext,conditions:CombatConditions):CombatEffect[]{
-  if(context.lightConePathEligible===false)return [];
-  const rank=context.lightConeId&&context.gameData?.light_cone_ranks[context.lightConeId];
-  const level=context.superimposition;
-  if(!rank||!level||!Number.isInteger(level)||level<1||level>5)return [];
-  const params=(rank as {params?:number[][]}).params?.[level-1];
-  if(!params)return [];
-  const effects:CombatEffect[]=[];
-  const add=(stat:CombatStat,value:number,source:string)=>{
-    if(Number.isFinite(value))effects.push({stat,value:Math.round(value*10000)/10000,source});
-  };
-  if(context.lightConeId==='21003'&&conditions.onlySilenceFewEnemies)
-    add('CRIT Rate',params[1]*100,'Only Silence Remains: ≤2 enemies');
-  if(context.lightConeId==='24001'){
-    if(conditions.cruisingLowHp)add('CRIT Rate',params[2]*100,'Cruising in the Stellar Sea: target HP ≤50%');
-    if(conditions.cruisingDefeat)add('ATK%',params[3]*100,'Cruising in the Stellar Sea: after defeating enemy (2 turns)');
-  }
-  return effects;
+  const params=context.gameData?.light_cone_ranks;
+  return evaluateRules({
+    sets:[],conditions,lightConeId:context.lightConeId,
+    lightConePathEligible:context.lightConePathEligible,
+    superimposition:context.superimposition,
+    lightConeRanks:params
+  }).map(({stat,value,source})=>({stat,value,source}));
 }
 export function sanitizeScenario(value:unknown):{conditions:CombatConditions;buffs:CombatBuff[]}{
   const obj=value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:{};
