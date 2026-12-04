@@ -49,7 +49,7 @@ export function sanitizeSpecialScenario(raw:unknown):SpecialDamageScenario{
   const v=raw as Record<string,unknown>;
   if(['dot','weaknessBreak','superBreak'].includes(String(v.kind)))result.kind=v.kind as SpecialDamageKind;
   if(['ATK','HP','DEF'].includes(String(v.scalingStat)))result.scalingStat=v.scalingStat as SpecialDamageScenario['scalingStat'];
-  if(Object.hasOwn(INITIAL_BREAK_ELEMENT,String(v.dotElement)))result.dotElement=v.dotElement as SpecialDamageScenario['dotElement'];
+  if(Object.prototype.hasOwnProperty.call(INITIAL_BREAK_ELEMENT,String(v.dotElement)))result.dotElement=v.dotElement as SpecialDamageScenario['dotElement'];
   for(const key of ['attackMultiplier','levelMultiplier','maxToughness','eligibleToughness','sourceMultiplier','breakDamageBonus','superBreakBonus'] as const)
     if(valid(v[key] as number))result[key]=v[key] as number;
   for(const key of ['attackMultiplier','levelMultiplier','maxToughness','eligibleToughness','sourceMultiplier'] as const)
