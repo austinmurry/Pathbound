@@ -51,8 +51,9 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const reload=useCallback(async()=>{
     if(!supabase)return;
     setLoading(true);setError('');
+    const client=supabase;
     const tables=['characters','light_cones','relics','character_builds'] as const;
-    const responses=await Promise.all(tables.map(t=>supabase.from(t).select('*').eq('user_id',userId).eq('game_account_id',accountId)));
+    const responses=await Promise.all(tables.map(t=>client.from(t).select('*').eq('user_id',userId).eq('game_account_id',accountId)));
     const failure=responses.find(r=>r.error);
     if(failure?.error) setError(failure.error.message);
     else {
