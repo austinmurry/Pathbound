@@ -3,6 +3,7 @@ import {BookOpen,Search,X,ShieldAlert,CheckCircle2} from 'lucide-react';
 import {GAME_ART_ROOT,GAME_DATA_VERSION,type GameData} from './hsrStats';
 import {propertyEffects,isStatTrace} from './hsrEffects';
 import {TEAM_ABILITIES} from './teamBuffs';
+import {COVERAGE_LABEL,skillCoverage,eidolonCoverage,traceCoverage,lightConeCoverage} from './hsrCoverage';
 
 type Props={data:GameData;onClose:()=>void;onAddCharacter?:(id:string)=>void;onAddCone?:(id:string)=>void;ownedCharacterNames?:string[];busy?:boolean};
 const sim=(v:string)=>v.toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -62,11 +63,11 @@ export default function HsrCatalogue({data,onClose,onAddCharacter,onAddCone,owne
       <div className="catalogue-detail">{character?<><h4>{character.name}</h4>{onAddCharacter&&<button className="catalogue-add" disabled={busy||ownedCharacterNames.some(n=>sim(n)===sim(character.name))} onClick={()=>onAddCharacter(character.id)}>{ownedCharacterNames.some(n=>sim(n)===sim(character.name))?'Already in this account':'Add character to this account'}</button>}<p>{character.path} · {character.element} · {character.rarity}-star · ID {character.id}</p>
         <h5>Abilities & skill scaling</h5>
         <label className="catalogue-level">View ability level <input type="number" min={1} max={15} value={skillLevel} onChange={e=>setSkillLevel(Math.max(1,Math.min(15,Number(e.target.value)||1)))}/></label>
-        {skills.map(x=><article key={x.id}><strong>{x.name}</strong><small>{x.type_text||'Ability'} · {x.id}</small><p>{x.desc||x.simple_desc||'No description available in catalogue.'}</p>{coefficientList(x.params?.[visibleSkillLevel(x.params.length)-1])}<small>Coefficients are shown in raw game-data units. Ability text tokens refer to the numbered coefficients.</small></article>)}
+        {skills.map(x=><article key={x.id}><strong>{x.name}</strong><small>{x.type_text||'Ability'} · {x.id} · {COVERAGE_LABEL[skillCoverage(x.id)]}</small><p>{x.desc||x.simple_desc||'No description available in catalogue.'}</p>{coefficientList(x.params?.[visibleSkillLevel(x.params.length)-1])}<small>Coefficients are shown in raw game-data units. Ability text tokens refer to the numbered coefficients.</small></article>)}
         <h5>All six Eidolons</h5>
-        {ranks.map(x=><article key={x.id}><strong>E{x.rank} · {x.name}</strong><p>{x.desc}</p><small>{character.id==='1505'&&x.rank===2?'Permanent CRIT DMG effect currently calculated. Remaining Eidolon mechanics require verification.':'Effect text available; automatic simulation requires a verified rule.'}</small></article>)}
+        {ranks.map(x=><article key={x.id}><strong>E{x.rank} · {x.name}</strong><p>{x.desc}</p><small>{COVERAGE_LABEL[eidolonCoverage(character.id,x.rank)]}. {character.id==='1505'&&x.rank===2?'Permanent CRIT DMG is calculated; other effects require verified rules.':'Full damage and combat mechanics are not assumed.'}</small></article>)}
         <h5>All trace nodes ({trees.length})</h5>
-        {trees.map(x=><article key={x.id}><strong>{x.name||'Ability upgrade trace'}</strong><small>Node {x.id} · Max rank {x.max_level??'unknown'} · {isStatTrace(x)?'Static stat node':'Ability/major trace'}</small><p>{x.desc||'Unlocked trace details / upgrades are listed in the source catalogue.'}</p>{propertyList(x.levels?.[0]?.properties)}</article>)}
+        {trees.map(x=><article key={x.id}><strong>{x.name||'Ability upgrade trace'}</strong><small>Node {x.id} · Max rank {x.max_level??'unknown'} · {isStatTrace(x)?'Static stat node':'Ability/major trace'} · {COVERAGE_LABEL[traceCoverage(isStatTrace(x))]}</small><p>{x.desc||'Unlocked trace details / upgrades are listed in the source catalogue.'}</p>{propertyList(x.levels?.[0]?.properties)}</article>)}
       </>:<p>No matching character found.</p>}</div>
     </div>}
     {tab==='cones'&&<div className="catalogue-split">
@@ -75,7 +76,7 @@ export default function HsrCatalogue({data,onClose,onAddCharacter,onAddCone,owne
         <label className="catalogue-level">Superimposition <select value={coneRank} onChange={e=>setConeRank(Number(e.target.value))}>{[1,2,3,4,5].map(x=><option key={x} value={x}>S{x}</option>)}</select></label>
         <article><strong>{rank?.skill||'Passive'}</strong><p>{rank?.desc||'No passive description found in this game-data revision.'}</p>
           {coefficientList(rank?.params?.[coneRank-1])}
-          <h5>Encoded static properties at S{coneRank}</h5>{propertyList(rank?.properties?.[coneRank-1])}
+          <h5>Encoded static properties at S{coneRank}</h5><small>{COVERAGE_LABEL[lightConeCoverage(cone.id,rank?.properties)]}</small>{propertyList(rank?.properties?.[coneRank-1])}
           <small>{['21003','24001'].includes(cone.id)?'Some conditional effects supported by Combat Scenario controls. ':'Conditional combat effects are not generally simulated. '}Static properties are applied only when eligible and known. Unrecognized mechanics require explicit rules.</small>
         </article>
       </>:<p>No matching Light Cone found.</p>}</div>
