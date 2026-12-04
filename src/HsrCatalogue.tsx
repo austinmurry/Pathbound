@@ -4,7 +4,7 @@ import {GAME_ART_ROOT,GAME_DATA_VERSION,type GameData} from './hsrStats';
 import {propertyEffects,isStatTrace} from './hsrEffects';
 import {TEAM_ABILITIES} from './teamBuffs';
 
-type Props={data:GameData;onClose:()=>void};
+type Props={data:GameData;onClose:()=>void;onAddCharacter?:(id:string)=>void;onAddCone?:(id:string)=>void;ownedCharacterNames?:string[];busy?:boolean};
 const sim=(v:string)=>v.toLowerCase().replace(/[^a-z0-9]/g,'');
 const numeric=(n:number)=>Number.isInteger(n)?String(n):n.toFixed(3).replace(/0+$/,'').replace(/\.$/,'');
 const formatted=(type:string,value:number)=>type==='SpeedDelta'?numeric(value):numeric(value*100)+'%';
@@ -31,7 +31,7 @@ function rate(data:GameData){
     mappedTeammateAbilities:TEAM_ABILITIES.length
   };
 }
-export default function HsrCatalogue({data,onClose}:Props){
+export default function HsrCatalogue({data,onClose,onAddCharacter,onAddCone,ownedCharacterNames=[],busy=false}:Props){
   const [tab,setTab]=useState<'characters'|'cones'|'coverage'>('characters');
   const [search,setSearch]=useState('');
   const [selectedChar,setSelectedChar]=useState('');
@@ -59,24 +59,24 @@ export default function HsrCatalogue({data,onClose}:Props){
     {tab!=='coverage'&&<label className="catalogue-search"><Search size={15}/><input placeholder={'Search '+(tab==='characters'?'characters':'Light Cones')} value={search} onChange={e=>setSearch(e.target.value)}/></label>}
     {tab==='characters'&&<div className="catalogue-split">
       <div className="catalogue-index">{chars.map(c=><button className={character?.id===c.id?'active':''} key={c.id} onClick={()=>{setSelectedChar(c.id);setSkillLevel(10);}}>{c.icon&&<img src={GAME_ART_ROOT+c.icon} alt=""/>}<span>{c.name}<small>{c.path} · {c.element}</small></span></button>)}</div>
-      <div className="catalogue-detail">{character?<><h4>{character.name}</h4><p>{character.path} · {character.element} · {character.rarity}-star · ID {character.id}</p>
+      <div className="catalogue-detail">{character?<><h4>{character.name}</h4>{onAddCharacter&&<button className="catalogue-add" disabled={busy||ownedCharacterNames.some(n=>sim(n)===sim(character.name))} onClick={()=>onAddCharacter(character.id)}>{ownedCharacterNames.some(n=>sim(n)===sim(character.name))?'Already in this account':'Add character to this account'}</button>}<p>{character.path} · {character.element} · {character.rarity}-star · ID {character.id}</p>
         <h5>Abilities & skill scaling</h5>
         <label className="catalogue-level">View ability level <input type="number" min={1} max={15} value={skillLevel} onChange={e=>setSkillLevel(Math.max(1,Math.min(15,Number(e.target.value)||1)))}/></label>
         {skills.map(x=><article key={x.id}><strong>{x.name}</strong><small>{x.type_text||'Ability'} · {x.id}</small><p>{x.desc||x.simple_desc||'No description available in catalogue.'}</p>{coefficientList(x.params?.[visibleSkillLevel(x.params.length)-1])}<small>Coefficients are shown in raw game-data units. Ability text tokens refer to the numbered coefficients.</small></article>)}
         <h5>All six Eidolons</h5>
-        {ranks.map(x=><article key={x.id}><strong>E{x.rank} · {x.name}</strong><p>{x.desc}</p><small>Effect text available; automatic simulation requires a verified rule.</small></article>)}
+        {ranks.map(x=><article key={x.id}><strong>E{x.rank} · {x.name}</strong><p>{x.desc}</p><small>{character.id==='1505'&&x.rank===2?'Permanent CRIT DMG effect currently calculated. Remaining Eidolon mechanics require verification.':'Effect text available; automatic simulation requires a verified rule.'}</small></article>)}
         <h5>All trace nodes ({trees.length})</h5>
         {trees.map(x=><article key={x.id}><strong>{x.name||'Ability upgrade trace'}</strong><small>Node {x.id} · Max rank {x.max_level??'unknown'} · {isStatTrace(x)?'Static stat node':'Ability/major trace'}</small><p>{x.desc||'Unlocked trace details / upgrades are listed in the source catalogue.'}</p>{propertyList(x.levels?.[0]?.properties)}</article>)}
       </>:<p>No matching character found.</p>}</div>
     </div>}
     {tab==='cones'&&<div className="catalogue-split">
       <div className="catalogue-index">{cones.map(c=><button className={cone?.id===c.id?'active':''} key={c.id} onClick={()=>{setSelectedCone(c.id);setConeRank(1);}}>{c.icon&&<img src={GAME_ART_ROOT+c.icon} alt=""/>}<span>{c.name}<small>{c.path} · {c.rarity}-star</small></span></button>)}</div>
-      <div className="catalogue-detail">{cone?<><h4>{cone.name}</h4><p>{cone.path} · {cone.rarity}-star · ID {cone.id}</p>
+      <div className="catalogue-detail">{cone?<><h4>{cone.name}</h4>{onAddCone&&<button className="catalogue-add" disabled={busy} onClick={()=>onAddCone(cone.id)}>Add Light Cone to inventory</button>}<p>{cone.path} · {cone.rarity}-star · ID {cone.id}</p>
         <label className="catalogue-level">Superimposition <select value={coneRank} onChange={e=>setConeRank(Number(e.target.value))}>{[1,2,3,4,5].map(x=><option key={x} value={x}>S{x}</option>)}</select></label>
         <article><strong>{rank?.skill||'Passive'}</strong><p>{rank?.desc||'No passive description found in this game-data revision.'}</p>
           {coefficientList(rank?.params?.[coneRank-1])}
           <h5>Encoded static properties at S{coneRank}</h5>{propertyList(rank?.properties?.[coneRank-1])}
-          <small>Conditional combat triggers and unrecognized effects require explicit simulation; they are not assumed active.</small>
+          <small>{['21003','24001'].includes(cone.id)?'Some conditional effects supported by Combat Scenario controls. ':'Conditional combat effects are not generally simulated. '}Static properties are applied only when eligible and known. Unrecognized mechanics require explicit rules.</small>
         </article>
       </>:<p>No matching Light Cone found.</p>}</div>
     </div>}
