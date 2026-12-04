@@ -6,12 +6,14 @@ import {mainStatValue, mainStatText} from './relicMainStats';
 import {GAME_DATA_ROOT, GAME_ART_ROOT, calculateSheet, effectiveAscension, legalAscension, matchGameCone, sheetStatText, userAscension, type GameData} from './hsrStats';
 import {isStatTrace,unlockedTraceIds,type TraceTreeNode} from './hsrEffects';
 import {calculateCombat,COMBAT_STATS,DEFAULT_CONDITIONS,sanitizeScenario,type CombatBuff,type CombatConditions,type CombatStat} from './combatStats';
+import {getTeamAbilities,calculateTeamEffects,readTeamAbilityState,resolveTeamMembers,type TeamAbility} from './teamBuffs';
 
 type Row = {id:string;[key:string]:unknown};
 type Character = Row & {name:string;level?:number|null;eidolons?:number|null;path?:string|null;element?:string|null;trace_levels?:unknown;progress?:unknown};
 type Cone = Row & {name:string;level?:number|null;superimposition?:number|null;equipped_character_id?:string|null;source_metadata?:unknown};
 type Relic = Row & {set_name:string;slot:string;level?:number|null;rarity?:number|null;main_stat?:string|null;main_stat_value?:number|null;substats?:unknown;equipped_character_id?:string|null};
 type Build = Row & {name:string;character_id?:string|null;sheet_stats?:unknown;target_stats?:unknown;status?:string|null;notes?:string|null;source_metadata?:unknown};
+type TeamRow = Row & {name:string;members?:unknown};
 type CatalogueCharacter = {id:string;name:string;icon?:string;portrait?:string;element?:string;path?:string};
 type Modal = 'progress'|'build'|'cone'|'head'|'hands'|'body'|'feet'|'sphere'|'rope'|null;
 const SLOT_NAMES:Record<string,string>={head:'Head',hands:'Hands',body:'Body',feet:'Feet',sphere:'Planar Sphere',rope:'Link Rope'};
@@ -35,6 +37,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const [cones,setCones]=useState<Cone[]>([]);
   const [relics,setRelics]=useState<Relic[]>([]);
   const [builds,setBuilds]=useState<Build[]>([]);
+  const [teams,setTeams]=useState<TeamRow[]>([]);
   const [catalogue,setCatalogue]=useState<CatalogueCharacter[]>([]);
   const [gameData,setGameData]=useState<GameData|null>(null);
   const [gameDataError,setGameDataError]=useState('');
@@ -51,6 +54,8 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const [combatBuffs,setCombatBuffs]=useState<CombatBuff[]>([]);
   const [combatPresetName,setCombatPresetName]=useState('Default combat scenario');
   const [combatSavedNotice,setCombatSavedNotice]=useState('');
+  const [selectedTeam,setSelectedTeam]=useState('');
+  const [abilitySelections,setAbilitySelections]=useState<Record<string,{level:number;enabled:boolean}>>({});
   const [busy,setBusy]=useState(false);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
@@ -59,15 +64,15 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const reload=useCallback(async()=>{
     if(!supabase)return;
     const client=supabase;setLoading(true);setError('');
-    const tables=['characters','light_cones','relics','character_builds'] as const;
+    const tables=['characters','light_cones','relics','character_builds','teams'] as const;
     const results=await Promise.all(tables.map(table=>client.from(table).select('*').eq('user_id',userId).eq('game_account_id',accountId)));
     const failed=results.find(r=>r.error);
     if(failed?.error)setError(failed.error.message);
-    else {setCharacters(results[0].data as Character[]);setCones(results[1].data as Cone[]);setRelics(results[2].data as Relic[]);setBuilds(results[3].data as Build[]);}
+    else {setCharacters(results[0].data as Character[]);setCones(results[1].data as Cone[]);setRelics(results[2].data as Relic[]);setBuilds(results[3].data as Build[]);setTeams(results[4].data as TeamRow[]);}
     setLoading(false);
   },[userId,accountId]);
   useEffect(()=>{setSelected('');setModal(null);void reload();},[reload]);
-  useEffect(()=>{setCombatVisible(false);setCombatConditions({...DEFAULT_CONDITIONS});setCombatBuffs([]);setCombatPresetName('Default combat scenario');setCombatSavedNotice('');},[selected,accountId]);
+  useEffect(()=>{setCombatVisible(false);setCombatConditions({...DEFAULT_CONDITIONS});setCombatBuffs([]);setCombatPresetName('Default combat scenario');setCombatSavedNotice('');setSelectedTeam('');setAbilitySelections({});},[selected,accountId]);
   useEffect(()=>{
     const controller=new AbortController();
     const read=async(name:string)=>{
@@ -75,9 +80,9 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
       if(!response.ok)throw Error('Game data request failed: '+name);
       return response.json();
     };
-    Promise.all([read('characters'),read('character_promotions'),read('light_cones'),read('light_cone_promotions'),read('relic_sets'),read('character_skill_trees'),read('light_cone_ranks')])
-      .then(([characters,character_promotions,light_cones,light_cone_promotions,relic_sets,character_skill_trees,light_cone_ranks])=>{
-        const data:GameData={characters,character_promotions,light_cones,light_cone_promotions,relic_sets,character_skill_trees,light_cone_ranks};
+    Promise.all([read('characters'),read('character_promotions'),read('light_cones'),read('light_cone_promotions'),read('relic_sets'),read('character_skill_trees'),read('light_cone_ranks'),read('character_skills')])
+      .then(([characters,character_promotions,light_cones,light_cone_promotions,relic_sets,character_skill_trees,light_cone_ranks,character_skills])=>{
+        const data:GameData={characters,character_promotions,light_cones,light_cone_promotions,relic_sets,character_skill_trees,light_cone_ranks,character_skills};
         setGameData(data);setCatalogue(Object.values(data.characters));
         setRelicSets(Object.values(data.relic_sets).map(x=>x.name).filter(Boolean).sort());
         setGameDataError('');
@@ -102,6 +107,9 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     setCombatConditions(recovered.conditions);
     setCombatBuffs(recovered.buffs);
     setCombatPresetName(isObject(storedScenario)&&typeof storedScenario.name==='string'?storedScenario.name:'Default combat scenario');
+    setSelectedTeam(isObject(storedScenario)&&typeof storedScenario.team_id==='string'?storedScenario.team_id:'');
+    const entries=readTeamAbilityState(isObject(storedScenario)?storedScenario.team_abilities:undefined);
+    setAbilitySelections(Object.fromEntries(entries.map(a=>[a.id,{level:a.level,enabled:a.enabled}])));
     setCombatSavedNotice('');
   },[selected,build?.id,storedScenario]);
 
@@ -113,7 +121,29 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const coneAscension=cone?effectiveAscension(Number(cone.level),userAscension(coneMeta.ascension)):null;
   const calculated=gameData&&character?calculateSheet({catalogue:gameData,characterName:character.name,level:Number(character.level),characterAscension:charAscension,coneName:cone?.name,coneLevel:cone?.level,coneAscension,coneSuperimposition:cone?.superimposition,eidolons:character.eidolons,traceLevels:character.trace_levels,relics:equippedRelics}):null;
   const computedSheet=calculated?.stats||[];
-  const combatResult=calculated?calculateCombat(calculated,equippedRelics.map(r=>r.set_name),combatConditions,combatBuffs,{characterId:calculated.character.id,eidolons:Number(character?.eidolons)||0,lightConeId:calculated.lightCone?.id,superimposition:cone?.superimposition,gameData:gameData||undefined}):null;
+  const currentTeam=teams.find(t=>t.id===selectedTeam);
+  const teamMembers=resolveTeamMembers(currentTeam?.members,characters);
+  const teamAbilities=gameData?getTeamAbilities(teamMembers.map(c=>({...c,trace_levels:characters.find(x=>x.id===c.id)?.trace_levels})),gameData,
+    Object.entries(abilitySelections).map(([id,chosen])=>({id,casterId:id.split(':')[0],casterName:'',skillId:id.split(':')[1],label:'',needsCasterSheet:false,...chosen}))):[];
+  const casterStats:Record<string,{ATK?:number;Elation?:number}>={};
+  if(gameData)for(const member of teamMembers){
+    const owned=characters.find(c=>c.id===member.id);
+    if(!owned)continue;
+    const ownCone=cones.find(c=>c.equipped_character_id===member.id);
+    const ownProgress=isObject(owned.progress)?owned.progress:{};
+    const ownConeData=isObject(ownCone?.source_metadata)?ownCone.source_metadata:{};
+    const ownSheet=calculateSheet({
+      catalogue:gameData,characterName:owned.name,level:Number(owned.level),
+      characterAscension:effectiveAscension(Number(owned.level),userAscension(ownProgress.ascension)),
+      coneName:ownCone?.name,coneLevel:ownCone?.level,
+      coneAscension:ownCone?effectiveAscension(Number(ownCone.level),userAscension(ownConeData.ascension)):null,
+      coneSuperimposition:ownCone?.superimposition,eidolons:owned.eidolons,traceLevels:owned.trace_levels,
+      relics:relics.filter(r=>r.equipped_character_id===member.id)
+    });
+    if(ownSheet)casterStats[member.id]=Object.fromEntries(ownSheet.stats.filter(v=>v.stat==='ATK'||v.stat==='Elation').map(v=>[v.stat,v.value]));
+  }
+  const teamEffects=gameData?calculateTeamEffects({targetId:selected,abilities:teamAbilities,data:gameData,casterStats}):{effects:[],otherEffects:[],warnings:[]};
+  const combatResult=calculated?calculateCombat(calculated,equippedRelics.map(r=>r.set_name),combatConditions,combatBuffs,{characterId:calculated.character.id,eidolons:Number(character?.eidolons)||0,lightConeId:calculated.lightCone?.id,superimposition:cone?.superimposition,gameData:gameData||undefined},teamEffects.effects):null;
   const presentSets=(name:string,count:number)=>equippedRelics.filter(r=>simplify(r.set_name)===simplify(name)).length>=count;
   const statNodes=(gameData&&metadata?.id?metadata.id:null)?(gameData?.characters[metadata!.id]?.skill_trees||[]).map(id=>gameData?.character_skill_trees[id]).filter((node):node is TraceTreeNode=>!!node&&isStatTrace(node))||[]:[];
   const unlocked=unlockedTraceIds(character?.trace_levels);
@@ -253,7 +283,9 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     const metadata=isObject(build?.source_metadata)?build.source_metadata:{};
     const updated={...metadata,combat_scenario:{
       version:1,name:combatPresetName.trim().slice(0,120),
-      conditions:combatConditions,buffs:combatBuffs.map(b=>({...b,label:b.label.slice(0,120)}))
+      conditions:combatConditions,buffs:combatBuffs.map(b=>({...b,label:b.label.slice(0,120)})),
+      team_id:selectedTeam,
+      team_abilities:teamAbilities.map(a=>({casterId:a.casterId,skillId:a.skillId,level:a.level,enabled:a.enabled}))
     }};
     const result=build?await supabase.from('character_builds').update({source_metadata:updated})
       .eq('id',build.id).eq('user_id',userId).eq('game_account_id',accountId):
@@ -373,11 +405,41 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
               <div className="studio-combat-preset">
                 <div className="studio-card-header"><span><Users size={14}/> TEAM-BUFF PRESET</span><span className="studio-honest-tag">Cloud-saved on this build</span></div>
                 <label>Scenario name<input aria-label="Combat scenario name" value={combatPresetName} maxLength={120} onChange={e=>setCombatPresetName(e.target.value)}/></label>
-                <p>Use the source field on each manual buff to name its teammate or ability. Only the values you enter are applied; teammate skills are not automatically inferred.</p>
+                <p>Select a saved team and enable verified teammate skills below. You can still enter additional manual buffs for effects that aren't yet modeled.</p>
                 <div className="studio-preset-actions">
                   <button className="primary" disabled={busy} onClick={()=>void saveCombatScenario()}><Check size={14}/> Save scenario</button>
                   {combatSavedNotice&&<small role="status">{combatSavedNotice}</small>}
                 </div>
+              </div>
+              <div className="studio-auto-team">
+                <div className="studio-card-header"><span><Users size={14}/> AUTOMATIC TEAMMATE BUFFS</span><span className="studio-honest-tag">Verified skills</span></div>
+                <label className="studio-team-picker">Saved team
+                  <select value={selectedTeam} onChange={e=>{setSelectedTeam(e.target.value);setAbilitySelections({});}}>
+                    <option value="">Choose a team</option>
+                    {teams.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
+                  </select>
+                </label>
+                {!teams.length&&<p>Create a team in the Teams tab to link actual teammates and their builds.</p>}
+                {currentTeam&&!teamMembers.some(m=>m.id===selected)&&<p className="studio-warning">The selected character isn't in this team. Add them to the team before applying team buffs.</p>}
+                {currentTeam&&teamMembers.some(m=>m.id===selected)&&<>
+                  <p>Choose an ability's active state and exact trace level. Levels already recorded on the support character are filled automatically. A level of “Not set” never applies a bonus.</p>
+                  {teamAbilities.filter(a=>a.casterId!==selected).map(ability=><div key={ability.id} className="studio-ability-line">
+                    <label className="studio-ability-toggle">
+                      <input type="checkbox" checked={ability.enabled} onChange={e=>setAbilitySelections(previous=>({...previous,[ability.id]:{level:ability.level,enabled:e.target.checked}}))}/>
+                      <span>{ability.label}</span>
+                    </label>
+                    <select aria-label={ability.label+' level'} value={ability.level} onChange={e=>setAbilitySelections(previous=>({...previous,[ability.id]:{level:Number(e.target.value),enabled:ability.enabled}}))}>
+                      <option value={0}>Not set</option>
+                      {Array.from({length:gameData?.character_skills[ability.skillId]?.params?.length||0},(_,i)=>i+1).map(l=><option key={l} value={l}>Lv {l}</option>)}
+                    </select>
+                  </div>)}
+                  {!teamAbilities.some(a=>a.casterId!==selected)&&<p>None of the currently supported teammate effects are available on this team yet.</p>}
+                  {teamEffects.warnings.map((w,i)=><p className="studio-warning" key={i}>{w}</p>)}
+                  {teamEffects.otherEffects.length>0&&<div className="studio-team-damage-effects"><strong>Damage effects (outside sheet stats)</strong>
+                    {teamEffects.otherEffects.map((e,i)=><p key={i}>{e.source}: {e.description}</p>)}
+                  </div>}
+                  {teamEffects.effects.length>0&&<p>{teamEffects.effects.length} verified teammate stat bonus(es) applied to the preview.</p>}
+                </>}
               </div>
               <div className="studio-combat-buffs">
                 <div className="studio-card-header"><span>USER-ENTERED BUFFS</span><button onClick={()=>setCombatBuffs(b=>[...b,{id:crypto.randomUUID(),label:'Custom buff',stat:'ATK%',value:0,enabled:true}])}><Plus size={14}/> Add buff</button></div>
@@ -409,7 +471,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
                 {combatResult?.effects.length?combatResult.effects.map((effect,i)=><div key={i}>{effect.source}: {effect.stat} {effect.value>0?'+':''}{effect.value}</div>):<p>No scenario bonuses enabled. Combat and sheet stats match.</p>}
               </div>
               <button className="ghost" onClick={()=>{setCombatConditions({...DEFAULT_CONDITIONS});setCombatBuffs([]);}}>Reset combat scenario</button>
-              <p className="studio-calculation-note">Stat preview only. Two specific Hunt Light Cone triggers and selected relic triggers are modeled from verified data. All other conditional Light Cone effects, stacking rules, rotations, target mechanics and actual teammate abilities still require explicit modeling. Buffs entered here are manual scenario assumptions, not automatically validated against team skills.</p>
+              <p className="studio-calculation-note">Stat preview only. Selected Huohuo, Robin and Yao Guang abilities use pinned skill data, chosen ability levels and relevant caster stats. Other teammate abilities, unusual stacking, timing and rotations are not yet simulated. Buff activation is an explicit scenario assumption. Buffs entered here are manual scenario assumptions, not automatically validated against team skills.</p>
             </>}
           </div>}
         </div>
