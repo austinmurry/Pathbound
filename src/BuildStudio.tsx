@@ -10,6 +10,7 @@ import {calculateCombat,COMBAT_STATS,DEFAULT_CONDITIONS,sanitizeScenario,type Co
 import {COMBAT_RULES,type RuleCondition} from './effectRules';
 import {calculateDirectDamage,DEFAULT_DAMAGE_SCENARIO,sanitizeDamageScenario,type DamageScenario} from './damagePreview';
 import {HIT_PROFILES,resolveHitProfile} from './hitProfiles';
+import {calculateSpecialDamage,DEFAULT_SPECIAL_SCENARIO,sanitizeSpecialScenario,BREAK_LEVEL_MULTIPLIERS,type SpecialDamageScenario,type SpecialDamageKind} from './specialDamage';
 import {getTeamAbilities,calculateTeamEffects,readTeamAbilityState,resolveTeamMembers,type TeamAbility} from './teamBuffs';
 
 type Row = {id:string;[key:string]:unknown};
@@ -59,6 +60,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const [combatBuffs,setCombatBuffs]=useState<CombatBuff[]>([]);
   const [damageSettings,setDamageSettings]=useState<DamageScenario>(DEFAULT_DAMAGE_SCENARIO);
   const [selectedHit,setSelectedHit]=useState('manual');
+  const [specialSettings,setSpecialSettings]=useState<SpecialDamageScenario>(DEFAULT_SPECIAL_SCENARIO);
   const [combatPresetName,setCombatPresetName]=useState('Default combat scenario');
   const [combatSavedNotice,setCombatSavedNotice]=useState('');
   const [selectedTeam,setSelectedTeam]=useState('');
@@ -79,7 +81,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     setLoading(false);
   },[userId,accountId]);
   useEffect(()=>{setSelected('');setModal(null);void reload();},[reload]);
-  useEffect(()=>{setCombatVisible(false);setCombatConditions({...DEFAULT_CONDITIONS});setCombatBuffs([]);setDamageSettings({...DEFAULT_DAMAGE_SCENARIO});setSelectedHit('manual');setCombatPresetName('Default combat scenario');setCombatSavedNotice('');setSelectedTeam('');setAbilitySelections({});},[selected,accountId]);
+  useEffect(()=>{setCombatVisible(false);setCombatConditions({...DEFAULT_CONDITIONS});setCombatBuffs([]);setDamageSettings({...DEFAULT_DAMAGE_SCENARIO});setSpecialSettings({...DEFAULT_SPECIAL_SCENARIO});setSelectedHit('manual');setCombatPresetName('Default combat scenario');setCombatSavedNotice('');setSelectedTeam('');setAbilitySelections({});},[selected,accountId]);
   useEffect(()=>{
     const controller=new AbortController();
     const read=async(name:string)=>{
@@ -114,6 +116,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     setCombatConditions(recovered.conditions);
     setCombatBuffs(recovered.buffs);
     setDamageSettings(sanitizeDamageScenario(isObject(storedScenario)?storedScenario.damage:undefined));
+    setSpecialSettings(sanitizeSpecialScenario(isObject(storedScenario)?storedScenario.special_damage:undefined));
     setSelectedHit(isObject(storedScenario)&&typeof storedScenario.hit_profile==='string'?storedScenario.hit_profile:'manual');
     setCombatPresetName(isObject(storedScenario)&&typeof storedScenario.name==='string'?storedScenario.name:'Default combat scenario');
     setSelectedTeam(isObject(storedScenario)&&typeof storedScenario.team_id==='string'?storedScenario.team_id:'');
@@ -165,6 +168,16 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   }):null;
   const changeDamageSetting=<K extends keyof DamageScenario>(key:K,value:DamageScenario[K])=>
     setDamageSettings(previous=>({...previous,[key]:value}));
+  const changeSpecialSetting=<K extends keyof SpecialDamageScenario>(key:K,value:SpecialDamageScenario[K])=>
+    setSpecialSettings(previous=>({...previous,[key]:value}));
+  const specialLevelFactor=BREAK_LEVEL_MULTIPLIERS[Number(character?.level)];
+  const specialInput={
+    ...specialSettings,
+    ...(specialSettings.kind!=='dot'&&specialLevelFactor?{levelMultiplier:specialLevelFactor}:{})
+  };
+  const specialResult=calculated&&combatResult&&(specialSettings.kind==='dot'||specialLevelFactor)
+    ?calculateSpecialDamage({stats:combatResult.stats,enemy:damageInput,scenario:specialInput,effects:teamEffects.damageEffects})
+    :null;
   const availableCombatRules=COMBAT_RULES.filter(rule=>rule.source==='relic'
     ?equippedRelics.filter(r=>simplify(r.set_name)===simplify(rule.sourceId)).length>=(rule.requiredPieces||2)
     :calculated?.lightCone?.id===rule.sourceId&&calculated.lightCone.path===calculated.character.path);
@@ -318,7 +331,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     const updated={...metadata,combat_scenario:{
       version:1,name:combatPresetName.trim().slice(0,120),
       conditions:combatConditions,buffs:combatBuffs.map(b=>({...b,label:b.label.slice(0,120)})),
-      damage:sanitizeDamageScenario(damageSettings),hit_profile:selectedHit,
+      damage:sanitizeDamageScenario(damageSettings),special_damage:sanitizeSpecialScenario(specialSettings),hit_profile:selectedHit,
       team_id:selectedTeam,
       team_abilities:teamAbilities.map(a=>({casterId:a.casterId,skillId:a.skillId,level:a.level,enabled:a.enabled}))
     }};
@@ -525,6 +538,61 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
                 })}
               </div>
               {!!combatResult?.errors.length&&<div className="alert error">{combatResult.errors.join(' · ')}</div>}
+              <div className="studio-special-damage">
+                <div className="studio-card-header"><span><Sparkles size={15}/> SPECIAL DAMAGE ENGINE</span><span className="studio-honest-tag">Single-instance preview</span></div>
+                <p>DoT, initial Weakness Break, and Super Break have their own formulas. This panel reuses the enemy settings above but never applies ordinary CRIT to special damage.</p>
+                <label className="studio-special-mode">Damage type
+                  <select value={specialSettings.kind} onChange={e=>changeSpecialSetting('kind',e.target.value as SpecialDamageKind)}>
+                    <option value="dot">Ability-applied DoT tick</option>
+                    <option value="weaknessBreak">Initial Weakness Break</option>
+                    <option value="superBreak">Super Break conversion</option>
+                  </select>
+                </label>
+                <div className="studio-damage-fields">
+                  {specialSettings.kind==='dot'?<>
+                    <label>Scaling attribute<select value={specialSettings.scalingStat} onChange={e=>changeSpecialSetting('scalingStat',e.target.value as SpecialDamageScenario['scalingStat'])}>
+                      {(['ATK','HP','DEF'] as const).map(x=><option key={x} value={x}>{x}</option>)}
+                    </select></label>
+                    <label>Tick coefficient (%)<input type="number" min="0" step="1" value={specialSettings.attackMultiplier} onChange={e=>changeSpecialSetting('attackMultiplier',Number(e.target.value))}/></label>
+                  </>:<>
+                    {specialSettings.kind==='weaknessBreak'?<label>Enemy max Toughness (visible scale)
+                      <input type="number" min="0" value={specialSettings.maxToughness} onChange={e=>changeSpecialSetting('maxToughness',Number(e.target.value))}/>
+                    </label>:<label>Eligible Toughness removed (visible scale)
+                      <input type="number" min="0" value={specialSettings.eligibleToughness} onChange={e=>changeSpecialSetting('eligibleToughness',Number(e.target.value))}/>
+                    </label>}
+                    <label>Break DMG bonus (%)<input type="number" min="-100" value={specialSettings.breakDamageBonus} onChange={e=>changeSpecialSetting('breakDamageBonus',Number(e.target.value))}/></label>
+                    {specialSettings.kind==='superBreak'&&<>
+                      <label>Source conversion (%)<input type="number" min="0" value={specialSettings.sourceMultiplier} onChange={e=>changeSpecialSetting('sourceMultiplier',Number(e.target.value))}/></label>
+                      <label>Super Break DMG bonus (%)<input type="number" min="-100" value={specialSettings.superBreakBonus} onChange={e=>changeSpecialSetting('superBreakBonus',Number(e.target.value))}/></label>
+                    </>}
+                  </>}
+                  <label>Damage element<select value={specialSettings.dotElement} onChange={e=>changeSpecialSetting('dotElement',e.target.value as SpecialDamageScenario['dotElement'])}>
+                    {(['Physical','Fire','Ice','Lightning','Wind','Quantum','Imaginary'] as const).map(x=><option key={x} value={x}>{x}</option>)}
+                  </select></label>
+                </div>
+                {specialSettings.kind!=='dot'&&<>
+                  <label className="studio-damage-broken"><input type="checkbox" checked={specialSettings.sourceEnabled} onChange={e=>changeSpecialSetting('sourceEnabled',e.target.checked)}/>
+                    {specialSettings.kind==='weaknessBreak'?'Confirm this hit depletes enemy Toughness':'Super Break enabling effect is active'}
+                  </label>
+                  {specialSettings.kind==='superBreak'&&<label className="studio-damage-broken">
+                    <input type="checkbox" checked={specialSettings.allowPreBreak} onChange={e=>changeSpecialSetting('allowPreBreak',e.target.checked)}/>
+                    Allow pre-Break conversion (only if the specific ability permits it)
+                  </label>}
+                </>}
+                {specialSettings.kind!=='dot'&&!specialLevelFactor&&<p className="studio-warning">A verified level multiplier is not installed for character Lv {character?.level}. Break calculations are disabled to avoid assuming a Lv 80 coefficient.</p>}
+                {specialResult?<><div className="studio-special-total"><span>{specialSettings.kind==='dot'?'One DoT tick':specialSettings.kind==='weaknessBreak'?'Initial Break instance':'One Super Break instance'}</span>
+                  <strong>{Math.round(specialResult.damage).toLocaleString()}</strong></div>
+                  <details className="studio-damage-breakdown"><summary>Special damage factors</summary>
+                    {specialResult.components.map(item=><div key={item.label}><span>{item.label}</span><strong>{item.value.toFixed(4)}</strong></div>)}
+                  </details>
+                  {specialResult.warnings.map((w,i)=><p key={i} className="studio-calculation-note">{w}</p>)}
+                </>:<p className="studio-warning">{specialSettings.kind==='weaknessBreak'&&damageInput.broken?
+                  'Initial Break requires an unbroken enemy. Uncheck Enemy Toughness broken in the Direct Damage section.':
+                  specialSettings.kind==='superBreak'&&!damageInput.broken&&!specialSettings.allowPreBreak?
+                  'Super Break requires a Broken target unless an explicitly verified pre-Break exception is enabled.':
+                  'Calculation unavailable: check the enabling effect, character level and inputs above.'}</p>}
+                <p className="studio-calculation-note">Uses character Break Effect and applicable enemy DEF, RES and vulnerability. Ordinary DMG% and CRIT do not increase standard Break instances. Manual coefficients are scenario assumptions, not automatically verified character abilities.</p>
+              </div>
               <div className="studio-combat-sources">
                 <strong>Applied combat effects</strong>
                 {combatResult?.effects.length?combatResult.effects.map((effect,i)=><div key={i}>{effect.source}: {effect.stat} {effect.value>0?'+':''}{effect.value}</div>):<p>No scenario bonuses enabled. Combat and sheet stats match.</p>}
