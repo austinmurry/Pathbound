@@ -201,3 +201,7 @@
 .studio-auto-mainstat span{font-size:12px;color:#cfc4ea}
 .studio-auto-mainstat strong{font-size:23px;color:#f5ecff;font-variant-numeric:tabular-nums}
 .studio-auto-mainstat small{font-size:11px;color:#b6b4d7;line-height:1.45}
+
+/* Live partial sheet calculation with explicit provenance */
+.studio-calc-disclaimer{margin:-2px 0 9px;padding:11px 12px;border:1px solid #555177;background:#242540;border-radius:8px;display:flex;align-items:flex-start;gap:9px;color:#c1b9df;font-size:10px;line-height:1.55}
+.studio-calc-disclaimer svg{flex-shrink:0;margin-top:1px;color:#ab91f2}
