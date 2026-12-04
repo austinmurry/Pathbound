@@ -78,3 +78,10 @@ test('saved scenarios sanitize malformed buffs and restore valid ones',()=>{
   assert.equal(restored.buffs.length,1);
   assert.equal(restored.buffs[0].label,'Robin skill');
 });
+
+test('off-path Light Cone never activates conditional passive',()=>{
+  const context={characterId:'1505',eidolons:0,lightConeId:'21003',lightConePathEligible:false,superimposition:1,gameData:{light_cone_ranks:{'21003':{params:[[0.16,0.12]]}}}};
+  const result=calculateCombat(sheet,[],{...DEFAULT_CONDITIONS,onlySilenceFewEnemies:true},[],context);
+  assert.equal(read(result,'CRIT Rate'),70);
+  assert.equal(result.effects.length,0);
+});
