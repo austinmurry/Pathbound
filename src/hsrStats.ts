@@ -20,6 +20,7 @@ export type GameData = {
   relic_sets:Record<string,GameSet>;
   character_skill_trees:Record<string,TraceTreeNode>;
   light_cone_ranks:Record<string,ConeRank>;
+  character_skills:Record<string,{id:string;name:string;desc?:string;params?:number[][]}>;
 };
 export type StatValue={stat:string;value:number};
 export type Calculation={stats:StatValue[]; base:StatValue[]; character:GameCharacter;lightCone:GameCone|null;notes:string[];effects:Effect[];rawStats:StatValue[]};
