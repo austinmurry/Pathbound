@@ -5,7 +5,7 @@ export type RelicSlot = 'head'|'hands'|'body'|'feet'|'sphere'|'rope';
 export type StatId = 'HP'|'ATK'|'DEF'|'HP%'|'ATK%'|'DEF%'|'SPD'|'CRIT Rate'|'CRIT DMG'|'Effect Hit Rate'|'Effect RES'|'Break Effect'|'Outgoing Healing Boost'|'Energy Regeneration Rate'|'Physical DMG'|'Fire DMG'|'Ice DMG'|'Lightning DMG'|'Wind DMG'|'Quantum DMG'|'Imaginary DMG';
 export type Substat = {stat:string;value:number};
 export type RelicLike = {slot:string;main_stat?:string|null;main_stat_value?:number|null;substats?:unknown};
-export const PERCENT_STATS = new Set<string>(['HP%','ATK%','DEF%','CRIT Rate','CRIT DMG','Effect Hit Rate','Effect RES','Break Effect','Outgoing Healing Boost','Energy Regeneration Rate','Physical DMG','Fire DMG','Ice DMG','Lightning DMG','Wind DMG','Quantum DMG','Imaginary DMG']);
+export const PERCENT_STATS = new Set<string>(['HP%','ATK%','DEF%','CRIT Rate','CRIT DMG','Effect Hit Rate','Effect RES','Break Effect','Outgoing Healing Boost','Energy Regeneration Rate','Physical DMG','Fire DMG','Ice DMG','Lightning DMG','Wind DMG','Quantum DMG','Imaginary DMG','Elation']);
 export const SUBSTAT_OPTIONS: StatId[]=['HP','HP%','ATK','ATK%','DEF','DEF%','SPD','CRIT Rate','CRIT DMG','Effect Hit Rate','Effect RES','Break Effect'];
 export const MAIN_STATS:Record<RelicSlot, StatId[]>={
   head:['HP'],
