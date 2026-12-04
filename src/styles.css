@@ -242,3 +242,12 @@
 .studio-combat-compare-row.changed>strong{color:#b8edcf}
 .studio-combat-sources>div{font-size:10px;line-height:1.55;padding:5px 0;border-bottom:1px solid #ffffff12;color:#d2d7f0}
 @media(max-width:560px){.studio-combat-buff{grid-template-columns:18px minmax(55px,1fr) minmax(72px,.8fr) 58px 18px;gap:4px}.studio-combat-buff input:not([type=checkbox]),.studio-combat-buff select{padding:6px 4px;font-size:9px}.studio-combat-compare-header,.studio-combat-compare-row{grid-template-columns:1fr 63px 63px}}
+
+/* Account-private combat scenario presets */
+.studio-combat-preset{margin:10px 0;padding:13px;border:1px solid #625b8e;border-radius:9px;background:linear-gradient(130deg,#292744,#1b2340)}
+.studio-combat-preset>.studio-card-header{margin-bottom:13px}
+.studio-combat-preset>label{display:flex;flex-direction:column;gap:7px;color:#c7d1e8;font-size:11px}
+.studio-combat-preset>label>input{padding:10px 12px;border:1px solid #56587d;background:#101a30;color:#fff;border-radius:7px;width:100%;min-width:0}
+.studio-combat-preset>p{font-size:10px;margin:10px 0;color:#acb9da}
+.studio-preset-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.studio-preset-actions small{color:#a9e2cc;font-size:11px}
