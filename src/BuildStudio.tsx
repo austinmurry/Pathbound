@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeftRight, BarChart3, Check, ChevronDown, CircleHelp, Gem, Pencil, Plus, RefreshCw, Search, Settings2, ShieldCheck, Sparkles, Sword, Target, Users, X } from 'lucide-react';
 import { supabase } from './supabase';
 import {MAIN_STATS, SUBSTAT_OPTIONS, PERCENT_STATS, normalizeStat, readSubstats, validateRelic, relicContributions, formatStat} from './relicRules';
+import {mainStatValue, mainStatText} from './relicMainStats';
 
 type Row = {id:string;[key:string]:unknown};
 type Character = Row & {name:string;level?:number|null;eidolons?:number|null;path?:string|null;element?:string|null;trace_levels?:unknown};
@@ -130,7 +131,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     setForm(state);
   };
   const setMainStat=(stat:string)=>setForm(old=>{
-    const next:Record<string,string>={...old,main_stat:stat,main_stat_value:''};
+    const next:Record<string,string>={...old,main_stat:stat};
     for(let i=0;i<4;i++){
       if(next['sub'+i+'stat']===stat){next['sub'+i+'stat']='';next['sub'+i+'value']='';}
     }
@@ -175,7 +176,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
           name:form.name?.trim(),level:number('level',1,80),superimposition:number('superimposition',1,5),
         }:{
           set_name:form.set_name?.trim(),slot:modal,level:number('level',0,15),rarity:number('rarity',2,5),
-          main_stat:form.main_stat?.trim()||null,main_stat_value:form.main_stat_value?.trim()?Number(form.main_stat_value):null,
+          main_stat:form.main_stat?.trim()||null,main_stat_value:mainStatValue(Number(form.rarity),Number(form.level),form.main_stat),
           substats:Array.from({length:4},(_,i)=>({stat:form['sub'+i+'stat']||'',raw:form['sub'+i+'value']||''})).filter(x=>x.stat).map(x=>{
             if(!x.raw.trim())throw Error('Enter a final value for '+x.stat);
             return {stat:x.stat,value:Number(x.raw)};
@@ -183,8 +184,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
         };
         if(!payload[isCone?'name':'set_name'])throw Error('Equipment name is required');
         if(!isCone){
-          if(form.main_stat_value?.trim()&&!Number.isFinite(Number(form.main_stat_value)))throw Error('Main stat value must be numeric');
-          if(!form.main_stat_value?.trim())throw Error('Enter the relic main stat final value.');
+          if(payload.main_stat_value===null)throw Error('Automatic main stat values for this rarity are not yet supported. Choose a five-star relic; other rarities will be added after their coefficient tables are verified.');
           if(number('rarity',2,5,true)===5 && (number('level',0,15,true)===15) && (payload.substats??[]).length!==4)throw Error('A fully enhanced five-star relic requires four substats.');
           validateRelic(modal as keyof typeof MAIN_STATS,form.main_stat,payload.substats??[]);
         }
@@ -342,7 +342,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
                 <label className="studio-form-field"><span>Main stat</span><select value={form.main_stat||''} onChange={e=>setMainStat(e.target.value)}>
                   {MAIN_STATS[modal as keyof typeof MAIN_STATS].map(stat=><option key={stat} value={stat}>{stat}{PERCENT_STATS.has(stat)?' (%)':''}</option>)}
                 </select></label>
-                {field('main_stat_value','Main stat final value'+(PERCENT_STATS.has(form.main_stat)?' (%)':''),'number')}
+                <div className="studio-auto-mainstat"><span>Auto-calculated main stat</span><strong>{mainStatText(Number(form.rarity),Number(form.level),form.main_stat)}</strong><small>Determined by rarity, enhancement level and main stat — no manual entry.</small></div>
                 <div className="studio-editor-substats"><h4>Substats (up to 4)</h4><p>Choose each stat and enter its final value. Duplicate stats and the main stat are excluded.</p>{editorSubstats()}</div>
               </>}</div>
             <div className="studio-drawer-actions"><button className="primary" disabled={busy} onClick={()=>void saveForm()}><Check size={16}/> Save {modal==='cone'?'Light Cone':'relic'}</button><button className="ghost" onClick={()=>{setEditMode('choose');setError('')}}>Back to inventory</button></div>
