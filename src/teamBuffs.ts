@@ -1,7 +1,7 @@
 import type {CombatEffect} from './combatStats';
 import type {GameData} from './hsrStats';
 
-export type TeamMember={id:string;name:string};
+export type TeamMember={id:string;name:string;trace_levels?:unknown};
 export type TeamAbility={id:string;casterId:string;casterName:string;skillId:string;label:string;level:number;enabled:boolean;needsCasterSheet:boolean};
 export type TeamResult={effects:CombatEffect[];otherEffects:{source:string;description:string}[];warnings:string[]};
 const canon=(v:string)=>v.toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -12,6 +12,13 @@ export const TEAM_ABILITIES=[
   {characterId:'1502',skillId:'150202',label:'Yao Guang · Skill Zone Elation buff',type:'yao_zone',needsCasterSheet:true},
   {characterId:'1502',skillId:'150203',label:'Yao Guang · Ultimate RES PEN',type:'yao_ult',needsCasterSheet:false}
 ] as const;
+function recordedLevel(traceLevels:unknown,skillId:string,label:string,max:number):number{
+  if(!traceLevels||typeof traceLevels!=='object'||Array.isArray(traceLevels))return 0;
+  const values=traceLevels as Record<string,unknown>;
+  const kind=label.includes('Talent')?'talent':label.includes('Ultimate')?'ultimate':label.includes('Skill')?'skill':'';
+  const n=Number(values[skillId]??(kind?values[kind]:undefined));
+  return Number.isInteger(n)&&n>=1&&n<=max?n:0;
+}
 export function getTeamAbilities(members:TeamMember[],data:GameData,saved:TeamAbility[]):TeamAbility[]{
   const found:TeamAbility[]=[];
   for(const member of members){
@@ -25,7 +32,7 @@ export function getTeamAbilities(members:TeamMember[],data:GameData,saved:TeamAb
       const max=skill.params.length;
       found.push({
         id:member.id+':'+def.skillId,casterId:member.id,casterName:member.name,
-        skillId:def.skillId,label:def.label,level:old?.level&&Number.isInteger(old.level)&&old.level>=1&&old.level<=max?old.level:0,
+        skillId:def.skillId,label:def.label,level:old?.level&&Number.isInteger(old.level)&&old.level>=1&&old.level<=max?old.level:recordedLevel(member.trace_levels,def.skillId,def.label,max),
         enabled:old?.enabled===true,needsCasterSheet:def.needsCasterSheet
       });
     }
@@ -56,7 +63,7 @@ export function calculateTeamEffects(args:{
       const flat=params[0]*atk+params[2];
       if(Number.isFinite(flat))effects.push({stat:'ATK',value:flat,source});
     }else if(ability.skillId==='150202'){
-      if(elation===undefined||!Number.isFinite(elation)){warnings.push(source+': Yao Guang must have a calculable Elation stat for her Zone bonus.');continue;}
+      if(elation===undefined||!Number.isFinite(elation)||elation<=0){warnings.push(source+': Yao Guang must have a valid positive Elation stat for her Zone bonus.');continue;}
       const extra=params[1]*elation;
       if(Number.isFinite(extra))effects.push({stat:'Elation',value:extra,source});
     }else if(ability.skillId==='150203'){
