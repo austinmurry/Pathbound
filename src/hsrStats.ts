@@ -1,11 +1,12 @@
 import { relicContributions, type RelicLike, normalizeStat, PERCENT_STATS } from './relicRules';
+import {propertyEffects,traceEffects,coneEffects,type TraceTreeNode,type ConeRank,type Effect} from './hsrEffects';
 
 // Live, version-specific game data. The API is a public static game-data
 // index: no PATHBOUND user account records are transmitted to it.
 export const GAME_DATA_VERSION='03907e798b46f9eb109a1f882055cdf49ce3d374';
 export const GAME_DATA_ROOT='https://raw.githubusercontent.com/Mar-7th/StarRailRes/'+GAME_DATA_VERSION+'/index_new/en/';
 export const GAME_ART_ROOT='https://raw.githubusercontent.com/Mar-7th/StarRailRes/'+GAME_DATA_VERSION+'/';
-export type GameCharacter = {id:string;name:string;portrait?:string;icon?:string;rarity?:number;path?:string;element?:string};
+export type GameCharacter = {id:string;name:string;portrait?:string;icon?:string;rarity?:number;path?:string;element?:string;skill_trees?:string[]};
 export type GameCone = {id:string;name:string;portrait?:string;icon?:string;rarity?:number;path?:string};
 export type Growth = {base:number;step:number};
 export type PromotionRow = {hp?:Growth;atk?:Growth;def?:Growth;spd?:Growth;crit_rate?:Growth;crit_dmg?:Growth};
@@ -17,9 +18,11 @@ export type GameData = {
   light_cones:Record<string,GameCone>;
   light_cone_promotions:Record<string,Promotion>;
   relic_sets:Record<string,GameSet>;
+  character_skill_trees:Record<string,TraceTreeNode>;
+  light_cone_ranks:Record<string,ConeRank>;
 };
 export type StatValue={stat:string;value:number};
-export type Calculation={stats:StatValue[]; base:StatValue[]; character:GameCharacter;lightCone:GameCone|null;notes:string[]};
+export type Calculation={stats:StatValue[]; base:StatValue[]; character:GameCharacter;lightCone:GameCone|null;notes:string[];effects:Effect[]};
 const N=(v:unknown)=>String(v??'').toLowerCase().replace(/[^a-z0-9]/g,'');
 export const matchGameCharacter=(list:Record<string,GameCharacter>,name:string)=>Object.values(list).find(c=>N(c.name)===N(name) || (N(name)==='aha'&&N(c.name)==='aeonaha'));
 export const matchGameCone=(list:Record<string,GameCone>,name:string)=>Object.values(list).find(c=>N(c.name)===N(name) || (N(name)==='mushyshroomy'&&N(c.name)==='mushyshroomysadventures'));
@@ -49,9 +52,9 @@ function numeric(v:unknown):number|null{
 }
 export function calculateSheet(args:{
   catalogue:GameData;characterName:string;level:number;characterAscension:number|null;
-  coneName?:string|null;coneLevel?:number|null;coneAscension?:number|null;relics:(RelicLike & {set_name?:string})[];
+  coneName?:string|null;coneLevel?:number|null;coneAscension?:number|null;coneSuperimposition?:number|null;traceLevels?:unknown;relics:(RelicLike & {set_name?:string})[];
 }):Calculation|null{
-  const {catalogue,characterName,level,characterAscension,coneName,coneLevel,coneAscension,relics}=args;
+  const {catalogue,characterName,level,characterAscension,coneName,coneLevel,coneAscension,relics,traceLevels,coneSuperimposition}=args;
   const character=matchGameCharacter(catalogue.characters,characterName);
   if(!character||!Number.isInteger(level)||level<1||level>80||characterAscension===null)return null;
   const charPromo=catalogue.character_promotions[character.id]?.values[characterAscension];
@@ -69,18 +72,21 @@ export function calculateSheet(args:{
   const bonus=Object.fromEntries(relicContributions(relics).map(s=>[normalizeStat(s.stat),s.value]));
   const pieceCounts=new Map<string,number>();
   relics.forEach(r=>{const key=N(r.set_name);if(key)pieceCounts.set(key,(pieceCounts.get(key)||0)+1);});
-  const setProperties:Record<string,string>={HPAddedRatio:'HP%',AttackAddedRatio:'ATK%',DefenceAddedRatio:'DEF%',SpeedAddedRatio:'SPD%',CriticalChanceBase:'CRIT Rate',CriticalDamageBase:'CRIT DMG',BreakDamageAddedRatioBase:'Break Effect',StatusProbabilityBase:'Effect Hit Rate',StatusResistanceBase:'Effect RES',HealRatioBase:'Outgoing Healing Boost',SPRatioBase:'Energy Regeneration Rate',PhysicalAddedRatio:'Physical DMG',FireAddedRatio:'Fire DMG',IceAddedRatio:'Ice DMG',ThunderAddedRatio:'Lightning DMG',WindAddedRatio:'Wind DMG',QuantumAddedRatio:'Quantum DMG',ImaginaryAddedRatio:'Imaginary DMG',ElationDamageAddedRatioBase:'Elation DMG'};
-  const appliedSets:string[]=[];
+  const effects:Effect[]=[];
+  const apply=(items:Effect[])=>{
+    for(const e of items){bonus[e.stat]=(bonus[e.stat]||0)+e.value;effects.push(e);}
+  };
   for(const set of Object.values(catalogue.relic_sets)){
-    if((pieceCounts.get(N(set.name))||0)<2)continue;
-    const effects=set.properties?.[0]||[];
-    if(!effects.length)continue;
-    for(const effect of effects){
-      const stat=setProperties[effect.type];
-      if(!stat||!Number.isFinite(effect.value))continue;
-      bonus[stat]=(bonus[stat]||0)+effect.value*100;
-      appliedSets.push(set.name+' (2-piece): '+stat+' +'+(effect.value*100).toFixed(1)+'%');
-    }
+    const count=pieceCounts.get(N(set.name))||0;
+    if(count<2)continue;
+    apply(propertyEffects(set.properties?.[0],set.name+' (2-piece)'));
+    // Only stat properties explicitly identified in the data as static
+    // four-piece effects are applied. Triggered set mechanics are excluded.
+    if(count>=4)apply(propertyEffects(set.properties?.[1],set.name+' (4-piece)'));
+  }
+  apply(traceEffects(character.skill_trees,catalogue.character_skill_trees,traceLevels,characterAscension));
+  if(cone){
+    apply(coneEffects(catalogue.light_cone_ranks[cone.id],Number(coneSuperimposition)));
   }
   // Relic bonuses are entered in DISPLAY units: 8.6 means 8.6%.
   const combined=(key:string)=>(charBase[key]||0)+(lcBase[key]||0);
@@ -93,14 +99,14 @@ export function calculateSheet(args:{
     {stat:'CRIT Rate',value:round((charBase['CRIT Rate']||0)+(bonus['CRIT Rate']||0))},
     {stat:'CRIT DMG',value:round((charBase['CRIT DMG']||0)+(bonus['CRIT DMG']||0))}
   ];
-  const extras=['Effect Hit Rate','Effect RES','Break Effect','Outgoing Healing Boost','Energy Regeneration Rate','Physical DMG','Fire DMG','Ice DMG','Lightning DMG','Wind DMG','Quantum DMG','Imaginary DMG','Elation DMG'];
+  const extras=['Effect Hit Rate','Effect RES','Break Effect','Outgoing Healing Boost','Energy Regeneration Rate','Physical DMG','Fire DMG','Ice DMG','Lightning DMG','Wind DMG','Quantum DMG','Imaginary DMG','Elation'];
   extras.forEach(stat=>result.push({stat,value:round(bonus[stat]||0)}));
-  notes.push('Character and Light Cone base growth plus entered relic stats and unconditional 2-piece set bonuses.');
-  if(appliedSets.length)notes.push('Applied sets: '+appliedSets.join('; '));
-  notes.push('Not included: conditional or 4-piece set bonuses, trace nodes, Light Cone passives, Eidolon effects or in-combat buffs.');
+  notes.push('Character and Light Cone base growth, equipped relics, unlocked permanent stat traces, and data-defined unconditional Light Cone/set properties.');
+  if(effects.length)notes.push('Applied effects: '+effects.map(e=>e.origin+' '+e.stat+' +'+e.value).join('; '));
+  notes.push('Not included: conditional effects, active skills, Eidolon effects, in-combat buffs or unrecognized property types.');
   notes.push('Displayed relic substats can differ from hidden in-game precision.');
   return {stats:result,base:Object.entries(charBase).map(([stat,value])=>({stat,value:round(value)})),
-    character,lightCone:cone,notes};
+    character,lightCone:cone,notes,effects};
 }
 export function sheetStatText(stat:string,value:number):string {
   if(PERCENT_STATS.has(stat))return value.toFixed(1)+'%';
