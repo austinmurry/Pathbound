@@ -309,6 +309,34 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     else {await reload();setCombatSavedNotice('Combat preset saved to your private cloud build.');}
     setBusy(false);
   };
+  const addCatalogueCharacter=async(id:string)=>{
+    if(!gameData||!supabase||busy)return;
+    const entry=gameData.characters[id];
+    if(!entry)return;
+    if(characters.some(c=>simplify(c.name)===simplify(entry.name))){setNotice('Character already in this account.');return;}
+    setBusy(true);setError('');setNotice('');
+    const result=await supabase.from('characters').insert({
+      user_id:userId,game_account_id:accountId,name:entry.name,level:1,eidolons:0,
+      path:entry.path,element:entry.element,progress:{ascension:0},trace_levels:{},
+      source_metadata:{game_character_id:id}
+    }).select('id').single();
+    if(result.error)setError(result.error.message);
+    else{await reload();setSelected(result.data.id);setCatalogueOpen(false);setNotice(entry.name+' added to your private character roster.');}
+    setBusy(false);
+  };
+  const addCatalogueCone=async(id:string)=>{
+    if(!gameData||!supabase||busy)return;
+    const entry=gameData.light_cones[id];
+    if(!entry)return;
+    setBusy(true);setError('');setNotice('');
+    const result=await supabase.from('light_cones').insert({
+      user_id:userId,game_account_id:accountId,name:entry.name,level:1,
+      superimposition:1,source_metadata:{ascension:0,game_light_cone_id:id}
+    });
+    if(result.error)setError(result.error.message);
+    else{await reload();setNotice(entry.name+' saved to your private Light Cone inventory. Equip it from the character slot.');}
+    setBusy(false);
+  };
   const assignGear=async(item:Cone|Relic|null)=>{
     if(!supabase||!character||!modal||!isEquipment||busy)return;
     setBusy(true);setError('');setNotice('');
@@ -338,7 +366,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
       </div>
       <div className="studio-top-actions"><button className="ghost" disabled={!gameData} onClick={()=>setCatalogueOpen(v=>!v)}><BookOpen size={15}/> {catalogueOpen?'Hide game library':'Game library'}</button><label className="studio-search"><Search size={15}/><input aria-label="Search character roster" placeholder="Search characters" value={query} onChange={e=>setQuery(e.target.value)}/></label><button className="ghost" onClick={()=>void reload()} disabled={busy||loading}><RefreshCw size={15}/> Refresh</button></div>
     </div>
-    {gameData&&catalogueOpen&&<HsrCatalogue data={gameData} onClose={()=>setCatalogueOpen(false)}/>}
+    {gameData&&catalogueOpen&&<HsrCatalogue data={gameData} onClose={()=>setCatalogueOpen(false)} onAddCharacter={id=>void addCatalogueCharacter(id)} onAddCone={id=>void addCatalogueCone(id)} ownedCharacterNames={characters.map(c=>c.name)} busy={busy}/>}
     {notice&&<div className="notice"><Check size={15}/>{notice}</div>}
     {error&&!modal&&<div className="alert error" role="alert">{error}</div>}
     <div className="studio-roster-strip" aria-label="Character roster">
