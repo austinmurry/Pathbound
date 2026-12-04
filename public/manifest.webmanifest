@@ -1,0 +1,18 @@
+{
+  "name": "Pathbound — HSR Build Planner",
+  "short_name": "Pathbound",
+  "description": "Your Honkai: Star Rail account and build companion",
+  "start_url": "/Pathbound/",
+  "scope": "/Pathbound/",
+  "display": "standalone",
+  "background_color": "#0b1022",
+  "theme_color": "#0b1022",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
