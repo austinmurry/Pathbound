@@ -8,6 +8,7 @@ import {isStatTrace,unlockedTraceIds,type TraceTreeNode} from './hsrEffects';
 import HsrCatalogue from './HsrCatalogue';
 import {calculateCombat,COMBAT_STATS,DEFAULT_CONDITIONS,sanitizeScenario,type CombatBuff,type CombatConditions,type CombatStat} from './combatStats';
 import {COMBAT_RULES,type RuleCondition} from './effectRules';
+import {calculateDirectDamage,DEFAULT_DAMAGE_SCENARIO,sanitizeDamageScenario,type DamageScenario} from './damagePreview';
 import {getTeamAbilities,calculateTeamEffects,readTeamAbilityState,resolveTeamMembers,type TeamAbility} from './teamBuffs';
 
 type Row = {id:string;[key:string]:unknown};
@@ -55,6 +56,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const [combatVisible,setCombatVisible]=useState(false);
   const [combatConditions,setCombatConditions]=useState<CombatConditions>(DEFAULT_CONDITIONS);
   const [combatBuffs,setCombatBuffs]=useState<CombatBuff[]>([]);
+  const [damageSettings,setDamageSettings]=useState<DamageScenario>(DEFAULT_DAMAGE_SCENARIO);
   const [combatPresetName,setCombatPresetName]=useState('Default combat scenario');
   const [combatSavedNotice,setCombatSavedNotice]=useState('');
   const [selectedTeam,setSelectedTeam]=useState('');
@@ -75,7 +77,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     setLoading(false);
   },[userId,accountId]);
   useEffect(()=>{setSelected('');setModal(null);void reload();},[reload]);
-  useEffect(()=>{setCombatVisible(false);setCombatConditions({...DEFAULT_CONDITIONS});setCombatBuffs([]);setCombatPresetName('Default combat scenario');setCombatSavedNotice('');setSelectedTeam('');setAbilitySelections({});},[selected,accountId]);
+  useEffect(()=>{setCombatVisible(false);setCombatConditions({...DEFAULT_CONDITIONS});setCombatBuffs([]);setDamageSettings({...DEFAULT_DAMAGE_SCENARIO});setCombatPresetName('Default combat scenario');setCombatSavedNotice('');setSelectedTeam('');setAbilitySelections({});},[selected,accountId]);
   useEffect(()=>{
     const controller=new AbortController();
     const read=async(name:string)=>{
@@ -109,6 +111,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     const recovered=sanitizeScenario(storedScenario);
     setCombatConditions(recovered.conditions);
     setCombatBuffs(recovered.buffs);
+    setDamageSettings(sanitizeDamageScenario(isObject(storedScenario)?storedScenario.damage:undefined));
     setCombatPresetName(isObject(storedScenario)&&typeof storedScenario.name==='string'?storedScenario.name:'Default combat scenario');
     setSelectedTeam(isObject(storedScenario)&&typeof storedScenario.team_id==='string'?storedScenario.team_id:'');
     const entries=readTeamAbilityState(isObject(storedScenario)?storedScenario.team_abilities:undefined);
@@ -145,8 +148,15 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     });
     if(ownSheet)casterStats[member.id]=Object.fromEntries(ownSheet.stats.filter(v=>v.stat==='ATK'||v.stat==='Elation').map(v=>[v.stat,v.value]));
   }
-  const teamEffects=gameData?calculateTeamEffects({targetId:selected,abilities:teamAbilities,data:gameData,casterStats}):{effects:[],otherEffects:[],warnings:[]};
+  const teamEffects=gameData&&teamMembers.some(m=>m.id===selected)?calculateTeamEffects({targetId:selected,abilities:teamAbilities,data:gameData,casterStats}):{effects:[],damageEffects:[],otherEffects:[],warnings:[]};
   const combatResult=calculated?calculateCombat(calculated,equippedRelics.map(r=>r.set_name),combatConditions,combatBuffs,{characterId:calculated.character.id,eidolons:Number(character?.eidolons)||0,lightConeId:calculated.lightCone?.id,superimposition:cone?.superimposition,lightConePathEligible:!calculated.lightCone||calculated.lightCone.path===calculated.character.path,gameData:gameData||undefined},teamEffects.effects):null;
+  const directHit=calculated&&combatResult?calculateDirectDamage({
+    stats:combatResult.stats,
+    scenario:{...damageSettings,attackerLevel:Number(character?.level)||80},
+    effects:teamEffects.damageEffects
+  }):null;
+  const changeDamageSetting=<K extends keyof DamageScenario>(key:K,value:DamageScenario[K])=>
+    setDamageSettings(previous=>({...previous,[key]:value}));
   const availableCombatRules=COMBAT_RULES.filter(rule=>rule.source==='relic'
     ?equippedRelics.filter(r=>simplify(r.set_name)===simplify(rule.sourceId)).length>=(rule.requiredPieces||2)
     :calculated?.lightCone?.id===rule.sourceId&&calculated.lightCone.path===calculated.character.path);
@@ -300,6 +310,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     const updated={...metadata,combat_scenario:{
       version:1,name:combatPresetName.trim().slice(0,120),
       conditions:combatConditions,buffs:combatBuffs.map(b=>({...b,label:b.label.slice(0,120)})),
+      damage:sanitizeDamageScenario(damageSettings),
       team_id:selectedTeam,
       team_abilities:teamAbilities.map(a=>({casterId:a.casterId,skillId:a.skillId,level:a.level,enabled:a.enabled}))
     }};
@@ -509,6 +520,37 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
               <div className="studio-combat-sources">
                 <strong>Applied combat effects</strong>
                 {combatResult?.effects.length?combatResult.effects.map((effect,i)=><div key={i}>{effect.source}: {effect.stat} {effect.value>0?'+':''}{effect.value}</div>):<p>No scenario bonuses enabled. Combat and sheet stats match.</p>}
+              </div>
+              <div className="studio-damage-preview">
+                <div className="studio-card-header"><span><Target size={15}/> SINGLE-HIT DIRECT DAMAGE</span><span className="studio-honest-tag">Scenario estimate</span></div>
+                <p>Calculate one ordinary direct hit using the combat stats above. This is <b>not</b> a character rotation, DPS, Break, DoT or Elation simulation. Set the scaling and ability coefficient for the specific hit you're testing.</p>
+                <div className="studio-damage-fields">
+                  <label>Scaling attribute<select value={damageSettings.scalingStat} onChange={e=>changeDamageSetting('scalingStat',e.target.value as DamageScenario['scalingStat'])}>
+                    {(['ATK','HP','DEF'] as const).map(stat=><option key={stat} value={stat}>{stat}</option>)}
+                  </select></label>
+                  <label>Attack element<select value={damageSettings.element} onChange={e=>changeDamageSetting('element',e.target.value as DamageScenario['element'])}>
+                    {(['Physical','Fire','Ice','Lightning','Wind','Quantum','Imaginary'] as const).map(element=><option key={element} value={element}>{element}</option>)}
+                  </select></label>
+                  <label>Hit scaling (%)<input type="number" min="0" max="5000" step="1" value={damageSettings.multiplier} onChange={e=>changeDamageSetting('multiplier',Number(e.target.value))}/></label>
+                  <label>Enemy level<input type="number" min="1" max="200" value={damageSettings.enemyLevel} onChange={e=>changeDamageSetting('enemyLevel',Number(e.target.value))}/></label>
+                  <label>Enemy elemental RES (%)<input type="number" min="-100" max="100" step="1" value={damageSettings.enemyRes} onChange={e=>changeDamageSetting('enemyRes',Number(e.target.value))}/></label>
+                  <label>Enemy DEF reduction (%)<input type="number" min="-100" max="100" step="1" value={damageSettings.defReduction} onChange={e=>changeDamageSetting('defReduction',Number(e.target.value))}/></label>
+                  <label>DEF ignore (%)<input type="number" min="-100" max="100" step="1" value={damageSettings.defIgnore} onChange={e=>changeDamageSetting('defIgnore',Number(e.target.value))}/></label>
+                  <label>RES penetration (%)<input type="number" min="-100" max="100" step="1" value={damageSettings.resPen} onChange={e=>changeDamageSetting('resPen',Number(e.target.value))}/></label>
+                  <label>Enemy vulnerability (%)<input type="number" min="-100" max="1000" step="1" value={damageSettings.vulnerability} onChange={e=>changeDamageSetting('vulnerability',Number(e.target.value))}/></label>
+                  <label>Other DMG bonus (%)<input type="number" min="-100" max="1000" step="1" value={damageSettings.dmgBonus} onChange={e=>changeDamageSetting('dmgBonus',Number(e.target.value))}/></label>
+                </div>
+                <label className="studio-damage-broken"><input type="checkbox" checked={damageSettings.broken} onChange={e=>changeDamageSetting('broken',e.target.checked)}/> Enemy Toughness broken</label>
+                <p className="studio-calculation-note">Attacker level comes from your saved character. Elemental DMG, CRIT and ATK/HP/DEF use your current Combat Stats; other inputs are explicit assumptions. Active Yao Guang Ultimate RES PEN is included automatically when her verified ability is enabled in the selected team.</p>
+                {directHit?<><div className="studio-damage-result">
+                  <div><span>Non-CRIT</span><strong>{Math.round(directHit.nonCrit).toLocaleString()}</strong></div>
+                  <div><span>CRIT</span><strong>{Math.round(directHit.crit).toLocaleString()}</strong></div>
+                  <div><span>Expected hit</span><strong>{Math.round(directHit.average).toLocaleString()}</strong></div>
+                </div>
+                <details className="studio-damage-breakdown"><summary>Formula breakdown</summary>
+                  {directHit.buckets.map(item=><div key={item.name}><span>{item.name}</span><strong>{item.value.toFixed(4)}</strong></div>)}
+                  {directHit.effects.map((effect,i)=><p key={i}>{effect.source}: {effect.kind} {effect.value>0?'+':''}{effect.value}%</p>)}
+                </details></>:<p className="studio-warning">Invalid damage input. Enter valid levels, a hit coefficient, and a calculated scaling stat.</p>}
               </div>
               <button className="ghost" onClick={()=>{setCombatConditions({...DEFAULT_CONDITIONS});setCombatBuffs([]);}}>Reset combat scenario</button>
               <p className="studio-calculation-note">Stat preview only. Selected Huohuo, Robin and Yao Guang abilities use pinned skill data, chosen ability levels and relevant caster stats. Other teammate abilities, unusual stacking, timing and rotations are not yet simulated. Buff activation is an explicit scenario assumption. Buffs entered here are manual scenario assumptions, not automatically validated against team skills.</p>
