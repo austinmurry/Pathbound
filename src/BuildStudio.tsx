@@ -3,10 +3,11 @@ import { ArrowLeftRight, BarChart3, Check, ChevronDown, CircleHelp, Gem, Pencil,
 import { supabase } from './supabase';
 import {MAIN_STATS, SUBSTAT_OPTIONS, PERCENT_STATS, normalizeStat, readSubstats, validateRelic, relicContributions, formatStat} from './relicRules';
 import {mainStatValue, mainStatText} from './relicMainStats';
+import {GAME_DATA_ROOT, GAME_ART_ROOT, calculateSheet, effectiveAscension, matchGameCone, sheetStatText, userAscension, type GameData} from './hsrStats';
 
 type Row = {id:string;[key:string]:unknown};
-type Character = Row & {name:string;level?:number|null;eidolons?:number|null;path?:string|null;element?:string|null;trace_levels?:unknown};
-type Cone = Row & {name:string;level?:number|null;superimposition?:number|null;equipped_character_id?:string|null};
+type Character = Row & {name:string;level?:number|null;eidolons?:number|null;path?:string|null;element?:string|null;trace_levels?:unknown;progress?:unknown};
+type Cone = Row & {name:string;level?:number|null;superimposition?:number|null;equipped_character_id?:string|null;source_metadata?:unknown};
 type Relic = Row & {set_name:string;slot:string;level?:number|null;rarity?:number|null;main_stat?:string|null;main_stat_value?:number|null;substats?:unknown;equipped_character_id?:string|null};
 type Build = Row & {name:string;character_id?:string|null;sheet_stats?:unknown;target_stats?:unknown;status?:string|null;notes?:string|null};
 type CatalogueCharacter = {id:string;name:string;icon?:string;portrait?:string;element?:string;path?:string};
@@ -33,6 +34,8 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const [relics,setRelics]=useState<Relic[]>([]);
   const [builds,setBuilds]=useState<Build[]>([]);
   const [catalogue,setCatalogue]=useState<CatalogueCharacter[]>([]);
+  const [gameData,setGameData]=useState<GameData|null>(null);
+  const [gameDataError,setGameDataError]=useState('');
   const [relicSets,setRelicSets]=useState<string[]>([]);
   const [selected,setSelected]=useState('');
   const [query,setQuery]=useState('');
@@ -59,32 +62,46 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   useEffect(()=>{setSelected('');setModal(null);void reload();},[reload]);
   useEffect(()=>{
     const controller=new AbortController();
-    fetch(INDEX,{signal:controller.signal}).then(r=>r.ok?r.json():Promise.reject()).then((x:Record<string,CatalogueCharacter>)=>setCatalogue(Object.values(x))).catch(()=>{});
-    // A game-data catalogue supplies actual set names. Preserve existing saved
-    // names as options if the upstream index is unavailable.
-    fetch('https://vizualabstract.github.io/StarRailStaticAPI/db/en/relic_sets.json',{signal:controller.signal})
-      .then(r=>r.ok?r.json():Promise.reject())
-      .then((index:unknown)=>{
-        const entries=Array.isArray(index)?index:Object.values((index&&typeof index==='object')?index:{});
-        const names=entries.map(v=>v&&typeof v==='object'&&'name' in v?(v as {name:unknown}).name:null)
-          .filter((v):v is string=>typeof v==='string'&&v.length>0);
-        setRelicSets(Array.from(new Set(names)).sort());
-      }).catch(()=>{});
+    const read=async(name:string)=>{
+      const response=await fetch(GAME_DATA_ROOT+name+'.json',{signal:controller.signal});
+      if(!response.ok)throw Error('Game data request failed: '+name);
+      return response.json();
+    };
+    Promise.all([read('characters'),read('character_promotions'),read('light_cones'),read('light_cone_promotions')])
+      .then(([characters,character_promotions,light_cones,light_cone_promotions])=>{
+        const data:GameData={characters,character_promotions,light_cones,light_cone_promotions};
+        setGameData(data);setCatalogue(Object.values(data.characters));
+        setGameDataError('');
+      }).catch(e=>{if(!controller.signal.aborted)setGameDataError(e instanceof Error?e.message:'Game-data catalogue unavailable');});
+    read('relic_sets').then((index:unknown)=>{
+      const entries=Array.isArray(index)?index:Object.values((index&&typeof index==='object')?index:{});
+      const names=entries.map(v=>v&&typeof v==='object'&&'name' in v?(v as {name:unknown}).name:null)
+        .filter((v):v is string=>typeof v==='string'&&v.length>0);
+      setRelicSets(Array.from(new Set(names)).sort());
+    }).catch(()=>{});
     return ()=>controller.abort();
   },[]);
   useEffect(()=>{if(!characters.some(c=>c.id===selected))setSelected(characters[0]?.id||'');},[characters,selected]);
 
   const character=characters.find(c=>c.id===selected);
   const metadata=character?catalogue.find(c=>simplify(c.name)===simplify(character.name)):undefined;
-  const portrait=asset(metadata?.portrait)||asset(metadata?.icon);
-  const icon=asset(metadata?.icon);
+  const portrait=metadata?.portrait?GAME_ART_ROOT+metadata.portrait:asset(metadata?.icon);
+  const icon=metadata?.icon?GAME_ART_ROOT+metadata.icon:undefined;
   const visible=useMemo(()=>characters.filter(c=>c.name.toLowerCase().includes(query.toLowerCase())),[characters,query]);
   const cone=cones.find(c=>c.equipped_character_id===selected);
   const equipped=(slot:string)=>relics.find(r=>r.equipped_character_id===selected&&r.slot===slot);
   const build=builds.find(b=>b.character_id===selected);
   const stats=statLines(build?.sheet_stats);
   const targets=statLines(build?.target_stats);
-  const bonuses=relicContributions(relics.filter(r=>r.equipped_character_id===selected));
+  const equippedRelics=relics.filter(r=>r.equipped_character_id===selected);
+  const bonuses=relicContributions(equippedRelics);
+  const characterProgress=isObject(character?.progress)?character.progress:{};
+  const coneMeta=isObject(cone?.source_metadata)?cone.source_metadata:{};
+  const charAscension=character?effectiveAscension(Number(character.level),userAscension(characterProgress.ascension)):null;
+  const coneAscension=cone?effectiveAscension(Number(cone.level),userAscension(coneMeta.ascension)):null;
+  const calculated=gameData&&character?calculateSheet({catalogue:gameData,characterName:character.name,level:Number(character.level),characterAscension:charAscension,coneName:cone?.name,coneLevel:cone?.level,coneAscension,relics:equippedRelics}):null;
+  const computedSheet=calculated?.stats||[];
+  const calcReason=!gameData?'Game-data catalogue unavailable':!character?'No selected character':!calculated?'Missing compatible character/Light Cone data, level or ascension stage':'Base and equipment formulas available';
   const isEquipment=modal!==null&&modal!=='progress'&&modal!=='build';
   const available=modal==='cone'?cones:relics.filter(r=>r.slot===modal);
   const current=modal==='cone'?cone:modal&&isEquipment?equipped(modal):undefined;
@@ -98,7 +115,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
 
   const openProgress=()=>{
     if(!character)return;
-    setForm({level:String(character.level??''),eidolons:String(character.eidolons??''),trace_levels:JSON.stringify(character.trace_levels??{},null,2)});
+    setForm({level:String(character.level??''),eidolons:String(character.eidolons??''),ascension:String(charAscension??''),trace_levels:JSON.stringify(character.trace_levels??{},null,2)});
     setError('');setModal('progress');
   };
   const openBuild=()=>{
@@ -119,6 +136,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     const oldSubs=readSubstats((item as Relic|null)?.substats);
     const state:Record<string,string>=isCone?{
       name:(item as Cone|null)?.name||'',level:String(item?.level??''),superimposition:String((item as Cone|null)?.superimposition??1),
+      ascension:String(effectiveAscension(Number(item?.level),userAscension(isObject((item as Cone|null)?.source_metadata)?(item as Cone).source_metadata&&((item as Cone).source_metadata as Record<string,unknown>).ascension:null))??''),
     }:{
       set_name:(item as Relic|null)?.set_name||'',
       slot:modal,
@@ -161,7 +179,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
       if(modal==='progress'){
         let traces:unknown;try{traces=JSON.parse(form.trace_levels||'{}');}catch{throw Error('Trace levels must contain valid JSON');}
         if(!isObject(traces))throw Error('Trace levels must be a JSON object');
-        const result=await supabase.from('characters').update({level:number('level',1,80),eidolons:number('eidolons',0,6),trace_levels:traces})
+        const result=await supabase.from('characters').update({level:number('level',1,80),eidolons:number('eidolons',0,6),trace_levels:traces,progress:{...characterProgress,ascension:number('ascension',0,6,true)}})
           .eq('id',selected).eq('user_id',userId).eq('game_account_id',accountId);
         failed=result.error;
       }else if(modal==='build'){
@@ -174,6 +192,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
         const isCone=modal==='cone';
         const payload=isCone?{
           name:form.name?.trim(),level:number('level',1,80),superimposition:number('superimposition',1,5),
+          source_metadata:{...(isObject(cones.find(c=>c.id===editingItem)?.source_metadata)?cones.find(c=>c.id===editingItem)?.source_metadata as Record<string,unknown>:{}),ascension:number('ascension',0,6,true)},
         }:{
           set_name:form.set_name?.trim(),slot:modal,level:number('level',0,15),rarity:number('rarity',2,5),
           main_stat:form.main_stat?.trim()||null,main_stat_value:mainStatValue(Number(form.rarity),Number(form.level),form.main_stat),
@@ -233,7 +252,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
       {visible.map(c=>{
         const meta=catalogue.find(m=>simplify(m.name)===simplify(c.name));
         return <button key={c.id} className={'studio-roster-chip '+(selected===c.id?'active':'')} onClick={()=>{setSelected(c.id);setModal(null);setOptimizer(false);}}>
-          {asset(meta?.icon)?<img src={asset(meta?.icon)} alt=""/>:<span className="studio-roster-fallback">{c.name.slice(0,1)}</span>}
+          {meta?.icon?<img src={GAME_ART_ROOT+meta.icon} alt=""/>:<span className="studio-roster-fallback">{c.name.slice(0,1)}</span>}
           <span>{c.name}</span>
         </button>;
       })}
@@ -255,11 +274,12 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
       <div className="studio-middle">
         <div className="studio-character-heading"><div className="studio-rarity">✦ ✦ ✦ ✦ ✦</div><h2>{character.name}</h2><button className="studio-edit-icon" onClick={openProgress} aria-label="Edit level, Eidolons and traces"><Pencil size={17}/></button>
           <div className="studio-character-meta">Lv {val(character.level)} · E{val(character.eidolons)} <span>{val(character.path||metadata?.path)}</span></div></div>
-        <div className="studio-stats-title"><span>RECORDED SHEET STATS</span><button onClick={openBuild}><Pencil size={13}/> Edit stats</button></div>
+        <div className="studio-stats-title"><span>{calculated?'CALCULATED SHEET STATS (BASE + EQUIPMENT)':'RECORDED SHEET STATS'}</span><button onClick={openBuild}><Pencil size={13}/> Recorded values</button></div>
         <div className="studio-full-stats">
-          {stats.length?stats.map((s,i)=><div key={i}><span>{s.stat}</span><strong>{s.value||'—'}</strong></div>):
+          {calculated?computedSheet.map(s=><div key={s.stat}><span>{s.stat}</span><strong>{sheetStatText(s.stat,s.value)}</strong></div>):stats.length?stats.map((s,i)=><div key={i}><span>{s.stat}</span><strong>{s.value||'—'}</strong></div>):
           <div className="studio-stats-empty"><BarChart3 size={22}/><p>No sheet stats recorded yet. Enter stats directly in Build Studio.</p><button className="ghost" onClick={openBuild}>Add recorded stats</button></div>}
         </div>
+        <div className="studio-calc-disclaimer"><ShieldCheck size={14}/><span>{calculated?'Calculated from character and Light Cone growth plus equipped relics. Trace bonuses, set bonuses, passives, Eidolons and in-combat effects are NOT YET INCLUDED.':'Using recorded sheet values, not automatic totals. '+calcReason+(gameDataError?' — '+gameDataError:'')}</span></div>
         <div className="studio-panel studio-bonuses">
           <div className="studio-card-header"><span><Gem size={14}/> EQUIPPED RELIC CONTRIBUTIONS</span><span className="studio-honest-tag">Auto-updated</span></div>
           {bonuses.length?<div className="studio-stat-list">{bonuses.map(s=><div key={s.stat}><span>{s.stat}</span><strong>+{formatStat(s.stat,s.value)}</strong></div>)}</div>:
@@ -308,7 +328,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
         <div className="studio-drawer-top"><div><span className="studio-eyebrow">EDIT WITHOUT LEAVING BUILD STUDIO</span><h3>{modal==='progress'?'Character progression':modal==='build'?'Build and stat values':modal==='cone'?'Light Cone':SLOT_NAMES[modal]}</h3></div><button className="ghost" disabled={busy} onClick={()=>setModal(null)}><X size={16}/> Close</button></div>
         {error&&<div className="alert error" role="alert">{error}</div>}
         {modal==='progress'&&<><p>Update {character.name}'s level, Eidolons and trace details.</p>
-          <div className="studio-form-grid">{field('level','Level (1–80)','number')}{field('eidolons','Eidolons (0–6)','number')}{field('trace_levels','Trace levels (JSON object)','textarea')}</div>
+          <div className="studio-form-grid">{field('level','Level (1–80)','number')}{field('ascension','Ascension stage (0–6)','number')}{field('eidolons','Eidolons (0–6)','number')}{field('trace_levels','Trace levels (JSON object)','textarea')}</div>
           <div className="studio-drawer-actions"><button className="primary" disabled={busy} onClick={()=>void saveForm()}><Check size={16}/> Save character</button></div></>}
         {modal==='build'&&<><p>These are recorded sheet values and targets, not automatically calculated game stats. Enter one stat per line, for example <code>SPD: 134</code>.</p>
           <div className="studio-form-grid">{field('name','Build name')}{field('sheet_stats','Current recorded stats','textarea')}{field('target_stats','Target stats','textarea')}{field('notes','Build notes','textarea')}</div>
@@ -330,7 +350,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
             <div className="studio-drawer-actions"><button className="primary" onClick={()=>editEquipment(null)}><Plus size={15}/> Create {modal==='cone'?'Light Cone':'relic'}</button>
               {!!current&&<button className="ghost" disabled={busy} onClick={()=>void assignGear(null)}>Unequip current</button>}</div>
           </>:<><p>{editingItem?'Update this inventory item.':'Create a new item and equip it to '+character.name+'.'} All changes are saved to Supabase.</p>
-            <div className="studio-form-grid">{modal==='cone'?<>{field('name','Light Cone name')}{field('level','Level (1–80)','number')}{field('superimposition','Superimposition (1–5)','number')}</>:
+            <div className="studio-form-grid">{modal==='cone'?<>{gameData?<label className="studio-form-field wide"><span>Light Cone (game catalogue)</span><select value={matchGameCone(gameData.light_cones,form.name)?.name||'__custom'} onChange={e=>setForm(old=>({...old,name:e.target.value==='__custom'?'':e.target.value}))}><option value="__custom">Other / custom cone</option>{Object.values(gameData.light_cones).sort((a,b)=>a.name.localeCompare(b.name)).map(x=><option key={x.id} value={x.name}>{x.name}</option>)}</select></label>:null}{field('name','Light Cone name')}{field('level','Level (1–80)','number')}{field('ascension','Ascension stage (0–6)','number')}{field('superimposition','Superimposition (1–5)','number')}</>:
               <>
                 <label className="studio-form-field wide"><span>Relic set</span><select value={relicSets.includes(form.set_name)?form.set_name:'__manual'} onChange={e=>setForm(old=>({...old,set_name:e.target.value==='__manual'?'':e.target.value}))}>
                   <option value="__manual">Manual entry / unlisted set</option>
