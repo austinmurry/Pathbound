@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeftRight, BarChart3, Check, ChevronDown, CircleHelp, Gem, Pencil, Plus, RefreshCw, Search, Settings2, ShieldCheck, Sparkles, Sword, Target, Users, X } from 'lucide-react';
+import { ArrowLeftRight, BarChart3, BookOpen, Check, ChevronDown, CircleHelp, Gem, Pencil, Plus, RefreshCw, Search, Settings2, ShieldCheck, Sparkles, Sword, Target, Users, X } from 'lucide-react';
 import { supabase } from './supabase';
 import {MAIN_STATS, SUBSTAT_OPTIONS, PERCENT_STATS, normalizeStat, readSubstats, validateRelic, relicContributions, formatStat} from './relicRules';
 import {mainStatValue, mainStatText} from './relicMainStats';
 import {GAME_DATA_ROOT, GAME_ART_ROOT, calculateSheet, effectiveAscension, legalAscension, matchGameCone, sheetStatText, userAscension, type GameData} from './hsrStats';
 import {isStatTrace,unlockedTraceIds,type TraceTreeNode} from './hsrEffects';
+import HsrCatalogue from './HsrCatalogue';
 import {calculateCombat,COMBAT_STATS,DEFAULT_CONDITIONS,sanitizeScenario,type CombatBuff,type CombatConditions,type CombatStat} from './combatStats';
 import {getTeamAbilities,calculateTeamEffects,readTeamAbilityState,resolveTeamMembers,type TeamAbility} from './teamBuffs';
 
@@ -14,7 +15,7 @@ type Cone = Row & {name:string;level?:number|null;superimposition?:number|null;e
 type Relic = Row & {set_name:string;slot:string;level?:number|null;rarity?:number|null;main_stat?:string|null;main_stat_value?:number|null;substats?:unknown;equipped_character_id?:string|null};
 type Build = Row & {name:string;character_id?:string|null;sheet_stats?:unknown;target_stats?:unknown;status?:string|null;notes?:string|null;source_metadata?:unknown};
 type TeamRow = Row & {name:string;members?:unknown};
-type CatalogueCharacter = {id:string;name:string;icon?:string;portrait?:string;element?:string;path?:string};
+type CatalogueCharacter = {id:string;name:string;icon?:string;portrait?:string;element?:string;path?:string;skills?:string[];ranks?:string[]};
 type Modal = 'progress'|'build'|'cone'|'head'|'hands'|'body'|'feet'|'sphere'|'rope'|null;
 const SLOT_NAMES:Record<string,string>={head:'Head',hands:'Hands',body:'Body',feet:'Feet',sphere:'Planar Sphere',rope:'Link Rope'};
 const SLOTS=['head','hands','body','feet','sphere','rope'] as const;
@@ -40,6 +41,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const [teams,setTeams]=useState<TeamRow[]>([]);
   const [catalogue,setCatalogue]=useState<CatalogueCharacter[]>([]);
   const [gameData,setGameData]=useState<GameData|null>(null);
+  const [catalogueOpen,setCatalogueOpen]=useState(false);
   const [gameDataError,setGameDataError]=useState('');
   const [relicSets,setRelicSets]=useState<string[]>([]);
   const [selected,setSelected]=useState('');
@@ -80,9 +82,9 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
       if(!response.ok)throw Error('Game data request failed: '+name);
       return response.json();
     };
-    Promise.all([read('characters'),read('character_promotions'),read('light_cones'),read('light_cone_promotions'),read('relic_sets'),read('character_skill_trees'),read('light_cone_ranks'),read('character_skills')])
-      .then(([characters,character_promotions,light_cones,light_cone_promotions,relic_sets,character_skill_trees,light_cone_ranks,character_skills])=>{
-        const data:GameData={characters,character_promotions,light_cones,light_cone_promotions,relic_sets,character_skill_trees,light_cone_ranks,character_skills};
+    Promise.all([read('characters'),read('character_promotions'),read('light_cones'),read('light_cone_promotions'),read('relic_sets'),read('character_skill_trees'),read('light_cone_ranks'),read('character_skills'),read('character_ranks')])
+      .then(([characters,character_promotions,light_cones,light_cone_promotions,relic_sets,character_skill_trees,light_cone_ranks,character_skills,character_ranks])=>{
+        const data:GameData={characters,character_promotions,light_cones,light_cone_promotions,relic_sets,character_skill_trees,light_cone_ranks,character_skills,character_ranks};
         setGameData(data);setCatalogue(Object.values(data.characters));
         setRelicSets(Object.values(data.relic_sets).map(x=>x.name).filter(Boolean).sort());
         setGameDataError('');
@@ -324,8 +326,9 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
       <div><div className="studio-eyebrow"><Sparkles size={14}/> PATHBOUND · CHARACTER WORKSPACE</div>
         <h2>Build Studio <span className="studio-preview-tag">Visual editor</span></h2>
       </div>
-      <div className="studio-top-actions"><label className="studio-search"><Search size={15}/><input aria-label="Search character roster" placeholder="Search characters" value={query} onChange={e=>setQuery(e.target.value)}/></label><button className="ghost" onClick={()=>void reload()} disabled={busy||loading}><RefreshCw size={15}/> Refresh</button></div>
+      <div className="studio-top-actions"><button className="ghost" disabled={!gameData} onClick={()=>setCatalogueOpen(v=>!v)}><BookOpen size={15}/> {catalogueOpen?'Hide game library':'Game library'}</button><label className="studio-search"><Search size={15}/><input aria-label="Search character roster" placeholder="Search characters" value={query} onChange={e=>setQuery(e.target.value)}/></label><button className="ghost" onClick={()=>void reload()} disabled={busy||loading}><RefreshCw size={15}/> Refresh</button></div>
     </div>
+    {gameData&&catalogueOpen&&<HsrCatalogue data={gameData} onClose={()=>setCatalogueOpen(false)}/>}
     {notice&&<div className="notice"><Check size={15}/>{notice}</div>}
     {error&&!modal&&<div className="alert error" role="alert">{error}</div>}
     <div className="studio-roster-strip" aria-label="Character roster">
