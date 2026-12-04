@@ -6,7 +6,7 @@ import {propertyEffects,traceEffects,coneEffects,type TraceTreeNode,type ConeRan
 export const GAME_DATA_VERSION='03907e798b46f9eb109a1f882055cdf49ce3d374';
 export const GAME_DATA_ROOT='https://raw.githubusercontent.com/Mar-7th/StarRailRes/'+GAME_DATA_VERSION+'/index_new/en/';
 export const GAME_ART_ROOT='https://raw.githubusercontent.com/Mar-7th/StarRailRes/'+GAME_DATA_VERSION+'/';
-export type GameCharacter = {id:string;name:string;portrait?:string;icon?:string;rarity?:number;path?:string;element?:string;skill_trees?:string[]};
+export type GameCharacter = {id:string;name:string;portrait?:string;icon?:string;rarity?:number;path?:string;element?:string;skill_trees?:string[];skills?:string[];ranks?:string[]};
 export type GameCone = {id:string;name:string;portrait?:string;icon?:string;rarity?:number;path?:string};
 export type Growth = {base:number;step:number};
 export type PromotionRow = {hp?:Growth;atk?:Growth;def?:Growth;spd?:Growth;crit_rate?:Growth;crit_dmg?:Growth};
@@ -20,7 +20,8 @@ export type GameData = {
   relic_sets:Record<string,GameSet>;
   character_skill_trees:Record<string,TraceTreeNode>;
   light_cone_ranks:Record<string,ConeRank>;
-  character_skills:Record<string,{id:string;name:string;desc?:string;params?:number[][]}>;
+  character_skills:Record<string,{id:string;name:string;desc?:string;simple_desc?:string;type_text?:string;max_level?:number;params?:number[][]}>;
+  character_ranks:Record<string,{id:string;name:string;rank:number;desc:string}>;
 };
 export type StatValue={stat:string;value:number};
 export type Calculation={stats:StatValue[]; base:StatValue[]; character:GameCharacter;lightCone:GameCone|null;notes:string[];effects:Effect[];rawStats:StatValue[]};
