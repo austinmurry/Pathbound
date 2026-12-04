@@ -57,7 +57,7 @@ export function calculateSheet(args:{
   const notes:string[]=[];
   if(coneName){
     cone=matchGameCone(catalogue.light_cones,coneName)||null;
-    if(!cone || !coneLevel || coneAscension===null)return null;
+    if(!cone || !coneLevel || coneAscension==null)return null;
     const promotion=catalogue.light_cone_promotions[cone.id]?.values[coneAscension];
     if(!promotion)return null;
     lcBase=toStats(promotion,coneLevel);
