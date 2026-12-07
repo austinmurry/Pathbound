@@ -41,7 +41,7 @@ export default function MechanicsPanel(props:Props){
   return <section className="studio-mechanic-engine">
     <div className="studio-card-header"><span><Sword size={16}/> CHARACTER ACTIONS & EFFECT CHAINS</span><span className="studio-honest-tag">Scenario — no automatic rotation</span></div>
     <p>Evaluate a single, explicitly triggered action. Multi-hit attacks show each hit separately; DoT detonations and Elation use their own formulas. Results aren't guaranteed turn-by-turn DPS.</p>
-    <label className="studio-special-mode">Verified character action
+    <label className="studio-special-mode">Supported partial character action
       <select value={chosen} onChange={e=>onSelectMechanic(e.target.value)}>
         <option value="">Choose an action</option>
         {available.map(x=><option key={x.id} value={x.id}>{x.title}</option>)}
@@ -65,7 +65,7 @@ export default function MechanicsPanel(props:Props){
           <input type="checkbox" checked={settings.skillPointSpent} onChange={e=>set('skillPointSpent',e.target.checked)}/>
           Triggering ally attack consumed Skill Points
         </label>}
-        {chosen==='kafkaSkill'&&<><label>Existing post-mitigation DoT tick
+        {chosen==='kafkaSkill'&&<><label>Adjacent enemy count<input type="number" min="0" max="2" value={settings.adjacentTargets} onChange={e=>set('adjacentTargets',Number(e.target.value))}/></label><label>Existing post-mitigation DoT tick
           <input type="number" min="0" step="any" value={settings.dotTickDamage} onChange={e=>set('dotTickDamage',Number(e.target.value))}/>
         </label><label>Existing DoT instances to detonate (equal tick assumption)
           <input type="number" min="0" max="20" value={settings.dotCount} onChange={e=>set('dotCount',Number(e.target.value))}/>
@@ -100,6 +100,6 @@ export default function MechanicsPanel(props:Props){
         {result.notes.map((note,i)=><p key={i} className="studio-calculation-note">{note}</p>)}
       </>}
     </>}
-    <p className="studio-calculation-note">Coverage: these are audited single-action templates, not a full simulator. Aha's automatic turns, probabilistic target selection, debuff application chances, independent buff durations, special DoT inheritance and unseen Eidolon changes are not inferred. An ordinary action's expected hits are not guaranteed damage rolls.</p>
+    <p className="studio-calculation-note">Coverage: these are partial single-action templates, not a full simulator. Aha's automatic turns, probabilistic target selection, debuff application chances, independent buff durations, special DoT inheritance and unseen Eidolon changes are not inferred. An ordinary action's expected hits are not guaranteed damage rolls.</p>
   </section>;
 }

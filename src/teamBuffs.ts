@@ -48,8 +48,12 @@ export function calculateTeamEffects(args:{
 }):TeamResult{
   const {targetId,abilities,data,casterStats}=args;
   const effects:CombatEffect[]=[];const damageEffects:DamageEffect[]=[];const otherEffects:TeamResult['otherEffects']=[];const warnings:string[]=[];
+  const seen=new Set<string>();
   for(const ability of abilities){
     if(!ability.enabled)continue;
+    const key=JSON.stringify([ability.casterId,ability.skillId]);
+    if(seen.has(key)){warnings.push(ability.label+': duplicate active ability excluded.');continue;}
+    seen.add(key);
     const skill=data.character_skills[ability.skillId];
     const params=skill?.params?.[ability.level-1];
     if(!params){warnings.push(ability.label+': select a verified skill level before enabling.');continue;}
@@ -60,7 +64,7 @@ export function calculateTeamEffects(args:{
     switch(def.type){
       case 'huohuo_ult': formula={kind:'coefficient',index:1,multiplier:100};channel={kind:'stat',stat:'ATK%'};recipient='other_allies';break;
       case 'robin_talent': formula={kind:'coefficient',index:0,multiplier:100};channel={kind:'stat',stat:'CRIT DMG'};break;
-      case 'robin_ult': formula={kind:'conversion',stat:'ATK',index:0,flatIndex:2};channel={kind:'stat',stat:'ATK'};recipient='other_allies';break;
+      case 'robin_ult': formula={kind:'conversion',stat:'ATK',index:0,flatIndex:2};channel={kind:'stat',stat:'ATK'};recipient='allies';break;
       case 'yao_zone': formula={kind:'conversion',stat:'Elation',index:1};channel={kind:'stat',stat:'Elation'};break;
       case 'yao_ult': formula={kind:'coefficient',index:1,multiplier:100};channel={kind:'damage',stat:'resPen'};break;
     }

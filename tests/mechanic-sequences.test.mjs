@@ -101,3 +101,8 @@ test('missing random hit counts are rejected for both multi-hit ultimates, but o
   }
  }
 });
+
+test('Kafka blast includes adjacent direct hits but detonates only primary DoTs',()=>{
+ const x=t('kafkaSkill','1005',{dotTickDamage:1000,dotCount:3,adjacentTargets:2});
+ assert.deepEqual(x.events.map(e=>[e.kind,e.count,e.coefficient,e.target]),[['direct',1,160,'inspected'],['direct',2,60,'adjacent'],['detonation',3,75,'inspected']]);
+});

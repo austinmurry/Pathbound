@@ -21,7 +21,7 @@ export const MECHANIC_TEMPLATES:readonly MechanicTemplate[]=[
   {id:'evanesciaElation',characterId:'1505',title:'Evanescia · Skill additional Elation',skillId:'150504',description:'An extra Certified-Banger-enabled Elation instance, not ordinary Physical DMG.'},
   {id:'ahaUltimate',characterId:'1511',title:'Aeon ★ Aha · Ultimate Elation instances',skillId:'151103',description:'One area Elation hit, then five random-target Elation hits; selected-target totals assume all random hits land there.'},
   {id:'yaoGreatBoon',characterId:'1502',title:'Yao Guang · Great Boon follow-up event',skillId:'150204',description:'Requires Certified Banger; one Elation event after an ally attacks, plus one if that attack consumes Skill Points.'},
-  {id:'kafkaSkill',characterId:'1005',title:'Kafka · Skill and DoT detonation',skillId:'100502',description:'One primary direct hit and a detonation of each DoT already on the target.'},
+  {id:'kafkaSkill',characterId:'1005',title:'Kafka · Skill and DoT detonation',skillId:'100502',description:'Primary and adjacent direct hits, plus a detonation of each DoT on the primary target.'},
   {id:'kafkaUltimate',characterId:'1005',title:'Kafka · Ultimate and Shock detonation',skillId:'100503',description:'One area direct hit, plus a Shock detonation. Does not auto-create other DoT stacks.'},
   {id:'blackSwanArcana',characterId:'1307',title:'Black Swan · Arcana start-of-turn tick',skillId:'130704',description:'Stack-based main Wind DoT, conditional adjacent splash at 3+ and DEF ignore at 7+.'},
   {id:'hysilensZone',characterId:'1410',title:'Hysilens · Ultimate Zone DoT triggers',skillId:'141003',description:'One Physical DoT proc per eligible Zone trigger; limited by the skill trigger cap.'}
@@ -124,10 +124,11 @@ export function buildMechanicSequence(input:{
     case 'yaoGreatBoon':
       if(!settings.certifiedBanger)out.notes.push('Great Boon requires Yao Guang to hold Certified Banger.');
       else add('Great Boon · extra Elation after ally attack','elation',p[0],'Physical','none',settings.skillPointSpent?2:1,{usingBanger:true});
-      out.notes.push('One boon per normal ally attack; SP-consuming attack adds one. This preview does not recursively trigger itself.');
+      out.notes.push('One boon per normal ally attack; SP-consuming attack adds one. This preview assumes a Physical triggering attack with Elation no higher than Yao Guang’s; other attacker elements, stats and inheritance are not validated. It does not recursively trigger itself.');
       break;
     case 'kafkaSkill':
       add('Skill · direct Lightning hit','direct',p[0],'Lightning','ATK');
+      if(settings.adjacentTargets>0)add('Skill · adjacent Lightning hit','direct',p[2],'Lightning','ATK',Math.min(2,settings.adjacentTargets),{target:'adjacent'});
       if(settings.dotTickDamage>0&&settings.dotCount>0)add('Skill · existing DoT detonations','detonation',p[1],'Lightning','none',settings.dotCount);
       else out.notes.push('No existing DoT ticks supplied: detonation omitted.');
       break;
@@ -135,7 +136,7 @@ export function buildMechanicSequence(input:{
       add('Ultimate · direct Lightning area hit','direct',p[0],'Lightning','ATK');
       // Kafka Ultimate applies its own Shock before immediately triggering it.
       add('Ultimate · Shock detonation','dot',p[3]*p[4],'Lightning','ATK');
-      out.notes.push('The Shock detonation uses the Ultimate-applied Shock coefficient at the recorded level; other active DoTs are not assumed.');
+      out.notes.push('Conditional on the Ultimate Shock being successfully applied. Uses its recorded coefficient; existing different Shock sources and application probability are not simulated.');
       break;
     case 'blackSwanArcana':{
       if(![p[0],p[2],p[3],p[4],p[5],p[6],p[7]].every(valid)||!Number.isInteger(p[7])||p[7]<1){out.notes.push('Arcana coefficients or stack limit unavailable.');break;}

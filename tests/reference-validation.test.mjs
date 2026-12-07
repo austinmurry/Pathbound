@@ -1,0 +1,61 @@
+// Reference inputs: pinned StarRailRes 03907e798b46f9eb109a1f882055cdf49ce3d374
+// Independent observed example outputs: https://www.prydwen.gg/star-rail/guides/damage-formula
+// Expected character values are independently hand-derived from pinned inputs, not Fribbels outputs.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import ts from 'typescript';
+import {readFileSync} from 'node:fs';
+function url(file,deps={}){
+ let js=ts.transpileModule(readFileSync(new URL('../src/'+file+'.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2020}}).outputText;
+ for(const [key,value] of Object.entries(deps))js=js.replace(new RegExp("from ['\"]\\./"+key+"['\"]","g"),'from '+JSON.stringify(value));
+ return 'data:text/javascript;base64,'+Buffer.from(js).toString('base64');
+}
+const adapter=url('combatAdapter'),direct=url('damagePreview'),special=url('specialDamage'),elation=url('elationDamage');
+const {calculateDirectDamage,DEFAULT_DAMAGE_SCENARIO}=await import(direct);
+const {buildMechanicSequence,DEFAULT_MECHANIC_SETTINGS}=await import(url('mechanicSequences'));
+const {evaluateMechanicSequence}=await import(url('mechanicSimulator',{combatAdapter:adapter,damagePreview:direct,specialDamage:special,elationDamage:elation}));
+const {calculateTeamEffects}=await import(url('teamBuffs',{combatAdapter:adapter}));
+const skills={"100502":{"id":"100502","name":"Caressing Moonlight","params":[[0.8,0.6,0.3],[0.88,0.615,0.33],[0.96,0.63,0.36],[1.04,0.645,0.39],[1.12,0.66,0.42],[1.2,0.675,0.45],[1.3,0.6937,0.4875],[1.4,0.7125,0.525],[1.5,0.7312,0.5625],[1.6,0.75,0.6]]},"100503":{"id":"100503","name":"Twilight Trill","params":[[0.48,1,2,1.16,0.8],[0.512,1,2,1.2688,0.82],[0.544,1,2,1.3775,0.84],[0.576,1,2,1.4863,0.86],[0.608,1,2,1.595,0.88],[0.64,1,2,1.7581,0.9],[0.68,1,2,1.9756,0.925],[0.72,1,2,2.2475,0.95],[0.76,1,2,2.5737,0.975],[0.8,1,2,2.9,1]]},"121703":{"id":"121703","name":"Tail: Spiritual Domination","params":[[0.15,0.24,2],[0.155,0.256,2],[0.16,0.272,2],[0.165,0.288,2],[0.17,0.304,2],[0.175,0.32,2],[0.1812,0.34,2],[0.1875,0.36,2],[0.1938,0.38,2],[0.2,0.4,2]]},"130704":{"id":"130704","name":"Loom of Fate's Caprice","params":[[0.96,0.5,0.048,3,0.72,7,0.2,50],[1.1184,0.515,0.0559,3,0.8388,7,0.2,50],[1.2768,0.53,0.0638,3,0.9576,7,0.2,50],[1.4352,0.545,0.0718,3,1.0764,7,0.2,50],[1.5936,0.56,0.0797,3,1.1952,7,0.2,50],[1.752,0.575,0.0876,3,1.314,7,0.2,50],[1.896,0.5938,0.0948,3,1.422,7,0.2,50],[2.04,0.6125,0.102,3,1.53,7,0.2,50],[2.22,0.6312,0.111,3,1.665,7,0.2,50],[2.4,0.65,0.12,3,1.8,7,0.2,50]]},"130903":{"id":"130903","name":"Vox Harmonique, Opus Cosmique","params":[[0.152,90,50,0.72,1,1.5],[0.1596,90,65,0.768,1,1.5],[0.1672,90,80,0.816,1,1.5],[0.1748,90,95,0.864,1,1.5],[0.1824,90,110,0.912,1,1.5],[0.19,90,125,0.96,1,1.5],[0.1995,90,143.75,1.02,1,1.5],[0.209,90,162.5,1.08,1,1.5],[0.2185,90,181.25,1.14,1,1.5],[0.228,90,200,1.2,1,1.5]]},"130904":{"id":"130904","name":"Tonal Resonance","params":[[0.05,2],[0.065,2],[0.08,2],[0.095,2],[0.11,2],[0.125,2],[0.1437,2],[0.1625,2],[0.1812,2],[0.2,2]]},"141003":{"id":"141003","name":"Maelstrom Rhapsody","params":[[1.2,3,0.15,0.32,8,0.15],[1.28,3,0.16,0.3728,8,0.15],[1.36,3,0.17,0.4256,8,0.15],[1.44,3,0.18,0.4784,8,0.15],[1.52,3,0.19,0.5312,8,0.15],[1.6,3,0.2,0.584,8,0.15],[1.7,3,0.2125,0.632,8,0.15],[1.8,3,0.225,0.68,8,0.15],[1.9,3,0.2375,0.74,8,0.15],[2,3,0.25,0.8,8,0.15]]},"150202":{"id":"150202","name":"Decalight Unveils All","params":[[3,0.1,3],[3,0.11,3],[3,0.12,3],[3,0.13,3],[3,0.14,3],[3,0.15,3],[3,0.1625,3],[3,0.175,3],[3,0.1875,3],[3,0.2,3]]},"150203":{"id":"150203","name":"Hexagram of Feathered Fortune","params":[[5,0.1,3,20,1],[5,0.11,3,20,1],[5,0.12,3,20,1],[5,0.13,3,20,1],[5,0.14,3,20,1],[5,0.15,3,20,1],[5,0.1625,3,20,1],[5,0.175,3,20,1],[5,0.1875,3,20,1],[5,0.2,3,20,1]]},"150204":{"id":"150204","name":"Behold Wherever Light Unfolds","params":[[0.1],[0.11],[0.12],[0.13],[0.14],[0.15],[0.1625],[0.175],[0.1875],[0.2]]},"150503":{"id":"150503","name":"Swordsong: Absolution Denied","params":[[0.8,5,0.72,88],[0.88,5,0.768,88],[0.96,5,0.816,88],[1.04,5,0.864,88],[1.12,5,0.912,88],[1.2,5,0.96,88],[1.3,5,1.02,88],[1.4,5,1.08,88],[1.5,5,1.14,88],[1.6,5,1.2,88]]},"150504":{"id":"150504","name":"Youth: Halcyon Evermore","params":[[0.5,0.125,240,10,0.2,0.12,0.08,0.14],[0.55,0.1375,240,10,0.2,0.132,0.088,0.154],[0.6,0.15,240,10,0.2,0.144,0.096,0.168],[0.65,0.1625,240,10,0.2,0.156,0.104,0.182],[0.7,0.175,240,10,0.2,0.168,0.112,0.196],[0.75,0.1875,240,10,0.2,0.18,0.12,0.21],[0.8125,0.2031,240,10,0.2,0.195,0.13,0.2275],[0.875,0.2188,240,10,0.2,0.21,0.14,0.245],[0.9375,0.2344,240,10,0.2,0.225,0.15,0.2625],[1,0.25,240,10,0.2,0.24,0.16,0.28]]},"151103":{"id":"151103","name":"Aha! Let There Be Laughter","params":[[8,1.2,5,0.36,0.2,3],[8,1.28,5,0.384,0.2,3],[8,1.36,5,0.408,0.2,3],[8,1.44,5,0.432,0.2,3],[8,1.52,5,0.456,0.2,3],[8,1.6,5,0.48,0.2,3],[8,1.7,5,0.51,0.2,3],[8,1.8,5,0.54,0.2,3],[8,1.9,5,0.57,0.2,3],[8,2,5,0.6,0.2,3]]}};
+test('Prydwen published in-game ordinary damage examples (within one displayed damage point)',()=>{
+ const cases=[
+ [1062,'Lightning',25.8,10,60,20,false,312],
+ [1062,'Lightning',25.8,10,60,20,true,346],
+ [1062,'Lightning',25.8,10,60,0,false,389],
+ [1432,'Quantum',18.6,25,70,20,false,518],
+ [1432,'Quantum',18.6,25,70,0,false,648]
+ ];
+ for(const [atk,element,bonus,dmg,multiplier,enemyRes,broken,expected] of cases){
+  const result=calculateDirectDamage({stats:[{stat:'ATK',value:atk},{stat:element+' DMG',value:bonus}],scenario:{...DEFAULT_DAMAGE_SCENARIO,attackerLevel:50,enemyLevel:50,element,dmgBonus:dmg,multiplier,enemyRes,broken}});
+  assert.ok(Math.abs(Math.round(result.nonCrit)-expected)<=1,JSON.stringify({result,expected}));
+ }
+});
+const stats=[{stat:'ATK',value:2000},{stat:'CRIT Rate',value:0},{stat:'CRIT DMG',value:100},{stat:'Elation',value:100}];
+const scenario=DEFAULT_DAMAGE_SCENARIO;
+function run(mechanicId,characterId,options={}){
+ const settings={...DEFAULT_MECHANIC_SETTINGS,enableAbility:true,...options};
+ const sequence=buildMechanicSequence({mechanicId,characterId,traceLevels:Object.fromEntries(Object.keys(skills).map(id=>[id,10])),skills,settings});
+ return evaluateMechanicSequence({sequence,stats,enemy:scenario,settings});
+}
+test('pinned level-10 direct and DoT action reference calculations',()=>{
+ assert.equal(run('evanesciaUltimate','1505').inspectedTotal,6840);
+ assert.equal(run('evanesciaFox','1505',{energyAccumulated:240}).inspectedTotal,900);
+ assert.equal(run('kafkaSkill','1005',{dotTickDamage:1000,dotCount:3,adjacentTargets:2}).inspectedTotal,3690);
+ assert.equal(run('kafkaSkill','1005',{adjacentTargets:2}).adjacentTotal,1080);
+ assert.equal(run('kafkaUltimate','1005').inspectedTotal,3330);
+ assert.equal(run('blackSwanArcana','1307',{arcanaStacks:7,adjacentTargets:2}).inspectedTotal,3120);
+ assert.equal(run('hysilensZone','1410',{zoneTriggers:8}).inspectedTotal,5760);
+});
+test('pinned level-10 support coefficients and conversion reference values',()=>{
+ const data={character_skills:skills};
+ const ability=(skillId,casterId)=>({skillId,casterId,id:casterId+':'+skillId,casterName:casterId,label:skillId,level:10,enabled:true,needsCasterSheet:true});
+ const result=calculateTeamEffects({targetId:'dps',abilities:[ability('121703','h'),ability('130904','r'),ability('130903','r'),ability('150202','y'),ability('150203','y')],data,casterStats:{r:{ATK:3000},y:{Elation:200}}});
+ assert.deepEqual(result.effects.map(e=>[e.stat,e.value]),[['ATK%',40],['CRIT DMG',20],['ATK',884],['Elation',40]]);
+ assert.equal(result.damageEffects[0].value,20);
+});
+test('pinned Elation action coefficient checks, not independent Elation damage parity',()=>{
+ const settings={...DEFAULT_MECHANIC_SETTINGS,enableAbility:true,certifiedBanger:true,skillPointSpent:true};
+ for(const [mechanicId,characterId,expected] of [['ahaUltimate','1511',[[200,1],[60,5]]],['evanesciaElation','1505',[[16,1]]],['yaoGreatBoon','1502',[[20,2]]]]){
+  const seq=buildMechanicSequence({mechanicId,characterId,traceLevels:Object.fromEntries(Object.keys(skills).map(id=>[id,10])),skills,settings});
+  assert.deepEqual(seq.events.map(e=>[e.coefficient,e.count]),expected);
+ }
+});

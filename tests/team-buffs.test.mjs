@@ -65,3 +65,12 @@ test('stable form identity wins over names; ambiguous names do not resolve',()=>
  assert.equal(getTeamAbilities([{id:'r',name:'Robin',gameCharacterId:'1309'}],duplicate,[]).length,2);
  assert.equal(getTeamAbilities([{id:'r',name:'Robin',gameCharacterId:'9999'}],duplicate,[]).length,0);
 });
+
+test('Robin Concerto affects Robin herself and duplicate activation does not stack',()=>{
+ const ability=getTeamAbilities([{id:'r',name:'Robin'}],data,[]).find(x=>x.skillId==='130903');
+ const active={...ability,enabled:true,level:1};
+ const res=calculateTeamEffects({targetId:'r',abilities:[active,active],data,casterStats:{r:{ATK:3000}}});
+ assert.equal(res.effects.length,1);
+ assert.equal(res.effects[0].value,506);
+ assert.ok(res.warnings.some(x=>x.includes('duplicate')));
+});
