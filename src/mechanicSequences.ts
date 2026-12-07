@@ -7,7 +7,7 @@
 import type {GameData} from './hsrStats';
 import type {DamageScenario} from './damagePreview';
 import type {Trigger} from './combatAdapter';
-export type MechanicId='sparxieUltimate'|
+export type MechanicId='pearlSkill'|'pearlRepellency'|'sw999EnhancedBasic'|'sw999Loot'|'waveflairFervor'|'sparxieUltimate'|
   'evanesciaUltimate'|'evanesciaFox'|'evanesciaElation'|
   'ahaUltimate'|'yaoGreatBoon'|'kafkaSkill'|'kafkaUltimate'|
   'blackSwanArcana'|'hysilensZone'|'evanesciaBasic'|'evanesciaSkill'|'evanesciaElationSkill'|'yaoBasic'|'yaoElationSkill'|'ahaBasic'|'ahaSkill'|'ahaElationSkill'|"sparxieBasic"|"sparxieEnhanced"|"sparxieElationSkill"|"pearlBasic"|"pearlWave"|"pearlNight"|"sw999Basic"|"sw999Skill"|"sw999EnhancedElation"|"waveflairBasic"|"waveflairSkill"|"waveflairUltimate"|"waveflairElationSkill"|"waveflairEnhancedElation"|"tb8009Basic"|"tb8009Skill"|"tb8009ElationSkill"|"tb8010Basic"|"tb8010Skill"|"tb8010ElationSkill";
@@ -249,6 +249,11 @@ const INDEXED_ACTIONS:readonly IndexedAction[]=[
 ];
 export const MECHANIC_TEMPLATES:readonly MechanicTemplate[]=[
   ...INDEXED_ACTIONS,
+  {id:'pearlSkill',characterId:'1503',skillId:'150302',title:'Pearl · Skill healing',description:'Healing for each ally; lowest-HP ally receives another instance.'},
+  {id:'pearlRepellency',characterId:'1503',skillId:'150304',title:'Pearl · Repellency',description:'Explicit incoming damage and Certified Banger resource scenario.'},
+  {id:'sw999EnhancedBasic',characterId:'1506',skillId:'150608',title:'Silver Wolf LV.999 · Godmode enhanced Basic',description:'All random bounces assigned to inspected enemy; loot excluded.'},
+  {id:'sw999Loot',characterId:'1506',skillId:'150603',title:'Silver Wolf LV.999 · Top Loot Box',description:'One successful proc; split damage, optional Sword reward.'},
+  {id:'waveflairFervor',characterId:'1513',skillId:'151304',title:'Waveflair · Fervor threshold trigger',description:'One triggered Elation Skill with fixed Punchline.'},
   {id:'sparxieUltimate',characterId:'1501',skillId:'150103',title:'Sparxie · Ultimate',description:'ATK scaling includes current Elation; optional Talent damage.'},
   {"id":"evanesciaBasic","characterId":"1505","title":"Evanescia · Basic ATK","skillId":"150501","description":"Single ordinary Physical hit."},
   {"id":"evanesciaSkill","characterId":"1505","title":"Evanescia · Skill blast","skillId":"150502","description":"Primary and adjacent Physical hits; optional recorded Talent Elation."},
@@ -269,6 +274,7 @@ export const MECHANIC_TEMPLATES:readonly MechanicTemplate[]=[
   {id:'hysilensZone',characterId:'1410',title:'Hysilens · Ultimate Zone DoT triggers',skillId:'141003',description:'One Physical DoT proc per eligible Zone trigger; limited by the skill trigger cap.'}
 ];
 export type MechanicSettings={
+  incomingDamage?:number;lowHp?:boolean;lootSword?:boolean;godmode?:boolean;archetypeElation?:number;
   farming?:number;allyElement?:MechanicEvent['element'];allyElation?:number;allyCritRate?:number;allyCritDamage?:number;hiddenMMR?:number;foxVulnerability?:boolean;
   certifiedBanger:boolean;
   certifiedBangerPoints:number;
@@ -298,6 +304,8 @@ export type MechanicEvent=import('./combatAdapter').ActionPacket;
 export type MechanicSequence={
   title:string;events:MechanicEvent[];notes:string[];
   nextArcanaStacks?:number;
+  support?:{kind:'healing'|'repellency';coefficient:number;flat:number;repeat?:number;capacityPerPoint?:number;maxPoints?:number;lowHpReduction?:number};
+  state?:{label:string;value:number}[];
 };
 const valid=(n:number)=>typeof n==='number'&&Number.isFinite(n);
 const clamp=(n:number,min:number,max:number)=>Math.min(max,Math.max(min,n));
@@ -318,6 +326,8 @@ export function sanitizeMechanicSettings(value:unknown):MechanicSettings{
   result.farming=typeof v.farming==='number'&&valid(v.farming)?clamp(Math.floor(v.farming),0,20):0;
   result.hiddenMMR=typeof v.hiddenMMR==='number'&&valid(v.hiddenMMR)?clamp(v.hiddenMMR,0,300):0;
   result.foxVulnerability=v.foxVulnerability===true;
+  result.godmode=v.godmode===true;result.lowHp=v.lowHp===true;result.lootSword=v.lootSword===true;
+  for(const k of ['incomingDamage','archetypeElation'] as const)if(typeof v[k]==='number'&&valid(v[k] as number))result[k]=clamp(v[k] as number,0,k==='incomingDamage'?1e9:10000);
   if(['Physical','Fire','Ice','Lightning','Wind','Quantum','Imaginary'].includes(String(v.allyElement)))result.allyElement=v.allyElement as MechanicEvent['element'];
   for(const k of ['allyElation','allyCritRate','allyCritDamage'] as const)if(typeof v[k]==='number'&&valid(v[k] as number))result[k]=clamp(v[k] as number,0,k==='allyCritRate'?100:10000);
   return result;
@@ -377,7 +387,13 @@ export function buildMechanicSequence(input:{
       if(['8009','8010'].includes(template.characterId))out.notes.push('Enter the highest Certified Banger points among allies, not only Trailblazer’s points.');
     }
     if(settings.certifiedBanger&&indexed.ownTalent!==undefined)add('Enhanced Basic · additional Elation','elation',p[indexed.ownTalent],indexed.element,'none',1,{usingBanger:true});
-    if(template.characterId==='1503')out.notes.push('Healing, archetype-stat inheritance and Deep Learning charge consumption are not included.');
+    if(template.characterId==='1503'&&['pearlWave','pearlNight'].includes(template.id)){
+      if([p[1],p[3]].every(valid))out.support={kind:'healing',coefficient:p[1]*100,flat:p[3],repeat:2};
+      const ult=lookupSkillLevel(input.traceLevels,'150303',input.skills);
+      if(settings.archetypeElation!==undefined&&settings.allyCritRate!==undefined&&settings.allyCritDamage!==undefined&&ult)
+        add('Archetype · inherited Ice Elation','elation',ult.params[1],'Ice','none',1,{usingBanger:true,elationOverride:settings.archetypeElation,critRateOverride:settings.allyCritRate,critDamageOverride:settings.allyCritDamage});
+      else out.notes.push('Supply Archetype Elation and CRIT stats and record Ultimate level to preview inherited damage. Only select this variant for active Deep Learning; charge consumption and other inherited modifiers are excluded.');
+    }
     if(template.id==='sparxieEnhanced'){
       if(farming&&!farm)out.notes.push('Record Engagement Farming skill level; boosted direct damage unavailable.');
       const t=lookupSkillLevel(input.traceLevels,'150104',input.skills);
@@ -399,6 +415,44 @@ export function buildMechanicSequence(input:{
       source:{characterId:'1505',formId:'1505',abilityId:'150504',actionId:template.id,level:talent.level}});
   };
   switch(template.id){
+    case 'pearlSkill':
+      if([p[1],p[2]].every(valid))out.support={kind:'healing',coefficient:p[1]*100,flat:p[2],repeat:2};
+      else out.notes.push('Healing coefficients unavailable.');
+      break;
+    case 'pearlRepellency':
+      if([p[0],p[1],p[2],p[3],p[4]].every(valid)&&p[4]>0)out.support={kind:'repellency',coefficient:p[1]*100,flat:0,capacityPerPoint:p[4],maxPoints:p[2],lowHpReduction:settings.lowHp?p[3]*100:0};
+      break;
+    case 'sw999EnhancedBasic':{
+      if(!settings.godmode){out.notes.push('Godmode must be active.');break;}
+      const t=lookupSkillLevel(input.traceLevels,'150604',input.skills);
+      if(!t||![p[0],p[2],p[3],p[5],p[6],p[7],t.params[0],t.params[1],t.params[3],t.params[5]].every(valid)||p[2]<=0||p[5]<=0){out.notes.push('Recorded Talent and enhanced Basic parameters required.');break;}
+      const mmr=Math.min(settings.hiddenMMR??0,t.params[0]+t.params[1]);
+      const boost=1+Math.min(p[6],Math.floor(mmr/p[5]))*p[7];
+      const kind=settings.certifiedBanger?'elation':'direct', scaling=settings.certifiedBanger?'none':'ATK';
+      const mods={usingBanger:settings.certifiedBanger,critOverflowPoints:mmr,critPerPoint:t.params[3]*100,critDamagePerOverflow:t.params[5]*100};
+      add('Godmode · random bounces',kind,p[0]/p[2]*boost,'Imaginary',scaling,p[2],mods);
+      add('Godmode · final split hit',kind,p[3]/(settings.enemyCount??1)*boost,'Imaginary',scaling,1,mods);
+      out.notes.push('Loot Boxes and wave transitions excluded; bounces assume inspected target.');
+      break;
+    }
+    case 'sw999Loot':
+      if(!settings.godmode||!settings.certifiedBanger){out.notes.push('Godmode and Certified Banger must be active.');break;}
+      add('Top Loot Box · split Elation','elation',p[2]/(settings.enemyCount??1),'Imaginary','none',1,{usingBanger:true});
+      if(settings.lootSword&&valid(p[4]))out.notes.push('Sword reward: '+p[4]*100+'% of total Loot Box damage to highest-HP enemy; separate reward not included.');
+      out.notes.push('One successful proc, not a probability-weighted result. Repeated proc chance and other rewards not simulated.');
+      break;
+    case 'waveflairFervor':{
+      if(![p[0],p[3],p[4]].every(valid)||p[0]<=0||p[3]<p[0]){out.notes.push('Fervor parameters unavailable.');break;}
+      const fervor=Math.min(settings.fervor??0,p[3]);
+      if(fervor<p[0]){out.notes.push('Fervor threshold not reached.');break;}
+      const t=lookupSkillLevel(input.traceLevels,'151320',input.skills);
+      if(!t){out.notes.push('Record regular Elation Skill rank.');break;}
+      const source={characterId:'1513',formId:'1513',abilityId:'151320',actionId:template.id,level:t.level};
+      add('Triggered Elation · area','elation',t.params[0],'Quantum','none',1,{pointsOverride:p[4],source});
+      add('Triggered Elation · random bounces','elation',t.params[2],'Quantum','none',t.params[1],{pointsOverride:p[4],source});
+      out.notes.push('One eligible trigger with fixed Punchline; subsequent Fervor consumption and enhanced state scheduling not inferred.');
+      break;
+    }
     case 'sparxieUltimate':{
       add('Ultimate · Elation-scaled ATK hit','direct',p[1],'Fire','ATK',1,{elationAtkCoefficient:p[2]*100});
       const t=lookupSkillLevel(input.traceLevels,'150104',input.skills);

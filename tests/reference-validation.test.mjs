@@ -155,3 +155,25 @@ test('Aha major trace extra hit uses selected Emanator element only when unlocke
  const seq=buildMechanicSequence({...input,majorTraceParams:{'1511101':[.2,3,1]}});
  assert.deepEqual(seq.events.map(e=>[e.element,e.coefficient,e.isFollowUp??false]),[['Quantum',50,true],['Fire',20,false]]);
 });
+
+test('Pearl healing and bounded Repellency scenario',()=>{
+ const data={'150302':{params:[[15,.12,240]]},'150304':{params:[[.5,.6,50,.3,200]]}};
+ const settings={...DEFAULT_MECHANIC_SETTINGS,enableAbility:true,certifiedBangerPoints:5,incomingDamage:2000,lowHp:true};
+ const calc=(mechanicId)=>evaluateMechanicSequence({sequence:buildMechanicSequence({mechanicId,characterId:'1503',skills:data,traceLevels:{'150302':1,'150304':1},settings}),stats:[{stat:'DEF',value:3000},{stat:'Outgoing Healing Boost',value:20}],enemy:scenario,settings});
+ assert.deepEqual(calc('pearlSkill').supportResults.map(x=>x.value),[720,1440]);
+ assert.deepEqual(calc('pearlRepellency').supportResults.map(x=>x.value),[1000,840,560]);
+});
+test('Silver Wolf Godmode gates bounces and applies bounded MMR scaling',()=>{
+ const data={'150608':{params:[[3.36,0,100,1.4,3,60,2,.15]]},'150604':{params:[[60,240,.4,.004,3,.008]]}};
+ const input={mechanicId:'sw999EnhancedBasic',characterId:'1506',skills:data,traceLevels:{'150608':1,'150604':1},settings:{...DEFAULT_MECHANIC_SETTINGS,enableAbility:true,hiddenMMR:120,enemyCount:2}};
+ assert.equal(buildMechanicSequence(input).events.length,0);
+ const seq=buildMechanicSequence({...input,settings:{...input.settings,godmode:true,certifiedBanger:true}});
+ assert.deepEqual(seq.events.map(e=>[e.kind,e.count,e.coefficient]),[['elation',100,4.37],['elation',1,91]]);
+ assert.equal(seq.events[0].critOverflowPoints,120);
+});
+test('Waveflair Fervor threshold uses fixed Punchline, independent of team points',()=>{
+ const data={'151304':{params:[[10,.4,.72,30,20,1,1]]},'151320':{params:[[.6,10,.18]]}};
+ const input={mechanicId:'waveflairFervor',characterId:'1513',skills:data,traceLevels:{'151304':1,'151320':1},settings:{...DEFAULT_MECHANIC_SETTINGS,enableAbility:true,fervor:9,punchline:99}};
+ assert.equal(buildMechanicSequence(input).events.length,0);
+ assert.deepEqual(buildMechanicSequence({...input,settings:{...input.settings,fervor:10}}).events.map(e=>[e.coefficient,e.count,e.pointsOverride]),[[60,1,20],[18,10,20]]);
+});

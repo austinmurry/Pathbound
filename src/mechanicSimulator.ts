@@ -15,6 +15,7 @@ export type SequenceResult={
   notes:string[];
   diagnostics:ActionDiagnostic[];
   activeEffects?:ActiveEffect[];
+  supportResults?:{label:string;value:number}[];
 };
 const rounded=(n:number)=>Math.round(n*100)/100;
 export function evaluateMechanicSequence(input:{
@@ -60,11 +61,19 @@ export function evaluateMechanicSequence(input:{
       if(percent&&base===undefined)notes.push('Base '+s.stat+' is unavailable; percentage lifecycle buff excluded.');
       return {...s,value:s.value+flat+(base===undefined?0:base*percent/100)};
     });
-    if(event.minimumElation!==undefined||event.critRateOverride!==undefined||event.critDamageOverride!==undefined){
+    if(event.minimumElation!==undefined||event.critRateOverride!==undefined||event.critDamageOverride!==undefined||event.elationOverride!==undefined||event.critOverflowPoints!==undefined){
       const byStat=new Map(hitStats.map(s=>[s.stat,s.value]));
       if(event.minimumElation!==undefined)byStat.set('Elation',Math.max(byStat.get('Elation')??0,event.minimumElation));
       if(event.critRateOverride!==undefined)byStat.set('CRIT Rate',event.critRateOverride);
       if(event.critDamageOverride!==undefined)byStat.set('CRIT DMG',event.critDamageOverride);
+      if(event.elationOverride!==undefined)byStat.set('Elation',event.elationOverride);
+      if(event.critOverflowPoints!==undefined&&(event.critPerPoint??0)>0){
+        const rate=Math.min(100,Math.max(0,byStat.get('CRIT Rate')??0));
+        const needed=(100-rate)/(event.critPerPoint??1);
+        const used=Math.min(needed,event.critOverflowPoints);
+        byStat.set('CRIT Rate',Math.min(100,rate+used*(event.critPerPoint??0)));
+        byStat.set('CRIT DMG',(byStat.get('CRIT DMG')??0)+Math.max(0,event.critOverflowPoints-used)*(event.critDamagePerOverflow??0));
+      }
       hitStats=[...byStat].map(([stat,value])=>({stat,value}));
     }
     const routed=routeDamageModifiers(modifiers,event);
@@ -108,7 +117,24 @@ export function evaluateMechanicSequence(input:{
       crit:crit===null?null:rounded(crit*event.count),element:event.element,
       isFollowUp:event.isFollowUp===true,target});
   }
-  return {rows,
+  const supportResults:{label:string;value:number}[]=[];
+  const support=sequence.support;
+  if(support?.kind==='healing'){
+    const def=stats.find(x=>x.stat==='DEF')?.value;
+    if(def!==undefined&&Number.isFinite(def)){
+      const healing=(def*support.coefficient/100+support.flat)*Math.max(0,1+(stats.find(x=>x.stat==='Outgoing Healing Boost')?.value??0)/100);
+      supportResults.push({label:'Healing per ally',value:rounded(healing)},{label:'Lowest-HP ally (two instances)',value:rounded(healing*(support.repeat??1))});
+    }else notes.push('DEF unavailable; healing excluded.');
+  }
+  if(support?.kind==='repellency'){
+    const incoming=settings.incomingDamage??0;
+    const points=Math.min(settings.certifiedBangerPoints,support.maxPoints??0);
+    const capacity=points*(support.capacityPerPoint??0);
+    const reduced=incoming*(1-(support.lowHpReduction??0)/100);
+    const absorbed=Math.min(capacity,reduced*support.coefficient/100);
+    supportResults.push({label:'Repellency capacity',value:rounded(capacity)},{label:'Damage absorbed (assumed reduction first)',value:rounded(absorbed)},{label:'Remaining incoming damage',value:rounded(reduced-absorbed)});
+  }
+  return {rows,supportResults,
     inspectedTotal:rounded(rows.filter(x=>x.target==='inspected').reduce((n,x)=>n+x.average,0)),
     adjacentTotal:rounded(rows.filter(x=>x.target==='adjacent').reduce((n,x)=>n+x.average,0)),
     notes:[...new Set(notes)],diagnostics,activeEffects:replay?.active};

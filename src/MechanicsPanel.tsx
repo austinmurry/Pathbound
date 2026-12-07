@@ -42,7 +42,7 @@ export default function MechanicsPanel(props:Props){
     const actionEffects=typeof vulnerability==='number'&&Number.isFinite(vulnerability)?[...effects,{kind:'vulnerability' as const,value:vulnerability*100,source:'Woe’s Whisper',target:'enemy' as const}]:effects;
     return evaluateMechanicSequence({sequence,stats,enemy,settings,effects:actionEffects,additionalElation});
   },[sequence,stats,enemy,settings,effects,additionalElation,chosen,skills,traceLevels]);
-  const usesBanger=['ahaUltimate','ahaBasic','ahaSkill','evanesciaUltimate','evanesciaElation','evanesciaSkill','evanesciaFox','yaoGreatBoon','pearlNight','sw999Basic','sw999Skill','waveflairSkill','waveflairUltimate','tb8009Skill','tb8010Skill','sparxieEnhanced','sparxieUltimate'].includes(chosen);
+  const usesBanger=['ahaUltimate','ahaBasic','ahaSkill','evanesciaUltimate','evanesciaElation','evanesciaSkill','evanesciaFox','yaoGreatBoon','pearlNight','sw999Basic','sw999Skill','waveflairSkill','waveflairUltimate','tb8009Skill','tb8010Skill','sparxieEnhanced','sparxieUltimate','sw999EnhancedBasic','sw999Loot'].includes(chosen);
   const hasElation=usesBanger||chosen.endsWith('ElationSkill')||['sw999EnhancedElation','waveflairEnhancedElation'].includes(chosen);
   const elationMultiplier=punchlineMultiplier(usesBanger?settings.certifiedBangerPoints:settings.punchline);
   return <section className="studio-mechanic-engine">
@@ -64,7 +64,7 @@ export default function MechanicsPanel(props:Props){
         {['evanesciaFox'].includes(chosen)&&<label>Accumulated Energy
           <input type="number" min="0" value={settings.energyAccumulated} onChange={e=>set('energyAccumulated',Number(e.target.value))}/>
         </label>}
-        {['evanesciaElation','yaoGreatBoon','evanesciaSkill','evanesciaFox','evanesciaUltimate','pearlNight','sw999Basic','sw999Skill','waveflairSkill','waveflairUltimate','tb8009Skill','tb8010Skill'].includes(chosen)&&<label className="studio-damage-broken">
+        {['evanesciaElation','yaoGreatBoon','evanesciaSkill','evanesciaFox','evanesciaUltimate','pearlNight','sw999Basic','sw999Skill','waveflairSkill','waveflairUltimate','tb8009Skill','tb8010Skill','sparxieEnhanced','sparxieUltimate','sw999EnhancedBasic','sw999Loot'].includes(chosen)&&<label className="studio-damage-broken">
           <input type="checkbox" checked={settings.certifiedBanger} onChange={e=>set('certifiedBanger',e.target.checked)}/>
           Certified Banger active
         </label>}
@@ -76,7 +76,7 @@ export default function MechanicsPanel(props:Props){
           Triggering ally attack consumed Skill Points
         </label>}
         {['evanesciaSkill','yaoBasic','sparxieEnhanced'].includes(chosen)&&<label>Adjacent enemy count<input type="number" min="0" max="2" value={settings.adjacentTargets} onChange={e=>set('adjacentTargets',Number(e.target.value))}/></label>}
-        {['evanesciaUltimate','ahaElationSkill','tb8009ElationSkill','tb8010ElationSkill'].includes(chosen)&&<label>Enemies on field<input type="number" min="1" max="5" value={settings.enemyCount??1} onChange={e=>set('enemyCount',Number(e.target.value))}/></label>}
+        {['evanesciaUltimate','ahaElationSkill','tb8009ElationSkill','tb8010ElationSkill','sw999EnhancedBasic','sw999Loot'].includes(chosen)&&<label>Enemies on field<input type="number" min="1" max="5" value={settings.enemyCount??1} onChange={e=>set('enemyCount',Number(e.target.value))}/></label>}
         {chosen==='kafkaSkill'&&<><label>Adjacent enemy count<input type="number" min="0" max="2" value={settings.adjacentTargets} onChange={e=>set('adjacentTargets',Number(e.target.value))}/></label><label>Existing post-mitigation DoT tick
           <input type="number" min="0" step="any" value={settings.dotTickDamage} onChange={e=>set('dotTickDamage',Number(e.target.value))}/>
         </label><label>Existing DoT instances to detonate (equal tick assumption)
@@ -91,6 +91,10 @@ export default function MechanicsPanel(props:Props){
         {chosen==='evanesciaUltimate'&&settings.certifiedBanger&&<label>Actual Max Energy<input type="number" min="0" value={settings.maxEnergy??0} onChange={e=>set('maxEnergy',Number(e.target.value))}/></label>}
         {chosen==='ahaElationSkill'&&<label>Ally non-True DMG during Instant (total)<input type="number" min="0" value={settings.instantDamage??0} onChange={e=>set('instantDamage',Number(e.target.value))}/></label>}
         {chosen==='waveflairEnhancedElation'&&<label>Fervor consumed<input type="number" min="0" max="30" value={settings.fervor??0} onChange={e=>set('fervor',Number(e.target.value))}/></label>}
+        {['sw999EnhancedBasic','sw999Loot'].includes(chosen)&&<><label className="studio-damage-broken"><input type="checkbox" checked={settings.godmode??false} onChange={e=>set('godmode',e.target.checked)}/> Godmode active</label>{chosen==='sw999EnhancedBasic'&&<label>Hidden MMR<input type="number" min="0" max="300" value={settings.hiddenMMR??0} onChange={e=>set('hiddenMMR',Number(e.target.value))}/></label>}</>}
+        {chosen==='waveflairFervor'&&<label>Current Fervor<input type="number" min="0" max="30" value={settings.fervor??0} onChange={e=>set('fervor',Number(e.target.value))}/></label>}
+        {chosen==='pearlRepellency'&&<><label>Incoming damage<input type="number" min="0" value={settings.incomingDamage??0} onChange={e=>set('incomingDamage',Number(e.target.value))}/></label><label>Certified Banger points<input type="number" min="0" value={settings.certifiedBangerPoints} onChange={e=>set('certifiedBangerPoints',Number(e.target.value))}/></label><label className="studio-damage-broken"><input type="checkbox" checked={settings.lowHp??false} onChange={e=>set('lowHp',e.target.checked)}/> Target at or below HP threshold</label></>}
+        {['pearlWave','pearlNight'].includes(chosen)&&<>{(['archetypeElation','allyCritRate','allyCritDamage'] as const).map((k,i)=><label key={k}>{['Archetype Elation (%)','Archetype CRIT Rate (%)','Archetype CRIT DMG (%)'][i]}<input type="number" min="0" value={settings[k]??''} onChange={e=>set(k,e.target.value===''?undefined:Number(e.target.value))}/></label>)}</>}
         {hasElation&&<>
           <label>{usesBanger?'Certified Banger points':'Team Punchline points'}<input type="number" min="0" value={usesBanger?settings.certifiedBangerPoints:settings.punchline} onChange={e=>usesBanger?set('certifiedBangerPoints',Number(e.target.value)):set('punchline',Number(e.target.value))}/></label>
           <label>Additional Merrymake multiplier bonus (%)<input type="number" value={settings.merrymakeBonus} onChange={e=>set('merrymakeBonus',Number(e.target.value))}/></label>
@@ -102,6 +106,7 @@ export default function MechanicsPanel(props:Props){
           {additionalElation>0&&<span> Evanescia's recorded talent adds {additionalElation.toFixed(1)} Elation from CRIT DMG.</span>}
         </div>}
       {result&&<>
+        {result.supportResults?.map(item=><div key={item.label} className="studio-special-total"><span>{item.label}</span><strong>{display(item.value)}</strong></div>)}
         <div className="studio-special-total"><span>Expected damage to inspected enemy</span><strong>{display(result.inspectedTotal)}</strong></div>
         {result.adjacentTotal>0&&<p>Adjacent enemies combined: <strong>{display(result.adjacentTotal)}</strong> (not included in inspected-enemy total).</p>}
         <div className="studio-mechanic-results">
@@ -109,7 +114,7 @@ export default function MechanicsPanel(props:Props){
             <span><b>{hit.label}</b><small>{hit.kind}{hit.isFollowUp?' · follow-up attack':''} · {hit.count} instance{hit.count!==1?'s':''} · {hit.target}</small></span>
             <strong>{display(hit.average)}</strong>
           </div>)}
-          {!result.rows.length&&<p>Nothing triggered. Check the skill level and conditions below.</p>}
+          {!result.rows.length&&!result.supportResults?.length&&<p>Nothing triggered. Check the skill level and conditions below.</p>}
         </div>
         {result.notes.map((note,i)=><p key={i} className="studio-calculation-note">{note}</p>)}
       </>}
