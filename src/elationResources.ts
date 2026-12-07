@@ -24,7 +24,7 @@ export function transitionResources(units:readonly ResourceUnit[],event:Resource
  switch(event.kind){
   case 'evanesciaEnergy':
   case 'evanesciaBanger':{
-   if(!valid(event.maxEnergy)||!valid(event.exchangeCap))return {units:unchanged(),signals:[],warning:'Invalid energy caps.'};
+   if(!valid(event.maxEnergy)||event.maxEnergy<=0||!valid(event.exchangeCap)||r.accumulatedEnergy>=event.threshold)return {units:unchanged(),signals:[],warning:'Invalid energy caps or unresolved starting threshold.'};
    const energyGain=event.kind==='evanesciaEnergy'?event.amount:Math.min(event.amount,event.exchangeCap);
    const bangerGain=event.kind==='evanesciaBanger'?event.amount:Math.min(event.amount,event.exchangeCap);
    r.energy=Math.min(event.maxEnergy,r.energy+energyGain);
@@ -148,6 +148,7 @@ export function advanceTeamResources(input:TeamResourceState,event:TeamResourceE
   }
  };
  const gain=(source:TeamResourceUnit,amount:number)=>{
+  if(amount===0)return;
   if(!valid(amount)||state.punchline+amount>100000){result.warnings.push('Invalid Punchline gain.');return;}
   const previous=state.punchline;state.punchline+=amount;
   if(source.characterId==='1506'&&amount>0){
@@ -197,7 +198,7 @@ export function advanceTeamResources(input:TeamResourceState,event:TeamResourceE
    if(u.characterId==='1513'&&duration!==null)duration+=1;
    if(u.resources.banger+amount>100000)return warn('Banger limit exceeded.');
    if(u.characterId==='1505'){
-    if(!p||!valid(p[2])||p[2]<=0||event.maxEnergy===undefined||!valid(event.maxEnergy)||event.maxEnergy<=0)return warn('Evanescia Talent or actual Max Energy unavailable.');
+    if(!p||!valid(p[2])||p[2]<=0||u.resources.accumulatedEnergy>=p[2]||event.maxEnergy===undefined||!valid(event.maxEnergy)||event.maxEnergy<=0)return warn('Evanescia Talent or actual Max Energy unavailable.');
     update(u,{kind:'evanesciaBanger',unitId:u.id,amount,maxEnergy:event.maxEnergy,threshold:p[2],exchangeCap:100});
    }else u.resources.banger+=amount;
    if(amount>0)u.bangerGrants.push({points:amount,remainingTurns:duration});

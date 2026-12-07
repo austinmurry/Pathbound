@@ -366,7 +366,7 @@ test('explicit Banger grants tick only on their owner boundary; Pearl indefinite
 test('resource replay activates Aha CRIT DMG for each recipient and expires independently',async()=>{
  const resources=url('elationResources');
  const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
- const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter}));
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence')}));
  const unit=(id,characterId)=>({id,characterId,resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]});
  const initial={punchline:39,units:[unit('aha','1511'),unit('ev','1505')]};
  const talents={aha:{characterId:'1511',params:[1,40,1,0,20,8,1,8,.4,3,10]}};
@@ -388,7 +388,7 @@ test('resource replay activates Aha CRIT DMG for each recipient and expires inde
 test('resource replay refreshes existing Aha buff instead of stacking and rejects duplicate clocks',async()=>{
  const resources=url('elationResources');
  const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
- const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter}));
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence')}));
  const initial={punchline:39,units:[{id:'a',characterId:'1511',resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]}]};
  const talents={a:{characterId:'1511',params:[1,40,1,0,20,8,1,8,.4,3,10]}};
  const steps=[{kind:'punchlineGain',unitId:'a',amount:1},{kind:'turnEnded',unitId:'a'},{kind:'punchlineSpend',amount:1},{kind:'punchlineGain',unitId:'a',amount:1}].map(event=>({kind:'resource',event}));
@@ -400,7 +400,7 @@ test('resource replay refreshes existing Aha buff instead of stacking and reject
 test('bounded resource dispatch executes Fox then Waveflair, grants Fox Energy once, and activates Aha buff before later hits',async()=>{
  const resources=url('elationResources');
  const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
- const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter}));
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence')}));
  const make=(id,characterId,values={})=>({id,characterId,resources:{...EMPTY_RESOURCES,...values},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]});
  const initial={punchline:39,units:[make('e','1505',{accumulatedEnergy:230}),make('w','1513',{fervor:9}),make('a','1511',{wishpower:7})]};
  const talents={e:{characterId:'1505',params:[1,.25,240,10,.2,.24,.16,.28]},w:{characterId:'1513',params:[10,.4,.72,30,20,1,1]},a:{characterId:'1511',params:[1,40,1,0,20,8,1,8,.4,3,10]}};
@@ -426,4 +426,22 @@ test('bounded resource dispatch executes Fox then Waveflair, grants Fox Energy o
  const missing=replayResourceEffects(initial,steps,talents,[],{...options,profiles:{}});
  assert.equal(missing.executed.length,0);assert.equal(missing.state.units[0].resources.energy,10);
  assert.equal(initial.units[0].resources.accumulatedEnergy,230);
+});
+
+test('Loot Bean propagates to shared ledger, MMR and Aha timed buff; failed roll preserves chance',async()=>{
+ const resources=url('elationResources');
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence')}));
+ const initial={punchline:39,units:[{id:'s',characterId:'1506',resources:{...EMPTY_RESOURCES,banger:10,mmr:59},control:{...EMPTY_CONTROL_STATE,godmode:true},bangerGrants:[{points:10,remainingTurns:2}]},{id:'a',characterId:'1511',resources:{...EMPTY_RESOURCES,wishpower:7},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]}]};
+ const talents={s:{characterId:'1506',params:[60,240,.4,.004,3,.008]},a:{characterId:'1511',params:[1,40,1,0,20,8,1,8,.4,3,10]}};
+ const event={kind:'loot',unitId:'s',params:[60,0,.9,.2,.2,3,2],enemyCount:1,skillPointCap:5,startingSkillPoints:5,startingChance:1};
+ const r=replayResourceEffects(initial,[{...event,attempt:{roll:.5,reward:'bean'}},{...event,attempt:{roll:.5}}],talents);
+ assert.equal(r.complete,true);assert.equal(r.state.punchline,42);assert.equal(r.state.units[0].resources.mmr,62);assert.equal(r.state.units[1].resources.wishpower,8);assert.equal(r.lootStates.s.skillPoints,3);assert.equal(r.lootStates.s.chance,.2);assert.equal(r.replay.active.length,2);assert.equal(initial.punchline,39);
+});
+
+test('invalid starting Fox threshold does not create untracked Banger grants',async()=>{
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE,advanceTeamResources}=await import(url('elationResources'));
+ const initial={punchline:0,units:[{id:'ev',characterId:'1505',resources:{...EMPTY_RESOURCES,accumulatedEnergy:240},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]}]};
+ const r=advanceTeamResources(initial,{kind:'bangerGrant',unitId:'ev',amount:10,duration:2,maxEnergy:240},{ev:{characterId:'1505',params:[1,.25,240,10]}});
+ assert.ok(r.warnings.length);assert.deepEqual(r.state,initial);assert.equal(r.actions.length,0);
 });

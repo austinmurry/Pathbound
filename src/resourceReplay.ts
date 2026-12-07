@@ -3,12 +3,15 @@
  */
 import {advanceTeamResources,type TeamResourceState,type TeamResourceEvent,type ResourceTalent,type ResourceActionRequest,type ResourceSignal} from './elationResources';
 import {replayActionEffects,type ReplayStep,type ActiveEffect,type EffectDefinition,validateActionPacket} from './combatAdapter';
+import {evaluateLootSequence,type LootAttempt,type LootRow} from './lootSequence';
 export type ResourceDispatchProfile={characterId:string;enemyId:string;maxEnergy?:number;bangerDuration?:number};
 export type ResourceDispatchOptions={profiles:Readonly<Record<string,ResourceDispatchProfile>>;buildAction:(request:ResourceActionRequest,state:TeamResourceState)=>readonly import('./combatAdapter').ActionPacket[];maxActions?:number};
-export type ResourceReplayStep=ReplayStep|{kind:'resource';event:TeamResourceEvent};
+export type ResourceReplayStep=ReplayStep|{kind:'resource';event:TeamResourceEvent}|{kind:'loot';unitId:string;params:readonly number[];attempt:LootAttempt;enemyCount:number;skillPointCap:number;startingSkillPoints:number;startingChance:number;resetChance?:boolean};
 export function replayResourceEffects(initial:TeamResourceState,steps:readonly ResourceReplayStep[],talents:Readonly<Record<string,ResourceTalent>>,initialEffects:readonly ActiveEffect[]=[],dispatch?:ResourceDispatchOptions){
  let state=initial;
  const timeline:ReplayStep[]=[],warnings:string[]=[],requests:{step:number;action:ResourceActionRequest}[]=[],signals:{step:number;signal:ResourceSignal}[]=[];
+ const lootRows:{step:number;unitId:string;row:LootRow;skillPoints:number;chance:number}[]=[];
+ const lootStates:Record<string,{chance:number;skillPoints:number}>={};
  const executed:{step:number;action:ResourceActionRequest}[]=[];
  const pending:{step:number;action:ResourceActionRequest}[]=[];
  const limit=dispatch?.maxActions??32;
@@ -28,6 +31,19 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
   }
  };
  for(const [index,step] of steps.entries()){
+  if(step.kind==='loot'){
+   const unit=state.units.find(u=>u.id===step.unitId&&u.characterId==='1506');
+   if(!unit){warnings.push('Loot Box requires an owned Silver Wolf profile.');continue;}
+   const previous=lootStates[unit.id]??{chance:step.startingChance,skillPoints:step.startingSkillPoints};
+   const result=evaluateLootSequence({state:{...previous,punchline:state.punchline},params:step.params,godmode:unit.control.godmode,banger:unit.resources.banger>0,enemyCount:step.enemyCount,skillPointCap:step.skillPointCap,attempts:[step.attempt],resetChance:step.resetChance});
+   warnings.push(...result.warnings);
+   if(!result.rows.length)continue;
+   const row=result.rows[0];
+   if(row.punchlineGained){const before=state.punchline;process({kind:'punchlineGain',unitId:unit.id,amount:row.punchlineGained},index);if(state.punchline!==before+row.punchlineGained)warnings.push('Loot reward ledger mismatch; replay incomplete.');}
+   lootStates[unit.id]={chance:result.state.chance,skillPoints:result.state.skillPoints};
+   lootRows.push({step:index,unitId:unit.id,row,...lootStates[unit.id]});
+   continue;
+  }
   if(step.kind!=='resource'){
    if(step.kind==='turn'&&step.event==='turn_end'&&state.units.some(u=>u.id===step.unitId)){warnings.push('Use resource turnEnded for allied turn-end boundaries.');continue;}
    timeline.push(step);continue;
@@ -53,5 +69,5 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
   }
  }
  const replay=replayActionEffects(timeline,initialEffects);
- return {state,timeline,requests,executed,signals,warnings:[...warnings,...replay.diagnostics],replay};
+ return {state,timeline,requests,executed,signals,lootRows,lootStates,complete:warnings.length===0&&replay.diagnostics.length===0&&(!dispatch||executed.length===requests.length),warnings:[...warnings,...replay.diagnostics],replay};
 }
