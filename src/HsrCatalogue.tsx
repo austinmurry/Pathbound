@@ -131,7 +131,7 @@ export default function HsrCatalogue({data,onClose,onAddCharacter,onAddCone,owne
       <details className="catalogue-coverage-matrix">
         <summary>Source counts, completeness and known compatibility constraints</summary>
         <div className="catalogue-metrics">
-          {Object.entries(integrity.counts).map(([name,count])=><div key={name}><strong>{count}</strong><span>{name.replaceAll('_',' ')}</span></div>)}
+          {Object.entries(integrity.counts).map(([name,count])=><div key={name}><strong>{count}</strong><span>{name.replace(/_/g,' ')}</span></div>)}
         </div>
         {integrity.warnings.map((notice,i)=><p key={i}>{notice.index}{notice.id?' #'+notice.id:''}: {notice.message}</p>)}
         {integrity.errors.map((issue,i)=><p key={'error'+i}>{issue.index}{issue.id?' #'+issue.id:''}: {issue.message}</p>)}
