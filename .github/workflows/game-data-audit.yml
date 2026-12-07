@@ -1,0 +1,30 @@
+name: HSR Game Data Audit
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Weekly source freshness check; never updates the pinned source automatically.
+    - cron: '17 13 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compare indexed and raw game data revisions
+        run: node scripts/check-game-data.mjs
+      - name: Archive version and reference-integrity report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hsr-game-data-audit
+          path: audit-results/
+          if-no-files-found: warn
+          retention-days: 30
