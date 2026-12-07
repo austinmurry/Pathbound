@@ -6,6 +6,7 @@ import type {GameData} from './hsrStats';
 import {getMechanicTemplates,buildMechanicSequence,type MechanicSettings,type MechanicId,type TeammateProfile} from './mechanicSequences';
 import {evaluateMechanicSequence} from './mechanicSimulator';
 import {punchlineMultiplier} from './elationDamage';
+import {evaluateLootSequence,expectedLootProcs,type LootReward} from './lootSequence';
 
 type Props={
   characterId:string;
@@ -50,6 +51,16 @@ export default function MechanicsPanel(props:Props){
     const damage=sequence?evaluateMechanicSequence({sequence,stats,enemy,settings:actionSettings,effects}):null;
     return {boundary,next,damage,threshold:event.threshold};
   },[characterId,traceLevels,skills,settings,resourceGain,resourceBefore,resourceEnergy,resourceCap,props.majorTraceParams,stats,enemy,effects]);
+  const [lootAttempts,setLootAttempts]=useState(3);
+  const [lootRoll,setLootRoll]=useState(0.1);
+  const [lootReward,setLootReward]=useState<LootReward>('bean');
+  const [lootTotal,setLootTotal]=useState(0);
+  const [lootTarget,setLootTarget]=useState('');
+  const [lootSP,setLootSP]=useState(5);
+  const [lootCap,setLootCap]=useState(5);
+  const [lootChance,setLootChance]=useState(100);
+  const lootParams=skills['150603']?.params?.[Number((traceLevels as Record<string,unknown>|undefined)?.['150603'])-1];
+  const lootPreview=characterId==='1506'&&lootParams?evaluateLootSequence({state:{chance:lootChance/100,skillPoints:lootSP,punchline:settings.punchline},params:lootParams,godmode:!!settings.godmode,banger:settings.certifiedBanger,enemyCount:settings.enemyCount??1,skillPointCap:lootCap,attempts:Array.from({length:Math.max(0,Math.min(100,Math.floor(lootAttempts)||0))},()=>({roll:lootRoll,reward:lootReward,totalDamage:lootTotal,highestHpEnemyId:lootTarget}))}):null;
   const available=getMechanicTemplates(characterId);
   const chosen=available.some(x=>x.id===mechanicId)?mechanicId:'';
   const set=<K extends keyof MechanicSettings>(key:K,value:MechanicSettings[K])=>onSettings({...settings,[key]:value});
@@ -141,6 +152,21 @@ export default function MechanicsPanel(props:Props){
           <label>Additional Merrymake multiplier bonus (%)<input type="number" value={settings.merrymakeBonus} onChange={e=>set('merrymakeBonus',Number(e.target.value))}/></label>
         </>}
       </div>
+      {chosen==='sw999Loot'&&<details className="studio-mechanic-fields"><summary>Loot Box sequence preview</summary>
+        <p>Explicit hypothetical rolls and reward outcomes, repeated for each paid attempt. No reward odds are assumed. Enable Godmode and Certified Banger above.</p>
+        <label>Paid attempts<input type="number" min="0" max="100" value={lootAttempts} onChange={e=>setLootAttempts(Number(e.target.value))}/></label>
+        <label>Starting trigger chance (%)<input type="number" min="0" max="100" value={lootChance} onChange={e=>setLootChance(Number(e.target.value))}/></label>
+        <button type="button" onClick={()=>setLootChance(100)}>Reset chance (enhanced skill / Godmode entry)</button>
+        <label>Starting Skill Points<input type="number" min="0" value={lootSP} onChange={e=>setLootSP(Number(e.target.value))}/></label>
+        <label>Skill Point cap<input type="number" min="1" value={lootCap} onChange={e=>setLootCap(Number(e.target.value))}/></label>
+        <label>Explicit roll (0 to less than 1)<input type="number" min="0" max=".999999" step=".01" value={lootRoll} onChange={e=>setLootRoll(Number(e.target.value))}/></label>
+        <label>Successful reward<select value={lootReward} onChange={e=>setLootReward(e.target.value as LootReward)}><option value="bean">Funky Munch Bean</option><option value="egg">Kaboom Eggsplosion</option><option value="sword">Big Flipping Sword</option></select></label>
+        {lootReward==='sword'&&<><label>Total actual post-mitigation Loot Box damage across enemies<input type="number" min="0" value={lootTotal} onChange={e=>setLootTotal(Number(e.target.value))}/></label><label>Highest-HP enemy identity<input value={lootTarget} onChange={e=>setLootTarget(e.target.value)}/></label></>}
+        {lootPreview&&<><p>Final chance: {(lootPreview.state.chance*100).toFixed(4)}% · SP {lootPreview.state.skillPoints} · Punchline {lootPreview.state.punchline}</p>
+        {lootPreview.rows.map(row=><p key={row.index}>Attempt {row.index+1}: {(row.chance*100).toFixed(4)}% · {row.triggered?row.reward+' · '+(row.trueDamage!==undefined?row.trueDamage+' True DMG':row.skillPointsRecovered!==undefined?'+'+row.skillPointsRecovered+' SP':'+'+row.punchlineGained+' Punchline'):'No proc'}</p>)}
+        {lootPreview.warnings.map((w,i)=><p key={i} className="studio-warning">{w}</p>)}
+        {settings.godmode&&settings.certifiedBanger&&lootParams&&<p>Expected procs for fixed eligible attempts (ignores SP availability/refunds): {expectedLootProcs(lootAttempts,lootChance/100,lootParams[3])?.toFixed(4)??'Unavailable'}</p>}</>}
+      </details>}
       {hasElation&&
         <div className="studio-mechanic-elation">
           <Sparkles size={15}/> {usesBanger?'Certified Banger':'Punchline'} multiplier: <b>{elationMultiplier?.toFixed(4)??'Unavailable'}×</b>.
