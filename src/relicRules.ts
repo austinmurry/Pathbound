@@ -101,3 +101,14 @@ export function relicSetMetadata(existing:unknown,id:string|null):Record<string,
   if(id)meta.game_relic_set_id=id;else delete meta.game_relic_set_id;
   return meta;
 }
+
+/** Pinned StarRailRes set ID families: 1xx = cavern, 3xx = planar.
+ * Unknown future families fail closed in the catalogue selector. */
+export function relicSetFitsSlot(id:string,slot:string):boolean{
+  if(['head','hands','body','feet'].includes(slot))return /^1\d{2}$/.test(id);
+  if(['sphere','rope'].includes(slot))return /^3\d{2}$/.test(id);
+  return false;
+}
+export function relicSetsForSlot<T extends RelicSetIdentity>(catalogue:Record<string,T>,slot:string):T[]{
+  return Object.values(catalogue).filter(set=>relicSetFitsSlot(set.id,slot)).sort((a,b)=>a.name.localeCompare(b.name));
+}
