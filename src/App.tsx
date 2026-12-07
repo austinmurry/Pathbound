@@ -4,14 +4,14 @@ import { supabase } from './supabase';
 import Auth from './Auth';
 import DataManager from './DataManager';
 import BuildStudio from './BuildStudio';
-import { Orbit, LayoutDashboard, Layers, Users, BookOpen, SlidersHorizontal, FlaskConical, Map, Plus, Pencil, Copy, Download, Upload, Trash2, Check, X, CloudOff } from 'lucide-react';
+import { Orbit, LayoutDashboard, Layers, Users, BookOpen, SlidersHorizontal, Map, Plus, Pencil, Copy, Download, Upload, Trash2, Check, X, CloudOff } from 'lucide-react';
 
 type Team = { id: string; name: string; members: string[] };
 type GameAccount = { id: string; name: string; teams: Team[]; createdAt: string };
 type CloudAccount = { id: string; user_id: string; name: string; created_at: string };
 const TEAMS_KEY = 'pathbound-local-teams-v1';
 const readTeams = (): Record<string, Team[]> => { try { return JSON.parse(localStorage.getItem(TEAMS_KEY) || '{}'); } catch { return {}; } };
-type View = 'overview' | 'studio' | 'characters' | 'cones' | 'relics' | 'teams' | 'suggested' | 'builds' | 'combat' | 'roadmap';
+type View = 'overview' | 'studio' | 'characters' | 'cones' | 'relics' | 'teams' | 'builds' | 'roadmap';
 const STORE_KEY = 'pathbound-v2-prototype-v1';
 const makeId = () => crypto.randomUUID();
 const safeAccounts = (value: unknown): GameAccount[] => {
@@ -25,9 +25,7 @@ const navigation: {id: View; label: string; icon: typeof Orbit}[] = [
   {id:'cones',label:'Light Cones',icon:BookOpen},
   {id:'relics',label:'Relic Inventory',icon:SlidersHorizontal},
   {id:'teams',label:'Teams',icon:Users},
-  {id:'suggested',label:'Suggested Builds',icon:BookOpen},
   {id:'builds',label:'My Builds',icon:SlidersHorizontal},
-  {id:'combat',label:'Combat Lab',icon:FlaskConical},
   {id:'roadmap',label:'Roadmap',icon:Map},
 ];
 export default function App() {
@@ -169,14 +167,14 @@ export default function App() {
   if (!session) return <Auth/>;
   return <div className="app">
     <aside className="sidebar">
-      <div className="brand"><Orbit size={30}/><div><strong>PATHBOUND</strong><small>BUILD PLANNER / V2 FOUNDATION</small></div></div>
+      <div className="brand"><Orbit size={30}/><div><strong>PATHBOUND</strong><small>BUILD PLANNER / COMBAT DEVELOPMENT</small></div></div>
       <div className="account-pick"><label>GAME ACCOUNT</label><select value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Select an account</option>{accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select><button className="ghost full" onClick={addAccount} disabled={busy}><Plus size={16}/> Add Game Account</button></div>
       <nav>{navigation.map(n=><button className={view===n.id?'nav active':'nav'} onClick={()=>setView(n.id)} key={n.id}><n.icon size={18}/>{n.label}</button>)}</nav>
-      <div className="sidebar-footer"><Check size={16}/> Supabase cloud data · Phase 3</div>
+      <div className="sidebar-footer"><Check size={16}/> Private cloud data · Phase 6</div>
     </aside>
     <main>
       <header><div><span className="eyebrow">PATHBOUND / {view.replace('-',' ').toUpperCase()}</span><h1>{navigation.find(n=>n.id===view)?.label}</h1></div><div className="session-actions"><span className="status">{session.user.email}</span><button className="ghost" onClick={()=>void supabase?.auth.signOut()}>Sign out</button></div></header>
-      <div className="alert"><Check size={18}/><span><b>Build Studio preview:</b> Explore your character roster, equipment slots, recorded stats and targets visually. Cloud data management remains available in the other tabs. Optimization calculations are not enabled until validated; the original dashboard migration remains Phase 4.</span></div>
+      {view==='studio'&&<div className="alert"><Check size={18}/><span><b>Phase 6 — Roster-wide calculations:</b> Build Studio contains the currently supported combat and damage previews. The Game Library shows calculation coverage; unsupported abilities are not treated as fully simulated.</span></div>}
       {error&&<div className="alert error" role="alert">{error}<button className="ghost" onClick={()=>setError('')}>Dismiss</button></div>}
       {notice&&<div className="notice"><Check size={16}/>{notice}<button onClick={()=>setNotice('')} aria-label="Dismiss"><X size={14}/></button></div>}
       {view==='overview' && <section><div className="section-title"><div><h2>My Game Accounts</h2><p>Each game account will have independent characters, relics, builds and teams.</p></div><button className="primary" disabled={busy} onClick={addAccount}><Plus size={17}/> Add Game Account</button></div>
@@ -185,13 +183,12 @@ export default function App() {
         {importOpen&&<div className="panel"><h3>Import account profiles</h3><p>Paste a PATHBOUND JSON backup. Imports create new cloud game accounts and never overwrite existing ones; team presets are saved locally until team syncing is available.</p><textarea rows={6} value={importText} onChange={e=>{setImportText(e.target.value);setPendingImport([]);}} placeholder='Paste exported Pathbound JSON here'/><div className="tool-row"><button className="ghost" onClick={stageImport}>Preview import</button>{pendingImport.length>0&&<button className="primary" disabled={busy} onClick={()=>void confirmImport()}>Confirm import of {pendingImport.length} account(s)</button>}</div>{pendingImport.length>0&&<p>Accounts to add: {pendingImport.map(a=>a.name).join(', ')}</p>}{importError&&<p className="error">{importError}</p>}</div>}
       </section>}
       {view==='studio'&&(active&&session?<BuildStudio key={active.id} userId={session.user.id} accountId={active.id} onManage={setView}/>:<div className="empty"><h3>No game account selected</h3><p>Your existing accounts will be imported in Phase 4. Build Studio will become your visual character and equipment workspace.</p></div>)}
-      {view!=='overview'&&view!=='studio'&&view!=='suggested'&&view!=='combat'&&(active&&session?
+      {view!=='overview'&&view!=='studio'&&(active&&session?
         <DataManager key={active.id+'-'+view} userId={session.user.id} accountId={active.id}
           table={view==='characters'?'characters':view==='cones'?'light_cones':view==='relics'?'relics':
             view==='teams'?'teams':view==='builds'?'character_builds':'roadmap_tasks'}/>:
         <div className="empty"><h3>No game account selected</h3><p>Existing HSR accounts will be added through the private HTML migration in Phase 4.</p></div>)}
-      {(view==='suggested'||view==='combat')&&<section className="empty"><FlaskConical size={42}/><h3>{navigation.find(n=>n.id===view)?.label} — planned</h3><p>These features require verified game calculation data. Unsupported stat predictions will not be shown.</p></section>}
-      <footer>Pathbound v0.4 visual build studio · Not affiliated with HoYoverse</footer>
+      <footer>PATHBOUND · Phase 6 full-roster calculation development · Not affiliated with HoYoverse</footer>
     </main>
   </div>;
 }
