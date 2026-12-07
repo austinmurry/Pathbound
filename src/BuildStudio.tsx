@@ -13,7 +13,7 @@ import {calculateDirectDamage,DEFAULT_DAMAGE_SCENARIO,sanitizeDamageScenario,typ
 import {HIT_PROFILES,resolveHitProfile} from './hitProfiles';
 import {calculateSpecialDamage,DEFAULT_SPECIAL_SCENARIO,sanitizeSpecialScenario,BREAK_LEVEL_MULTIPLIERS,type SpecialDamageScenario,type SpecialDamageKind} from './specialDamage';
 import {getTeamAbilities,calculateTeamEffects,readTeamAbilityState,resolveTeamMembers,unresolvedTeamMembers,type TeamAbility} from './teamBuffs';
-import {DEFAULT_MECHANIC_SETTINGS,sanitizeMechanicSettings,type MechanicSettings,type TeammateProfile} from './mechanicSequences';
+import {DEFAULT_MECHANIC_SETTINGS,sanitizeMechanicSettings,type MechanicSettings,type TeammateProfile,resolveAscendedRank} from './mechanicSequences';
 import MechanicsPanel from './MechanicsPanel';
 import {TraceEditor,SubstatEditor} from './EditorFields';
 import {majorTraceParameters,majorTraceStatEffects,characterTalentStatEffects} from './hsrEffects';
@@ -146,6 +146,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const currentTeam=teams.find(t=>t.id===selectedTeam);
   const teamMembers=resolveTeamMembers(currentTeam?.members,characters);
   const missingTeamMembers=unresolvedTeamMembers(currentTeam?.members,characters);
+  const ascendedRank=resolveAscendedRank(currentTeam&&missingTeamMembers.length===0&&teamMembers.some(m=>m.id===selected)?teamMembers.flatMap(m=>{const owned=characters.find(c=>c.id===m.id);const meta=isObject(owned?.source_metadata)?owned.source_metadata:{};return typeof meta.game_character_id==='string'?[{characterId:meta.game_character_id,eidolons:owned?.eidolons}]:[];}):calculated?.character.id==='1511'&&!currentTeam?[{characterId:'1511',eidolons:character?.eidolons}]:[]);
   const teamAbilities=gameData?getTeamAbilities(teamMembers.map(c=>{const owned=characters.find(x=>x.id===c.id);const meta=isObject(owned?.source_metadata)?owned.source_metadata:{};return {...c,trace_levels:owned?.trace_levels,gameCharacterId:typeof meta.game_character_id==='string'?meta.game_character_id:null,ascension:owned?effectiveAscension(Number(owned.level),userAscension(isObject(owned.progress)?owned.progress.ascension:null)):null};}),gameData,
     Object.entries(abilitySelections).map(([id,chosen])=>({id,casterId:id.split(':')[0],casterName:'',skillId:id.split(':')[1],label:'',needsCasterSheet:false,...chosen})),{punchline:mechanicSettings.punchline}):[];
   const casterStats:Record<string,{ATK?:number;Elation?:number}>={};
@@ -631,7 +632,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
                 <p className="studio-calculation-note">Uses character Break Effect and applicable enemy DEF, RES and vulnerability. Ordinary DMG% and CRIT do not increase standard Break instances. Manual coefficients are scenario assumptions, not automatically verified character abilities.</p>
               </div>
               {gameData&&calculated&&combatResult&&
-                <MechanicsPanel characterId={calculated.character.id} stats={combatResult.stats}
+                <MechanicsPanel ascendedRank={ascendedRank} characterId={calculated.character.id} stats={combatResult.stats}
                   enemy={damageInput} skills={gameData.character_skills}
                   traceLevels={character?.trace_levels} majorTraceParams={majorParams} effects={teamEffects.damageEffects}
                   mechanicId={mechanicId} onSelectMechanic={setMechanicId}

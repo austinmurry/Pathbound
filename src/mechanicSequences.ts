@@ -277,6 +277,14 @@ export const MECHANIC_TEMPLATES:readonly MechanicTemplate[]=[
   {id:'blackSwanArcana',characterId:'1307',title:'Black Swan · Arcana start-of-turn tick',skillId:'130704',description:'Stack-based main Wind DoT, conditional adjacent splash at 3+ and DEF ignore at 7+.'},
   {id:'hysilensZone',characterId:'1410',title:'Hysilens · Ultimate Zone DoT triggers',skillId:'141003',description:'One Physical DoT proc per eligible Zone trigger; limited by the skill trigger cap.'}
 ];
+export function resolveAscendedRank(members:readonly {characterId:string;eidolons:unknown}[]):1|2|null{
+ const matches=members.filter(m=>m.characterId==='1511');
+ if(matches.length!==1)return null;
+ const raw=matches[0].eidolons;
+ if(raw===null||raw===undefined||raw===''||typeof raw==='boolean')return null;
+ const e=Number(raw);
+ return Number.isInteger(e)&&e>=0&&e<=6?(e>=2?2:1):null;
+}
 export type MechanicSettings={
   ascendedPath?:boolean;ascendedUltimateReady?:boolean;partyTrick?:number;bliss?:number;
   allyUnitId?:string;allySkillVariant?:'regular'|'enhanced';allyHasElation?:boolean;allySkillCoefficient?:number;allySkillHits?:number;allySkillLevel?:number;
@@ -366,6 +374,7 @@ export function buildMechanicSequence(input:{
   teammateProfiles?:Readonly<Record<string,TeammateProfile>>;
   elationTeamCount?:number;
   activeEnemyEffects?:readonly import('./damagePreview').DamageEffect[];
+  ascendedRank?:1|2|null;
 }):MechanicSequence|null{
   const template=MECHANIC_TEMPLATES.find(x=>x.id===input.mechanicId&&x.characterId===input.characterId);
   if(!template)return null;
@@ -374,8 +383,10 @@ export function buildMechanicSequence(input:{
   const p=skill.params,settings=sanitizeMechanicSettings(input.settings);
   const out:MechanicSequence={title:template.title,events:[],notes:['Using '+template.skillId+' at recorded Lv '+skill.level+'. '+template.description]};
   const ascendedId=template.characterId+'29';
-  const ascended=settings.ascendedPath?lookupSkillLevel(input.traceLevels,ascendedId,input.skills):null;
-  if(settings.ascendedPath&&!ascended)out.notes.push('Record the actual Faces of Elation rank ('+ascendedId+'); ascended action modifiers unavailable.');
+  const rank=input.ascendedRank;
+  const params=(rank===1||rank===2)?input.skills[ascendedId]?.params?.[rank-1]:undefined;
+  const ascended=settings.ascendedPath&&params&&(rank===1||rank===2)?{level:rank,params}:null;
+  if(settings.ascendedPath&&!ascended)out.notes.push('Ascended Path requires a linked Aha with valid Eidolon data and catalogue coefficients; base action only.');
   const ap=ascended?.params;
   const finish=()=>{
     if(!ap)return out;
@@ -465,7 +476,7 @@ export function buildMechanicSequence(input:{
         const id=ally.characterId==='1506'?(settings.allySkillVariant==='enhanced'?'sw999EnhancedElation':'sw999ElationSkill'):ally.characterId==='1513'&&settings.allySkillVariant==='enhanced'?'waveflairEnhancedElation':ids[ally.characterId];
         if(ally.characterId==='1503'){out.notes.push('Pearl grants a next-attack effect, not immediate damage. Evaluate Pearl’s Next-attack Elation separately.');break;}
         if(!id){out.notes.push('Automatic triggered Elation Skill unavailable for '+ally.name+'; no manual coefficient substituted.');break;}
-        const nested=buildMechanicSequence({mechanicId:id,characterId:ally.characterId,traceLevels:ally.traceLevels,skills:input.skills,settings:{...ally.settings,enableAbility:true,punchline:p[4],enemyCount:settings.enemyCount,instantDamage:0},majorTraceParams:ally.majorTraceParams});
+        const nested=buildMechanicSequence({mechanicId:id,characterId:ally.characterId,traceLevels:ally.traceLevels,skills:input.skills,settings:{...ally.settings,ascendedPath:settings.ascendedPath,enableAbility:true,punchline:p[4],enemyCount:settings.enemyCount,instantDamage:0},ascendedRank:input.ascendedRank,majorTraceParams:ally.majorTraceParams});
         const cd=ally.stats.find(x=>x.stat==='CRIT DMG')?.value;
         if(!nested||cd===undefined||!Number.isFinite(cd)){out.notes.push('Missing ally action or CRIT DMG; damage unavailable.');break;}
         const woe=ally.characterId==='1502'?lookupSkillLevel(ally.traceLevels,'150220',input.skills)?.params[2]:undefined;

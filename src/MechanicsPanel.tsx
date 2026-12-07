@@ -10,6 +10,7 @@ import {evaluateLootSequence,expectedLootProcs,type LootReward} from './lootSequ
 
 type Props={
   characterId:string;
+  ascendedRank?:1|2|null;
   stats:DamageStat[];
   enemy:DamageScenario;
   skills:GameData['character_skills'];
@@ -47,10 +48,10 @@ export default function MechanicsPanel(props:Props){
     const action=boundary.actions[0];
     const next=boundary.units[0]?.resources;
     const actionSettings={...settings,enableAbility:true,energyAccumulated:action?.energyAccumulated??settings.energyAccumulated,fervor:action?.fervor??settings.fervor,certifiedBanger:settings.certifiedBanger,certifiedBangerPoints:action?.certifiedBangerPoints??settings.certifiedBangerPoints};
-    const sequence=action?buildMechanicSequence({mechanicId:action.mechanicId,characterId,traceLevels,skills,settings:actionSettings,majorTraceParams:props.majorTraceParams}):null;
+    const sequence=action?buildMechanicSequence({mechanicId:action.mechanicId,characterId,traceLevels,skills,settings:actionSettings,ascendedRank:props.ascendedRank,majorTraceParams:props.majorTraceParams}):null;
     const damage=sequence?evaluateMechanicSequence({sequence,stats,enemy,settings:actionSettings,effects}):null;
     return {boundary,next,damage,threshold:event.threshold};
-  },[characterId,traceLevels,skills,settings,resourceGain,resourceBefore,resourceEnergy,resourceCap,props.majorTraceParams,stats,enemy,effects]);
+  },[characterId,traceLevels,skills,settings,resourceGain,resourceBefore,resourceEnergy,resourceCap,props.ascendedRank,props.majorTraceParams,stats,enemy,effects]);
   const [lootAttempts,setLootAttempts]=useState(3);
   const [lootRoll,setLootRoll]=useState(0.1);
   const [lootReward,setLootReward]=useState<LootReward>('bean');
@@ -66,7 +67,7 @@ export default function MechanicsPanel(props:Props){
   const set=<K extends keyof MechanicSettings>(key:K,value:MechanicSettings[K])=>onSettings({...settings,[key]:value});
   const sequence=useMemo(()=>chosen?buildMechanicSequence({
     mechanicId:chosen,characterId,traceLevels,skills,settings,majorTraceParams:props.majorTraceParams,teammateProfiles:props.teammateProfiles,elationTeamCount:props.elationTeamCount,activeEnemyEffects:effects
-  }):null,[chosen,characterId,traceLevels,skills,settings,props.majorTraceParams,props.teammateProfiles,props.elationTeamCount,effects]);
+  }):null,[chosen,characterId,traceLevels,skills,settings,props.ascendedRank,props.majorTraceParams,props.teammateProfiles,props.elationTeamCount,effects]);
   // Combat stats already include the character Talent conversion. Do not add it twice.
   const additionalElation=0;
   const result=useMemo(()=>{
@@ -103,8 +104,8 @@ export default function MechanicsPanel(props:Props){
     {!available.length&&<p>No character-specific sequence is verified for this character yet. The generic direct-hit and special-damage previews above remain available.</p>}
     {!!chosen&&<>
       <div className="studio-mechanic-fields">
-        {['1501','1502','1503','1505','1506','1511','1513','8009','8010'].includes(characterId)&&<><label className="studio-damage-broken"><input type="checkbox" checked={settings.ascendedPath??false} onChange={e=>set('ascendedPath',e.target.checked)}/> Faces of Elation / Ascended Path already active (scenario)</label>
-        {settings.ascendedPath&&<p>Uses recorded Faces of Elation rank. This preview applies supported action modifiers only; transformed resource and team effects are not yet automatic.</p>}
+        {['1501','1502','1503','1505','1506','1511','1513','8009','8010'].includes(characterId)&&<><label className="studio-damage-broken"><input type="checkbox" checked={!!settings.ascendedPath&&!!props.ascendedRank} disabled={!props.ascendedRank} onChange={e=>set('ascendedPath',e.target.checked)}/> Faces of Elation / Ascended Path already active (scenario)</label>
+        {<p>{props.ascendedRank?'Automatically uses linked Aha '+(props.ascendedRank===2?'E2–E6 enhanced coefficients':'E0–E1 base coefficients'):'Select a linked team containing Aha with recorded Eidolons. Ascended modifiers unavailable.'} Supported action modifiers only; resource and team effects are not yet automatic.</p>}
         {settings.ascendedPath&&chosen==='evanesciaUltimate'&&<label className="studio-damage-broken"><input type="checkbox" checked={settings.ascendedUltimateReady??false} onChange={e=>set('ascendedUltimateReady',e.target.checked)}/> Next Ultimate enhancement already earned from Party Trick</label>}</>}
 
         <label className="studio-damage-broken">
