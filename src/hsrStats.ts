@@ -4,6 +4,9 @@ import {propertyEffects,traceEffects,coneEffects,type TraceTreeNode,type ConeRan
 // Live, version-specific game data. The API is a public static game-data
 // index: no PATHBOUND user account records are transmitted to it.
 export const GAME_DATA_VERSION='03907e798b46f9eb109a1f882055cdf49ce3d374';
+// Date of this immutable indexed snapshot. Freshness is checked separately by
+// the repository's scheduled audit and must not be inferred from a raw-data repo.
+export const GAME_DATA_INDEXED_DATE='2026-11-11';
 export const GAME_DATA_ROOT='https://raw.githubusercontent.com/Mar-7th/StarRailRes/'+GAME_DATA_VERSION+'/index_new/en/';
 export const GAME_ART_ROOT='https://raw.githubusercontent.com/Mar-7th/StarRailRes/'+GAME_DATA_VERSION+'/';
 export type GameCharacter = {id:string;name:string;portrait?:string;icon?:string;rarity?:number;path?:string;element?:string;skill_trees?:string[];skills?:string[];ranks?:string[]};
