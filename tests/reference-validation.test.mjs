@@ -362,3 +362,37 @@ test('explicit Banger grants tick only on their owner boundary; Pearl indefinite
  step({kind:'turnEnded',unitId:'w'});step({kind:'turnEnded',unitId:'w'});
  assert.equal(state.units[1].resources.banger,0);assert.equal(state.units[0].resources.banger,50);
 });
+
+test('resource replay activates Aha CRIT DMG for each recipient and expires independently',async()=>{
+ const resources=url('elationResources');
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter}));
+ const unit=(id,characterId)=>({id,characterId,resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]});
+ const initial={punchline:39,units:[unit('aha','1511'),unit('ev','1505')]};
+ const talents={aha:{characterId:'1511',params:[1,40,1,0,20,8,1,8,.4,3,10]}};
+ const packet={label:'hit',kind:'direct',coefficient:100,count:1,element:'Physical',scalingStat:'ATK',target:'inspected'};
+ const hit=id=>({kind:'hit',packet,attackerId:id,enemyId:'enemy'});
+ const turn=id=>({kind:'resource',event:{kind:'turnEnded',unitId:id}});
+ const steps=[hit('ev'),{kind:'resource',event:{kind:'punchlineGain',unitId:'ev',amount:1}},hit('ev'),turn('ev'),turn('ev'),hit('ev'),turn('ev'),hit('ev'),hit('aha')];
+ const result=replayResourceEffects(initial,steps,talents);
+ assert.deepEqual(result.warnings,[]);
+ assert.deepEqual(result.replay.hits.map(h=>h.effects.filter(e=>e.status==='applied').map(e=>e.value)),[[],[40],[40],[],[40]]);
+ const profile={stats:[{stat:'ATK',value:2000},{stat:'CRIT Rate',value:100},{stat:'CRIT DMG',value:100}],level:80};
+ const damage=evaluateMechanicSequence({sequence:{title:'resource replay',events:[],notes:[]},stats:profile.stats,enemy:{...DEFAULT_DAMAGE_SCENARIO,attackerLevel:80,enemyLevel:80,broken:false},settings:DEFAULT_MECHANIC_SETTINGS,timeline:result.timeline,attackerProfiles:{ev:profile,aha:profile}});
+ assert.equal(damage.rows.length,5);
+ assert.equal(damage.rows[1].average,damage.rows[2].average);
+ assert.equal(damage.rows[0].average,damage.rows[3].average);
+ assert.ok(Math.abs(damage.rows[1].average/damage.rows[0].average-1.2)<.0001);
+ assert.equal(initial.punchline,39);
+});
+test('resource replay refreshes existing Aha buff instead of stacking and rejects duplicate clocks',async()=>{
+ const resources=url('elationResources');
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter}));
+ const initial={punchline:39,units:[{id:'a',characterId:'1511',resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]}]};
+ const talents={a:{characterId:'1511',params:[1,40,1,0,20,8,1,8,.4,3,10]}};
+ const steps=[{kind:'punchlineGain',unitId:'a',amount:1},{kind:'turnEnded',unitId:'a'},{kind:'punchlineSpend',amount:1},{kind:'punchlineGain',unitId:'a',amount:1}].map(event=>({kind:'resource',event}));
+ const result=replayResourceEffects(initial,[...steps,{kind:'turn',event:'turn_end',unitId:'a'}],talents);
+ assert.equal(result.replay.active.length,1);assert.equal(result.replay.active[0].remaining,3);assert.equal(result.replay.active[0].snapshot,40);
+ assert.equal(result.warnings.length,1);
+});
