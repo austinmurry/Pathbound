@@ -5,9 +5,12 @@ import {readFileSync} from 'node:fs';
 
 // This project runs its production build via TypeScript. Unit-test the pure
 // combat module without requiring a browser or Supabase connection.
+const adapterSource=readFileSync(new URL('../src/combatAdapter.ts',import.meta.url),'utf8');
+const adapterJS=ts.transpileModule(adapterSource,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const adapterURL='data:text/javascript;charset=utf-8,'+encodeURIComponent(adapterJS);
 const source=readFileSync(new URL('../src/combatStats.ts',import.meta.url),'utf8');
 const ruleSource=readFileSync(new URL('../src/effectRules.ts',import.meta.url),'utf8');
-const ruleJS=ts.transpileModule(ruleSource,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const ruleJS=ts.transpileModule(ruleSource,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText.replace(/from ['"]\.\/combatAdapter['"]/, `from ${JSON.stringify(adapterURL)}`);
 const ruleURL='data:text/javascript;charset=utf-8,'+encodeURIComponent(ruleJS);
 const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText.replace(/from ['"]\.\/effectRules['"]/,`from ${JSON.stringify(ruleURL)}`);
 const {calculateCombat,combatSetConditions,conditionalConeEffects,sanitizeScenario,DEFAULT_CONDITIONS}=await import('data:text/javascript;charset=utf-8,'+encodeURIComponent(compiled));

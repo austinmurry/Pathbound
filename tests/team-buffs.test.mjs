@@ -2,8 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import ts from 'typescript';
 import {readFileSync} from 'node:fs';
+const adapterSource=readFileSync(new URL('../src/combatAdapter.ts',import.meta.url),'utf8');
+const adapterJS=ts.transpileModule(adapterSource,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const adapterURL='data:text/javascript;charset=utf-8,'+encodeURIComponent(adapterJS);
 const source=readFileSync(new URL('../src/teamBuffs.ts',import.meta.url),'utf8');
-const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText.replace(/from ['"]\.\/combatAdapter['"]/, `from ${JSON.stringify(adapterURL)}`);
 const {getTeamAbilities,calculateTeamEffects,resolveTeamMembers,readTeamAbilityState}=await import('data:text/javascript;charset=utf-8,'+encodeURIComponent(compiled));
 const data={
   characters:{'1217':{id:'1217',name:'Huohuo'},'1309':{id:'1309',name:'Robin'},'1502':{id:'1502',name:'Yao Guang'}},
@@ -54,4 +57,11 @@ test('recorded trace skill levels fill selector; saved choice overrides',()=>{
   const saved=getTeamAbilities([{id:'h',name:'Huohuo',trace_levels:{ultimate:10}}],data,[{...listed[0],level:6,enabled:true}]);
   assert.equal(saved[0].level,6);
   assert.equal(readTeamAbilityState([{casterId:'h',skillId:'121703',level:10,enabled:true}]).length,1);
+});
+
+test('stable form identity wins over names; ambiguous names do not resolve',()=>{
+ const duplicate={...data,characters:{...data.characters,'9999':{id:'9999',name:'Robin'}}};
+ assert.equal(getTeamAbilities([{id:'r',name:'Robin'}],duplicate,[]).length,0);
+ assert.equal(getTeamAbilities([{id:'r',name:'Robin',gameCharacterId:'1309'}],duplicate,[]).length,2);
+ assert.equal(getTeamAbilities([{id:'r',name:'Robin',gameCharacterId:'9999'}],duplicate,[]).length,0);
 });

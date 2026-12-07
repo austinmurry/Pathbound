@@ -2,8 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import ts from 'typescript';
 import {readFileSync} from 'node:fs';
+const adapterSource=readFileSync(new URL('../src/combatAdapter.ts',import.meta.url),'utf8');
+const adapterJS=ts.transpileModule(adapterSource,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const adapterURL='data:text/javascript;charset=utf-8,'+encodeURIComponent(adapterJS);
 const source=readFileSync(new URL('../src/effectRules.ts',import.meta.url),'utf8');
-const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText.replace(/from ['"]\.\/combatAdapter['"]/, `from ${JSON.stringify(adapterURL)}`);
 const {COMBAT_RULES,evaluateRules,rulesForSource}=await import('data:text/javascript;charset=utf-8,'+encodeURIComponent(compiled));
 
 test('registry IDs, conditions and targets are explicit and unique',()=>{

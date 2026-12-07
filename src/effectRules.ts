@@ -1,3 +1,4 @@
+import {evaluateEffect,type EffectDefinition,type Formula} from './combatAdapter';
 /**
  * PATHBOUND declarative combat effect rules.
  *
@@ -105,26 +106,21 @@ export function evaluateRules(context:RuleContext,rules:ReadonlyArray<Readonly<R
     else eligible=context.lightConePathEligible!==false&&context.lightConeId===rule.sourceId;
     if(!eligible)continue;
     const trigger=context.conditions[rule.condition];
-    if(trigger!==true&&!(typeof trigger==='number'&&trigger>0))continue;
-    let amount:number|undefined;
-    if(rule.operation==='flat')amount=rule.value;
-    else if(rule.operation==='stacked'){
-      const stacks=typeof trigger==='number'?trigger:0;
-      if(!Number.isInteger(stacks)||stacks<1)continue;
-      amount=Math.min(stacks,rule.maxStacks??stacks)*(rule.perStack??0);
-    }else if(rule.operation==='coefficient'){
-      const s=context.superimposition;
-      if(!Number.isInteger(s)||s===null||s===undefined||s<1||s>5)continue;
-      const rank=context.lightConeRanks?.[rule.sourceId]?.params?.[s-1];
-      const coefficient=rank?.[rule.coefficientIndex??-1];
-      if(typeof coefficient!=='number'||!Number.isFinite(coefficient))continue;
-      amount=coefficient*(rule.coefficientMultiplier??1);
-    }
-    if(typeof amount!=='number'||!Number.isFinite(amount)||Math.abs(amount)>100000)continue;
-    applied.push({
-      id:rule.id,source:rule.title,stat:rule.stat,value:Math.round(amount*10000)/10000,
-      scope:rule.scope,duration:rule.duration
-    });
+    const s=context.superimposition;
+    const rank=Number.isInteger(s)&&s!==null&&s!==undefined&&s>=1&&s<=5
+      ?context.lightConeRanks?.[rule.sourceId]?.params?.[s-1]:undefined;
+    const formula:Formula=rule.operation==='flat'?{kind:'constant',value:rule.value??NaN}:
+      rule.operation==='stacked'?{kind:'per_stack',value:rule.perStack??NaN}:
+      {kind:'coefficient',index:rule.coefficientIndex??-1,multiplier:rule.coefficientMultiplier??1};
+    const definition:EffectDefinition={
+      id:rule.id,label:rule.title,source:{kind:rule.source,id:rule.sourceId,rank:s??undefined},
+      trigger:'scenario',recipient:rule.scope==='self'?'self':rule.scope==='allies'?'allies':'enemy',
+      channel:{kind:'stat',stat:rule.stat},formula,validation:'verified',condition:rule.condition,
+      stacking:{max:rule.maxStacks??1,mode:'replace',refresh:'reset'},lifetime:{kind:'scenario'},sampling:'snapshot',order:0
+    };
+    const result=evaluateEffect(definition,{sourceUnitId:'owner',targetUnitId:'owner',targetSide:'ally',event:'scenario',
+      conditions:context.conditions,coefficients:rank,stacks:rule.operation==='stacked'?(typeof trigger==='number'?trigger:0):1});
+    if(result.status==='applied')applied.push({id:rule.id,source:rule.title,stat:rule.stat,value:result.value,scope:rule.scope,duration:rule.duration});
   }
   return applied;
 }

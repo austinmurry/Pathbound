@@ -146,7 +146,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const computedSheet=calculated?.stats||[];
   const currentTeam=teams.find(t=>t.id===selectedTeam);
   const teamMembers=resolveTeamMembers(currentTeam?.members,characters);
-  const teamAbilities=gameData?getTeamAbilities(teamMembers.map(c=>({...c,trace_levels:characters.find(x=>x.id===c.id)?.trace_levels})),gameData,
+  const teamAbilities=gameData?getTeamAbilities(teamMembers.map(c=>{const owned=characters.find(x=>x.id===c.id);const meta=isObject(owned?.source_metadata)?owned.source_metadata:{};return {...c,trace_levels:owned?.trace_levels,gameCharacterId:typeof meta.game_character_id==='string'?meta.game_character_id:null};}),gameData,
     Object.entries(abilitySelections).map(([id,chosen])=>({id,casterId:id.split(':')[0],casterName:'',skillId:id.split(':')[1],label:'',needsCasterSheet:false,...chosen}))):[];
   const casterStats:Record<string,{ATK?:number;Elation?:number}>={};
   if(gameData)for(const member of teamMembers){

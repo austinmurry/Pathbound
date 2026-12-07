@@ -1,8 +1,9 @@
+import {evaluateEffect,type EffectDefinition,type Formula,type Recipient,type Channel} from './combatAdapter';
 import type {CombatEffect} from './combatStats';
 import type {GameData} from './hsrStats';
 import type {DamageEffect} from './damagePreview';
 
-export type TeamMember={id:string;name:string;trace_levels?:unknown};
+export type TeamMember={id:string;name:string;trace_levels?:unknown;gameCharacterId?:string|null};
 export type TeamAbility={id:string;casterId:string;casterName:string;skillId:string;label:string;level:number;enabled:boolean;needsCasterSheet:boolean};
 export type TeamResult={effects:CombatEffect[];damageEffects:DamageEffect[];otherEffects:{source:string;description:string}[];warnings:string[]};
 const canon=(v:string)=>v.toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -23,7 +24,8 @@ function recordedLevel(traceLevels:unknown,skillId:string,label:string,max:numbe
 export function getTeamAbilities(members:TeamMember[],data:GameData,saved:TeamAbility[]):TeamAbility[]{
   const found:TeamAbility[]=[];
   for(const member of members){
-    const char=Object.values(data.characters).find(c=>canon(c.name)===canon(member.name));
+    const matches=Object.values(data.characters).filter(c=>canon(c.name)===canon(member.name));
+    const char=member.gameCharacterId?data.characters[member.gameCharacterId]:matches.length===1?matches[0]:undefined;
     if(!char)continue;
     for(const def of TEAM_ABILITIES){
       if(def.characterId!==char.id)continue;
@@ -51,28 +53,30 @@ export function calculateTeamEffects(args:{
     const skill=data.character_skills[ability.skillId];
     const params=skill?.params?.[ability.level-1];
     if(!params){warnings.push(ability.label+': select a verified skill level before enabling.');continue;}
-    if(ability.casterId===targetId&&['121703','130903'].includes(ability.skillId))continue;
+    const def=TEAM_ABILITIES.find(x=>x.skillId===ability.skillId);
+    if(!def){warnings.push(ability.label+': unsupported ability.');continue;}
     const source=ability.casterName+' · '+skill.name+' Lv '+ability.level;
-    const atk=casterStats[ability.casterId]?.ATK;
-    const elation=casterStats[ability.casterId]?.Elation;
-    if(ability.skillId==='121703'){
-      if(Number.isFinite(params[1]))effects.push({stat:'ATK%',value:params[1]*100,source});
-    }else if(ability.skillId==='130904'){
-      if(Number.isFinite(params[0]))effects.push({stat:'CRIT DMG',value:params[0]*100,source});
-    }else if(ability.skillId==='130903'){
-      if(atk===undefined||!Number.isFinite(atk)){warnings.push(source+': Robin must have a calculable build for the ATK conversion.');continue;}
-      const flat=params[0]*atk+params[2];
-      if(Number.isFinite(flat))effects.push({stat:'ATK',value:flat,source});
-    }else if(ability.skillId==='150202'){
-      if(elation===undefined||!Number.isFinite(elation)||elation<=0){warnings.push(source+': Yao Guang must have a valid positive Elation stat for her Zone bonus.');continue;}
-      const extra=params[1]*elation;
-      if(Number.isFinite(extra))effects.push({stat:'Elation',value:extra,source});
-    }else if(ability.skillId==='150203'){
-      if(Number.isFinite(params[1])){
-        const value=params[1]*100;
-        damageEffects.push({kind:'resPen',value,source,target:'self'});
-        otherEffects.push({source,description:'All-Type RES PEN +'+value.toFixed(1)+'% (applied to direct-hit damage preview, not sheet stats)'});
-      }
+    let formula:Formula;let channel:Channel;let recipient:Recipient='allies';
+    switch(def.type){
+      case 'huohuo_ult': formula={kind:'coefficient',index:1,multiplier:100};channel={kind:'stat',stat:'ATK%'};recipient='other_allies';break;
+      case 'robin_talent': formula={kind:'coefficient',index:0,multiplier:100};channel={kind:'stat',stat:'CRIT DMG'};break;
+      case 'robin_ult': formula={kind:'conversion',stat:'ATK',index:0,flatIndex:2};channel={kind:'stat',stat:'ATK'};recipient='other_allies';break;
+      case 'yao_zone': formula={kind:'conversion',stat:'Elation',index:1};channel={kind:'stat',stat:'Elation'};break;
+      case 'yao_ult': formula={kind:'coefficient',index:1,multiplier:100};channel={kind:'damage',stat:'resPen'};break;
+    }
+    const stats=casterStats[ability.casterId];
+    const definition:EffectDefinition={id:ability.id,label:source,source:{kind:'character',id:def.characterId,characterId:def.characterId,abilityId:def.skillId},
+      trigger:'scenario',recipient,channel,formula,validation:'verified',stacking:{max:1,mode:'replace',refresh:'reset'},lifetime:{kind:'scenario'},sampling:'snapshot',order:0};
+    const result=evaluateEffect(definition,{sourceUnitId:ability.casterId,targetUnitId:targetId,targetSide:'ally',event:'scenario',
+      sourceCharacterId:def.characterId,coefficients:params,sourceStats:stats,
+      eligible:def.type!=='yao_zone'||(typeof stats?.Elation==='number'&&stats.Elation>0)});
+    if(def.type==='yao_zone'&&!(typeof stats?.Elation==='number'&&stats.Elation>0)){warnings.push(source+': Yao Guang must have a valid positive Elation stat for her Zone bonus.');continue;}
+    if(result.status==='invalid'||result.status==='unsupported'){warnings.push(source+': '+result.reason);continue;}
+    if(result.status!=='applied')continue;
+    if(channel.kind==='stat')effects.push({stat:channel.stat,value:result.value,source});
+    else{
+      damageEffects.push({kind:channel.stat,value:result.value,source,target:'self'});
+      otherEffects.push({source,description:'All-Type RES PEN +'+result.value.toFixed(1)+'% (applied to direct-hit damage preview, not sheet stats)'});
     }
   }
   return {effects,damageEffects,otherEffects,warnings};
