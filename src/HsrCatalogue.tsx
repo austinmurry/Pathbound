@@ -82,7 +82,7 @@ export default function HsrCatalogue({data,onClose,onAddCharacter,onAddCone,owne
         <h5>All six Eidolons</h5>
         {ranks.map(x=><article key={x.id}><strong>E{x.rank} · {x.name}</strong><p>{x.desc}</p><small>{COVERAGE_LABEL[eidolonCoverage(character.id,x.rank)]}. {character.id==='1505'&&x.rank===2?'Permanent CRIT DMG is calculated; other effects require verified rules.':'Full damage and combat mechanics are not assumed.'}</small></article>)}
         <h5>All trace nodes ({trees.length})</h5>
-        {trees.map(x=><article key={x.id}><strong>{x.name||'Ability upgrade trace'}</strong><small>Node {x.id} · Max rank {x.max_level??'unknown'} · {isStatTrace(x)?'Static stat node':'Ability/major trace'} · {COVERAGE_LABEL[traceCoverage(isStatTrace(x))]}</small><p>{x.desc||'Unlocked trace details / upgrades are listed in the source catalogue.'}</p>{propertyList(x.levels?.[0]?.properties)}</article>)}
+        {trees.map(x=><article key={x.id}><strong>{x.name||'Ability upgrade trace'}</strong><small>Node {x.id} · Max rank {x.max_level??'unknown'} · {isStatTrace(x)?'Static stat node':'Ability/major trace'} · {COVERAGE_LABEL[traceCoverage(isStatTrace(x),x.id)]}</small><p>{x.desc||'Unlocked trace details / upgrades are listed in the source catalogue.'}</p>{propertyList(x.levels?.[0]?.properties)}</article>)}
       </>:<p>No matching character found.</p>}</div>
     </div>}
     {tab==='cones'&&<div className="catalogue-split">
@@ -126,7 +126,7 @@ export default function HsrCatalogue({data,onClose,onAddCharacter,onAddCone,owne
           </tr>)}</tbody></table>
         </div>
       </details>
-      <h4>Phase 6C — Shared adapter coverage</h4>
+      <h4>Phase 6D — Character kit expansion / shared adapter coverage</h4>
       <div className="catalogue-metrics">
         <div><strong>{audit.conditionalSetEntries}/{audit.relicSets}</strong><span>Relic / planar sets with conditional adapter rules</span></div>
         <div><strong>{COMBAT_RULES.length}</strong><span>Conditional equipment rules</span></div>

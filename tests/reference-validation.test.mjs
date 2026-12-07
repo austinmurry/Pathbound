@@ -76,3 +76,24 @@ test('Aha own Ultimate uses Certified Banger rather than team Punchline',()=>{
  assert.equal(a.inspectedTotal,b.inspectedTotal);
  assert.ok(a.inspectedTotal>c.inspectedTotal);
 });
+
+test('Elation family basic and special action references',()=>{
+ const data={...skills,'150501':{params:Array.from({length:10},()=>[.9])},'150502':{params:Array.from({length:10},()=>[1,3,1.5,10])},'150520':{params:Array.from({length:10},()=>[5,1.1])},'150201':{params:Array.from({length:10},()=>[.9,.3])},'150220':{params:Array.from({length:10},()=>[1,1,.16,3,5,.2])},'151101':{params:Array.from({length:10},()=>[.5,1])},'151102':{params:Array.from({length:10},()=>[.2,.5,0,0,1,1])},'151120':{params:Array.from({length:10},()=>[.6,.2])}};
+ for(const [mechanicId,characterId,expected] of [
+ ['evanesciaBasic','1505',[[90,1]]],['evanesciaSkill','1505',[[300,1],[150,2],[16,1],[16,2]]],['evanesciaElationSkill','1505',[[110,1]]],['yaoBasic','1502',[[90,1],[30,2]]],['yaoElationSkill','1502',[[100,1],[20,5]]],['ahaBasic','1511',[[50,1]]],['ahaSkill','1511',[[50,1]]],['ahaElationSkill','1511',[[60,1]]]]){
+ const seq=buildMechanicSequence({mechanicId,characterId,skills:data,traceLevels:Object.fromEntries(Object.keys(data).map(id=>[id,10])),settings:{...DEFAULT_MECHANIC_SETTINGS,enableAbility:true,certifiedBanger:true,adjacentTargets:2}});
+ assert.deepEqual(seq.events.map(e=>[e.coefficient,e.count]),expected);
+ }
+});
+test('major trace stat conversions respect thresholds, caps and unlock eligibility',async()=>{
+ const {majorTraceParameters,majorTraceStatEffects}=await import(url('hsrEffects'));
+ const nodes={'1502101':{id:'1502101',params:[[120,.3,1,.01,200]],levels:[{promotion:2}]},'1511103':{id:'1511103',params:[[125,150,1.2,1.5,.3]],levels:[{promotion:6}]}};
+ const ids=Object.keys(nodes),unlocks={'1502101':true,'1511103':true};
+ assert.deepEqual(majorTraceParameters(ids,nodes,unlocks,1),{});
+ const p=majorTraceParameters(ids,nodes,unlocks,6);
+ assert.equal(majorTraceStatEffects('1502',p,[{stat:'SPD',value:119}]).length,0);
+ assert.equal(majorTraceStatEffects('1502',p,[{stat:'SPD',value:160}])[0].value,70);
+ assert.equal(majorTraceStatEffects('1502',p,[{stat:'SPD',value:400}])[0].value,230);
+ assert.equal(majorTraceStatEffects('1511',p,[{stat:'SPD',value:149}])[0].value,120);
+ assert.equal(majorTraceStatEffects('1511',p,[{stat:'SPD',value:150}])[0].value,150);
+});

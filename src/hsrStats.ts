@@ -1,5 +1,5 @@
 import { relicContributions, type RelicLike, normalizeStat, PERCENT_STATS, resolveEquippedSets } from './relicRules';
-import {propertyEffects,traceEffects,coneEffects,type TraceTreeNode,type ConeRank,type Effect} from './hsrEffects';
+import {propertyEffects,traceEffects,coneEffects,majorTraceParameters,majorTraceStatEffects,type TraceTreeNode,type ConeRank,type Effect} from './hsrEffects';
 
 // Live, version-specific game data. The API is a public static game-data
 // index: no PATHBOUND user account records are transmitted to it.
@@ -92,6 +92,7 @@ export function calculateSheet(args:{
     if(count>=4)apply(propertyEffects(set.properties?.[1],set.name+' (4-piece)'));
   }
   apply(traceEffects(character.skill_trees,catalogue.character_skill_trees,traceLevels,characterAscension));
+  const majorParams=majorTraceParameters(character.skill_trees,catalogue.character_skill_trees,traceLevels,characterAscension);
   // Verified permanent character-specific Eidolon, included in SHEET stats.
   // All other Eidolons remain explicitly unsupported pending per-character rules.
   if(character.id==='1505'&&Number(eidolons)>=2)apply([{stat:'CRIT DMG',value:36,origin:'Evanescia E2'}]);
@@ -115,6 +116,12 @@ export function calculateSheet(args:{
     {stat:'CRIT Rate',value:(charBase['CRIT Rate']||0)+(bonus['CRIT Rate']||0)},
     {stat:'CRIT DMG',value:(charBase['CRIT DMG']||0)+(bonus['CRIT DMG']||0)}
   ];
+  // Permanent major trace CRIT properties apply to the sheet. SPD-dependent
+  // Elation is evaluated in combat (after final speed buffs) below, not here.
+  for(const e of majorTraceStatEffects(character.id,majorParams,rawStats).filter(e=>e.stat!=='Elation')){
+    const stat=rawStats.find(x=>x.stat===e.stat);
+    if(stat){stat.value+=e.value;effects.push(e);}
+  }
   const result:StatValue[]=rawStats.map(v=>({stat:v.stat,value:['HP','ATK','DEF'].includes(v.stat)?Math.floor(v.value+1e-7):round(v.value)}));
   const extras=['Effect Hit Rate','Effect RES','Break Effect','Outgoing Healing Boost','Energy Regeneration Rate','Physical DMG','Fire DMG','Ice DMG','Lightning DMG','Wind DMG','Quantum DMG','Imaginary DMG','Elation'];
   extras.forEach(stat=>{rawStats.push({stat,value:bonus[stat]||0});result.push({stat,value:round(bonus[stat]||0)});});

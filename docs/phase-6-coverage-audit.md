@@ -80,7 +80,7 @@ No Fribbels source code was copied during this audit.
       indexed-only Fate collaboration units; add weekly read-only source audits.
       See [6B reconciliation findings](phase-6b-source-reconciliation.md).
       Catalogue data remains pinned until a new compatible revision is validated.
-- [ ] **6C. Shared effect representation & adapter**:
+- [x] **6C. Shared effect representation & adapter**:
       preserve source IDs, stat types, target, activation, duration,
       stacks, snapshot/refresh behavior, action ordering, and form;
       support data-driven stat transformations and explicit unsupported rules.
@@ -124,3 +124,6 @@ Implement Phase 6C in the internal adapter, along with per-character
 reference fixtures cross-checked against Fribbels and the latest game data.
 Then fill the 6D–6G effect registry by mechanic families, not arbitrary
 character order. Keep CI release-gated by strict numerical tests.
+
+## 6D kickoff
+6C architecture accepted after successful workflow 47732846681 (ed7f66b); full runtime parity and kit event generation remain downstream gates. Phase 6D starts with Elation (Evanescia, Yao Guang, Aeon Aha first), then DoT, follow-up/summons, Break, direct damage, supports, sustain, and remaining forms. Groupings overlap. No full kit declared verified merely from partial actions.

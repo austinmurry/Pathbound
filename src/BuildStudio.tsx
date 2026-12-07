@@ -15,6 +15,7 @@ import {calculateSpecialDamage,DEFAULT_SPECIAL_SCENARIO,sanitizeSpecialScenario,
 import {getTeamAbilities,calculateTeamEffects,readTeamAbilityState,resolveTeamMembers,type TeamAbility} from './teamBuffs';
 import {DEFAULT_MECHANIC_SETTINGS,sanitizeMechanicSettings,type MechanicSettings} from './mechanicSequences';
 import MechanicsPanel from './MechanicsPanel';
+import {majorTraceParameters,majorTraceStatEffects} from './hsrEffects';
 
 type Row = {id:string;[key:string]:unknown};
 type Character = Row & {name:string;level?:number|null;eidolons?:number|null;path?:string|null;element?:string|null;trace_levels?:unknown;progress?:unknown;source_metadata?:unknown};
@@ -165,7 +166,12 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   }
   const teamEffects=gameData&&teamMembers.some(m=>m.id===selected)?calculateTeamEffects({targetId:selected,abilities:teamAbilities,data:gameData,casterStats}):{effects:[],damageEffects:[],otherEffects:[],warnings:[]};
   const resolvedRelicSets=gameData?resolveEquippedSets(equippedRelics,gameData.relic_sets):{ids:[],warnings:[]};
-  const combatResult=calculated?calculateCombat(calculated,resolvedRelicSets.ids,combatConditions,combatBuffs,{characterId:calculated.character.id,eidolons:Number(character?.eidolons)||0,lightConeId:calculated.lightCone?.id,superimposition:cone?.superimposition,lightConePathEligible:!calculated.lightCone||calculated.lightCone.path===calculated.character.path,gameData:gameData||undefined},teamEffects.effects):null;
+  const majorParams=gameData&&calculated&&charAscension!==null?majorTraceParameters(calculated.character.skill_trees,gameData.character_skill_trees,character?.trace_levels,charAscension):{};
+  const combatBeforeMajor=calculated?calculateCombat(calculated,resolvedRelicSets.ids,combatConditions,combatBuffs,{characterId:calculated.character.id,eidolons:Number(character?.eidolons)||0,lightConeId:calculated.lightCone?.id,superimposition:cone?.superimposition,lightConePathEligible:!calculated.lightCone||calculated.lightCone.path===calculated.character.path,gameData:gameData||undefined},teamEffects.effects):null;
+  const combatResult=combatBeforeMajor&&calculated?(()=>{
+    const extra=majorTraceStatEffects(calculated.character.id,majorParams,combatBeforeMajor.stats).filter(e=>e.stat==='Elation');
+    return {...combatBeforeMajor,stats:combatBeforeMajor.stats.map(x=>({...x,value:x.value+extra.filter(e=>e.stat===x.stat).reduce((n,e)=>n+e.value,0)})),effects:[...combatBeforeMajor.effects,...extra.map(e=>({stat:'Elation' as const,value:e.value,source:e.origin}))]};
+  })():null;
   const hitProfiles=calculated?HIT_PROFILES.filter(p=>p.characterId===calculated.character.id):[];
   const resolvedHit=calculated&&gameData&&selectedHit!=='manual'
     ?resolveHitProfile(selectedHit,calculated.character.id,gameData.character_skills,character?.trace_levels):null;
@@ -620,7 +626,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
               {gameData&&calculated&&combatResult&&
                 <MechanicsPanel characterId={calculated.character.id} stats={combatResult.stats}
                   enemy={damageInput} skills={gameData.character_skills}
-                  traceLevels={character?.trace_levels} effects={teamEffects.damageEffects}
+                  traceLevels={character?.trace_levels} majorTraceParams={majorParams} effects={teamEffects.damageEffects}
                   mechanicId={mechanicId} onSelectMechanic={setMechanicId}
                   settings={mechanicSettings} onSettings={setMechanicSettings}/>}
               <div className="studio-combat-sources">

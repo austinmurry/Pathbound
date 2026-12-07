@@ -10,12 +10,20 @@ import type {Trigger} from './combatAdapter';
 export type MechanicId=
   'evanesciaUltimate'|'evanesciaFox'|'evanesciaElation'|
   'ahaUltimate'|'yaoGreatBoon'|'kafkaSkill'|'kafkaUltimate'|
-  'blackSwanArcana'|'hysilensZone';
+  'blackSwanArcana'|'hysilensZone'|'evanesciaBasic'|'evanesciaSkill'|'evanesciaElationSkill'|'yaoBasic'|'yaoElationSkill'|'ahaBasic'|'ahaSkill'|'ahaElationSkill';
 export type MechanicTemplate={
   id:MechanicId;characterId:string;title:string;skillId:string;
   description:string;
 };
 export const MECHANIC_TEMPLATES:readonly MechanicTemplate[]=[
+  {"id":"evanesciaBasic","characterId":"1505","title":"Evanescia · Basic ATK","skillId":"150501","description":"Single ordinary Physical hit."},
+  {"id":"evanesciaSkill","characterId":"1505","title":"Evanescia · Skill blast","skillId":"150502","description":"Primary and adjacent Physical hits; optional recorded Talent Elation."},
+  {"id":"evanesciaElationSkill","characterId":"1505","title":"Evanescia · Elation Skill","skillId":"150520","description":"Area Elation using team Punchline."},
+  {"id":"yaoBasic","characterId":"1502","title":"Yao Guang · Basic ATK blast","skillId":"150201","description":"Primary and adjacent Physical hits."},
+  {"id":"yaoElationSkill","characterId":"1502","title":"Yao Guang · Elation Skill","skillId":"150220","description":"Area and random Elation hits; Woe’s Whisper applied before damage."},
+  {"id":"ahaBasic","characterId":"1511","title":"Aha · Basic ATK","skillId":"151101","description":"Quantum Elation using personal Certified Banger."},
+  {"id":"ahaSkill","characterId":"1511","title":"Aha · Skill follow-up","skillId":"151102","description":"Quantum Elation follow-up; extra trace hit requires separate ally element."},
+  {"id":"ahaElationSkill","characterId":"1511","title":"Aha · Elation Skill","skillId":"151120","description":"Area Elation using team Punchline; Instant true-damage tally excluded."},
   {id:'evanesciaUltimate',characterId:'1505',title:'Evanescia · Ultimate (six damage instances)',skillId:'150503',description:'One area hit followed by five random-target hits. Single-target totals assume all random hits choose the inspected enemy.'},
   {id:'evanesciaFox',characterId:'1505',title:'Evanescia · Master Fox follow-up',skillId:'150504',description:'Triggers only at 240 accumulated Energy. One ordinary area-damage instance per inspected target.'},
   {id:'evanesciaElation',characterId:'1505',title:'Evanescia · Skill additional Elation',skillId:'150504',description:'An extra Certified-Banger-enabled Elation instance, not ordinary Physical DMG.'},
@@ -40,12 +48,13 @@ export type MechanicSettings={
   adjacentTargets:number;
   zoneTriggers:number;
   enableAbility:boolean;
+  enemyCount?:number;
 };
 export const DEFAULT_MECHANIC_SETTINGS:MechanicSettings={
   certifiedBanger:false,certifiedBangerPoints:0,punchline:0,merrymakeBonus:0,
   energyAccumulated:0,skillPointSpent:false,dotTickDamage:0,dotCount:1,
   arcanaStacks:1,epiphany:false,adjacentTargets:0,zoneTriggers:0,
-  enableAbility:false
+  enemyCount:1,enableAbility:false
 };
 export type MechanicEvent=import('./combatAdapter').ActionPacket;
 export type MechanicSequence={
@@ -64,6 +73,7 @@ export function sanitizeMechanicSettings(value:unknown):MechanicSettings{
   for(const k of ['certifiedBangerPoints','punchline','energyAccumulated','dotTickDamage'] as const)result[k]=clamp(result[k],0,100000);
   result.merrymakeBonus=clamp(result.merrymakeBonus,-100,1000);
   for(const k of ['dotCount','arcanaStacks','adjacentTargets','zoneTriggers'] as const)result[k]=clamp(Math.round(result[k]),0,100);
+  result.enemyCount=typeof v.enemyCount==='number'&&valid(v.enemyCount)?clamp(Math.round(v.enemyCount),1,5):1;
   return result;
 }
 function lookupSkillLevel(levels:unknown,id:string,skills:GameData['character_skills']):{level:number;params:number[]}|null{
@@ -81,6 +91,7 @@ export function getMechanicTemplates(characterId:string):MechanicTemplate[]{
 export function buildMechanicSequence(input:{
   mechanicId:string;characterId:string;traceLevels:unknown;
   skills:GameData['character_skills'];settings:MechanicSettings;
+  majorTraceParams?:Readonly<Record<string,readonly number[]>>;
 }):MechanicSequence|null{
   const template=MECHANIC_TEMPLATES.find(x=>x.id===input.mechanicId&&x.characterId===input.characterId);
   if(!template)return null;
@@ -101,16 +112,54 @@ export function buildMechanicSequence(input:{
       source:{characterId:template.characterId,formId:template.characterId,abilityId:template.skillId,actionId:template.id,level:skill.level},...other});
   };
   if(!settings.enableAbility){out.notes.push('Activation is off; no damage is applied.');return out;}
+  const talent=lookupSkillLevel(input.traceLevels,'150504',input.skills);
+  const evTrace=input.majorTraceParams?.['1505101'];
+  const extraBounces=evTrace?.[(settings.enemyCount??1)>=3?1:(settings.enemyCount??1)===2?2:3]??0;
+  const addEvanTalent=(label:string,index:number,count=1,other:Partial<MechanicEvent>={})=>{
+    if(!talent){out.notes.push('Talent level missing: additional Elation unavailable.');return;}
+    add(label,'elation',talent.params[index],'Physical','none',count,{usingBanger:true,...other,
+      source:{characterId:'1505',formId:'1505',abilityId:'150504',actionId:template.id,level:talent.level}});
+  };
   switch(template.id){
+    case 'evanesciaBasic':add('Basic · Physical hit','direct',p[0],'Physical','ATK');break;
+    case 'evanesciaSkill':
+      add('Skill · primary','direct',p[1],'Physical','ATK');
+      if(settings.adjacentTargets>0)add('Skill · adjacent','direct',p[2],'Physical','ATK',Math.min(2,settings.adjacentTargets),{target:'adjacent'});
+      if(settings.certifiedBanger){
+        addEvanTalent('Talent · primary Elation',6);
+        if(settings.adjacentTargets>0)addEvanTalent('Talent · adjacent Elation',6,Math.min(2,settings.adjacentTargets),{target:'adjacent'});
+      }
+      break;
+    case 'evanesciaElationSkill':add('Elation Skill · area','elation',p[1],'Physical','none',1,{usingBanger:false});break;
+    case 'yaoBasic':
+      add('Basic · primary','direct',p[0],'Physical','ATK');
+      if(settings.adjacentTargets>0)add('Basic · adjacent','direct',p[1],'Physical','ATK',Math.min(2,settings.adjacentTargets),{target:'adjacent'});
+      break;
+    case 'yaoElationSkill':
+      add('Elation Skill · area','elation',p[1],'Physical','none',1,{usingBanger:false});
+      add('Elation Skill · random hits (inspected)','elation',p[5],'Physical','none',p[4],{usingBanger:false});
+      out.notes.push('Woe’s Whisper vulnerability is applied in the action preview from the recorded skill; random hits assume inspected target.');
+      break;
+    case 'ahaBasic':add('Basic · Quantum Elation','elation',p[0],'Quantum','none',1,{usingBanger:true});break;
+    case 'ahaSkill':
+      add('Skill · Quantum Elation follow-up','elation',p[1],'Quantum','none',1,{usingBanger:true,isFollowUp:true});
+      out.notes.push('Emanator selection and corresponding-element trace hit require separate ally state; not included.');
+      break;
+    case 'ahaElationSkill':
+      add('Elation Skill · area','elation',p[0],'Quantum','none',1,{usingBanger:false});
+      out.notes.push('True damage from total Instant damage is not yet included.');
+      break;
     case 'evanesciaUltimate':
       add('Ultimate · area hit on inspected target','direct',p[0],'Physical','ATK');
-      add('Ultimate · random-target hits (all assigned to inspected target)','direct',p[2],'Physical','ATK',p[1]);
-      out.notes.push('Actual target allocation is random: this is an all-five-hits-land-here scenario, not a guaranteed outcome.');
+      add('Ultimate · random-target hits (all assigned to inspected target)','direct',p[2],'Physical','ATK',Number.isInteger(p[1])?p[1]+extraBounces:NaN);
+      out.notes.push('Actual target allocation is random: all random hits land here in this scenario, not a guaranteed outcome.');
+      if(settings.certifiedBanger)out.notes.push('Ultimate Talent Elation requires verified Max Energy floor and is not included in this preview.');
       break;
     case 'evanesciaFox':
       if(!valid(p[2])||p[2]<=0)out.notes.push('Master Fox trigger threshold unavailable.');
       else if(settings.energyAccumulated<Number(p[2]))out.notes.push('Master Fox does not trigger until '+p[2]+' accumulated Energy.');
-      else add('Master Fox · follow-up area hit','direct',p[0],'Physical','ATK',1,{isFollowUp:true});
+      else {add('Master Fox · follow-up area hit','direct',p[0],'Physical','ATK',1,{isFollowUp:true});
+        if(settings.certifiedBanger)add('Master Fox · Talent Elation','elation',p[1],'Physical','none',1,{usingBanger:true,isFollowUp:true});}
       break;
     case 'evanesciaElation':
       if(!settings.certifiedBanger)out.notes.push('Certified Banger is required for this additional Elation damage.');

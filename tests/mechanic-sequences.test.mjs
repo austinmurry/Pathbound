@@ -106,3 +106,10 @@ test('Kafka blast includes adjacent direct hits but detonates only primary DoTs'
  const x=t('kafkaSkill','1005',{dotTickDamage:1000,dotCount:3,adjacentTargets:2});
  assert.deepEqual(x.events.map(e=>[e.kind,e.count,e.coefficient,e.target]),[['direct',1,160,'inspected'],['direct',2,60,'adjacent'],['detonation',3,75,'inspected']]);
 });
+
+test('Phase 6D action templates use recorded coefficients and unlocked bounce trace',()=>{
+ const input={mechanicId:'evanesciaUltimate',characterId:'1505',skills,traceLevels:{'150503':10},settings:{...DEFAULT_MECHANIC_SETTINGS,enableAbility:true,enemyCount:1},majorTraceParams:{'1505101':[.3,1,2,4,.5]}};
+ assert.equal(buildMechanicSequence(input).events[1].count,9);
+ assert.equal(buildMechanicSequence({...input,settings:{...input.settings,enemyCount:2}}).events[1].count,7);
+ assert.equal(buildMechanicSequence({...input,majorTraceParams:{}}).events[1].count,5);
+});

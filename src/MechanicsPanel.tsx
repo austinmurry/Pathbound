@@ -11,6 +11,7 @@ type Props={
   stats:DamageStat[];
   enemy:DamageScenario;
   skills:GameData['character_skills'];
+  majorTraceParams?:Readonly<Record<string,readonly number[]>>;
   traceLevels:unknown;
   effects:DamageEffect[];
   mechanicId:string;
@@ -25,8 +26,8 @@ export default function MechanicsPanel(props:Props){
   const chosen=available.some(x=>x.id===mechanicId)?mechanicId:'';
   const set=<K extends keyof MechanicSettings>(key:K,value:MechanicSettings[K])=>onSettings({...settings,[key]:value});
   const sequence=useMemo(()=>chosen?buildMechanicSequence({
-    mechanicId:chosen,characterId,traceLevels,skills,settings
-  }):null,[chosen,characterId,traceLevels,skills,settings]);
+    mechanicId:chosen,characterId,traceLevels,skills,settings,majorTraceParams:props.majorTraceParams
+  }):null,[chosen,characterId,traceLevels,skills,settings,props.majorTraceParams]);
   const additionalElation=useMemo(()=>{
     if(characterId!=='1505'||!traceLevels||typeof traceLevels!=='object'||Array.isArray(traceLevels))return 0;
     const lv=Number((traceLevels as Record<string,unknown>)['150504']);
@@ -34,10 +35,15 @@ export default function MechanicsPanel(props:Props){
     const critDmg=stats.find(x=>x.stat==='CRIT DMG')?.value||0;
     return typeof rate==='number'&&Number.isFinite(rate)?rate*critDmg:0;
   },[characterId,traceLevels,skills,stats]);
-  const result=useMemo(()=>sequence?evaluateMechanicSequence({
-    sequence,stats,enemy,settings,effects,additionalElation
-  }):null,[sequence,stats,enemy,settings,effects,additionalElation]);
-  const usesBanger=chosen==='ahaUltimate'||chosen==='evanesciaElation'||chosen==='yaoGreatBoon';
+  const result=useMemo(()=>{
+    if(!sequence)return null;
+    const lv=Number((traceLevels as Record<string,unknown>|undefined)?.['150220']);
+    const vulnerability=chosen==='yaoElationSkill'?skills['150220']?.params?.[lv-1]?.[2]:undefined;
+    const actionEffects=typeof vulnerability==='number'&&Number.isFinite(vulnerability)?[...effects,{kind:'vulnerability' as const,value:vulnerability*100,source:'Woe’s Whisper',target:'enemy' as const}]:effects;
+    return evaluateMechanicSequence({sequence,stats,enemy,settings,effects:actionEffects,additionalElation});
+  },[sequence,stats,enemy,settings,effects,additionalElation,chosen,skills,traceLevels]);
+  const usesBanger=['ahaUltimate','ahaBasic','ahaSkill','evanesciaElation','evanesciaSkill','evanesciaFox','yaoGreatBoon'].includes(chosen);
+  const hasElation=usesBanger||['evanesciaElationSkill','yaoElationSkill','ahaElationSkill'].includes(chosen);
   const elationMultiplier=punchlineMultiplier(usesBanger?settings.certifiedBangerPoints:settings.punchline);
   return <section className="studio-mechanic-engine">
     <div className="studio-card-header"><span><Sword size={16}/> CHARACTER ACTIONS & EFFECT CHAINS</span><span className="studio-honest-tag">Scenario — no automatic rotation</span></div>
@@ -58,7 +64,7 @@ export default function MechanicsPanel(props:Props){
         {['evanesciaFox'].includes(chosen)&&<label>Accumulated Energy
           <input type="number" min="0" value={settings.energyAccumulated} onChange={e=>set('energyAccumulated',Number(e.target.value))}/>
         </label>}
-        {['evanesciaElation','yaoGreatBoon'].includes(chosen)&&<label className="studio-damage-broken">
+        {['evanesciaElation','yaoGreatBoon','evanesciaSkill','evanesciaFox'].includes(chosen)&&<label className="studio-damage-broken">
           <input type="checkbox" checked={settings.certifiedBanger} onChange={e=>set('certifiedBanger',e.target.checked)}/>
           Certified Banger active
         </label>}
@@ -66,6 +72,8 @@ export default function MechanicsPanel(props:Props){
           <input type="checkbox" checked={settings.skillPointSpent} onChange={e=>set('skillPointSpent',e.target.checked)}/>
           Triggering ally attack consumed Skill Points
         </label>}
+        {['evanesciaSkill','yaoBasic'].includes(chosen)&&<label>Adjacent enemy count<input type="number" min="0" max="2" value={settings.adjacentTargets} onChange={e=>set('adjacentTargets',Number(e.target.value))}/></label>}
+        {chosen==='evanesciaUltimate'&&<label>Enemies on field<input type="number" min="1" max="5" value={settings.enemyCount??1} onChange={e=>set('enemyCount',Number(e.target.value))}/></label>}
         {chosen==='kafkaSkill'&&<><label>Adjacent enemy count<input type="number" min="0" max="2" value={settings.adjacentTargets} onChange={e=>set('adjacentTargets',Number(e.target.value))}/></label><label>Existing post-mitigation DoT tick
           <input type="number" min="0" step="any" value={settings.dotTickDamage} onChange={e=>set('dotTickDamage',Number(e.target.value))}/>
         </label><label>Existing DoT instances to detonate (equal tick assumption)
@@ -77,12 +85,12 @@ export default function MechanicsPanel(props:Props){
           <label className="studio-damage-broken"><input type="checkbox" checked={settings.epiphany} onChange={e=>set('epiphany',e.target.checked)}/> Epiphany prevents Arcana reset</label>
         </>}
         {chosen==='hysilensZone'&&<label>Eligible Zone DoT procs<input type="number" min="0" max="8" value={settings.zoneTriggers} onChange={e=>set('zoneTriggers',Number(e.target.value))}/></label>}
-        {['ahaUltimate','evanesciaElation','yaoGreatBoon'].includes(chosen)&&<>
-          <label>Certified Banger points<input type="number" min="0" value={settings.certifiedBangerPoints} onChange={e=>set('certifiedBangerPoints',Number(e.target.value))}/></label>
+        {hasElation&&<>
+          <label>{usesBanger?'Certified Banger points':'Team Punchline points'}<input type="number" min="0" value={usesBanger?settings.certifiedBangerPoints:settings.punchline} onChange={e=>usesBanger?set('certifiedBangerPoints',Number(e.target.value)):set('punchline',Number(e.target.value))}/></label>
           <label>Additional Merrymake multiplier bonus (%)<input type="number" value={settings.merrymakeBonus} onChange={e=>set('merrymakeBonus',Number(e.target.value))}/></label>
         </>}
       </div>
-      {['ahaUltimate','evanesciaElation','yaoGreatBoon'].includes(chosen)&&
+      {hasElation&&
         <div className="studio-mechanic-elation">
           <Sparkles size={15}/> {usesBanger?'Certified Banger':'Punchline'} multiplier: <b>{elationMultiplier?.toFixed(4)??'Unavailable'}×</b>.
           {additionalElation>0&&<span> Evanescia's recorded talent adds {additionalElation.toFixed(1)} Elation from CRIT DMG.</span>}

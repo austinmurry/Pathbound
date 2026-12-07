@@ -2,7 +2,7 @@
  *  In-combat procs and character-specific skill multipliers are intentionally excluded.
  */
 export type Property={type:string;value:number};
-export type TraceTreeNode={id:string;name?:string;desc?:string;max_level?:number;levels?:{promotion:number;properties?:Property[]}[];icon?:string};
+export type TraceTreeNode={id:string;name?:string;desc?:string;max_level?:number;params?:number[][];levels?:{promotion:number;properties?:Property[]}[];icon?:string};
 export type ConeRank={id:string;skill?:string;desc?:string;params?:number[][];properties?:Property[][]};
 export type Effect={stat:string;value:number;origin:string};
 const PROP:Record<string,string>={
@@ -50,4 +50,33 @@ export function traceEffects(
 export function coneEffects(rank:ConeRank|undefined,superimposition:number):Effect[]{
   if(!rank||!Number.isInteger(superimposition)||superimposition<1||superimposition>5)return [];
   return propertyEffects(rank.properties?.[superimposition-1], 'Light Cone S'+superimposition);
+}
+
+/** Explicitly unlocked, ascension-eligible major trace parameters. */
+export function majorTraceParameters(ids:readonly string[]|undefined,trees:Record<string,TraceTreeNode>,traceLevels:unknown,ascension:number):Record<string,number[]>{
+ const unlocked=unlockedTraceIds(traceLevels);
+ const result:Record<string,number[]>={};
+ for(const id of ids||[]){
+  const node=trees[id],params=node?.params?.[0],promotion=node?.levels?.[0]?.promotion;
+  if(unlocked.has(id)&&typeof promotion==='number'&&promotion<=ascension&&params?.length&&params.every(Number.isFinite))result[id]=params;
+ }
+ return result;
+}
+export const PARTIAL_MAJOR_TRACE_IDS=new Set(['1505101','1502101','1502102','1511103']);
+/** Compute only audited static/threshold portions, not resources or turn scheduling. */
+export function majorTraceStatEffects(characterId:string,params:Readonly<Record<string,readonly number[]>>,stats:readonly {stat:string;value:number}[]):Effect[]{
+ const spd=stats.find(s=>s.stat==='SPD')?.value;
+ const out:Effect[]=[];
+ const add=(id:string,stat:string,value:number)=>{if(Number.isFinite(value))out.push({stat,value,origin:'Major trace '+id});};
+ if(characterId==='1505'&&params['1505101'])add('1505101','CRIT Rate',params['1505101'][0]*100);
+ if(characterId==='1502'){
+  const p=params['1502101'];
+  if(p&&p.length>=5&&p[2]>0&&spd!==undefined&&spd>=p[0])add('1502101','Elation',(p[1]+Math.min(p[4],spd-p[0])/p[2]*p[3])*100);
+  if(params['1502102'])add('1502102','CRIT DMG',params['1502102'][3]*100);
+ }
+ if(characterId==='1511'){
+  const p=params['1511103'];
+  if(p&&p.length>=4&&spd!==undefined&&spd>=p[0])add('1511103','Elation',(spd>=p[1]?p[3]:p[2])*100);
+ }
+ return out;
 }

@@ -4,7 +4,7 @@
  * game-data descriptions, never silently assumed in damage calculations.
  */
 import {TEAM_ABILITIES} from './teamBuffs';
-import {propertyEffects,type Property} from './hsrEffects';
+import {propertyEffects,PARTIAL_MAJOR_TRACE_IDS,type Property} from './hsrEffects';
 import {rulesForSource} from './effectRules';
 import {MECHANIC_TEMPLATES} from './mechanicSequences';
 import {HIT_PROFILES} from './hitProfiles';
@@ -16,8 +16,8 @@ export function skillCoverage(skillId:string):Coverage{
 export function eidolonCoverage(characterId:string,rank:number):Coverage{
   return characterId==='1505'&&rank===2?'partial':'reference';
 }
-export function traceCoverage(hasStaticProperties:boolean):Coverage{
-  return hasStaticProperties?'partial':'reference';
+export function traceCoverage(hasStaticProperties:boolean,traceId?:string):Coverage{
+  return hasStaticProperties||(traceId!==undefined&&PARTIAL_MAJOR_TRACE_IDS.has(traceId))?'partial':'reference';
 }
 export function lightConeCoverage(coneId:string,properties:Property[][]|undefined):Coverage{
   const hasStatic=(properties||[]).some(p=>propertyEffects(p,'audit').length>0);
