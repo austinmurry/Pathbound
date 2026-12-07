@@ -36,14 +36,14 @@ export function evaluateMechanicSequence(input:{
   for(const d of diagnostics)notes.push(d.label+': '+d.reason);
   for(const {event,active,attackerId,enemyId} of packets){
     const attacker=attackerId?input.attackerProfiles?.[attackerId]:undefined;
-    const target=enemyId?input.enemyProfiles?.[enemyId]:undefined;
-    if((attackerId&&input.attackerProfiles&&!attacker)||(enemyId&&input.enemyProfiles&&!target)){
+    const selectedEnemyProfile=enemyId?input.enemyProfiles?.[enemyId]:undefined;
+    if((attackerId&&input.attackerProfiles&&!attacker)||(enemyId&&input.enemyProfiles&&!selectedEnemyProfile)){
       const reason='Explicit replay profile missing for attacker or enemy.';
       diagnostics.push({order:event.order??0,label:event.label,status:'invalid',reason});notes.push(event.label+': '+reason);continue;
     }
     const actorStats=attacker?.stats??stats;
     const actorBase=attacker?attacker.baseStats:input.baseStats;
-    const enemyProfile=target??enemy;
+    const enemyProfile=selectedEnemyProfile??enemy;
     const modifiers:DamageEffect[]=[...effects];
     // Caller-supplied scenario modifiers remain global; per-unit effects are routed below.
     const amounts=new Map<string,number>();
