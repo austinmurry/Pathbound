@@ -1,17 +1,18 @@
 import {useMemo,useState} from 'react';
 import {BookOpen,Search,X,ShieldAlert,CheckCircle2} from 'lucide-react';
-import {GAME_ART_ROOT,GAME_DATA_VERSION,type GameData} from './hsrStats';
+import {GAME_ART_ROOT,GAME_DATA_VERSION,GAME_DATA_INDEXED_DATE,type GameData} from './hsrStats';
 import {propertyEffects,isStatTrace} from './hsrEffects';
 import {TEAM_ABILITIES} from './teamBuffs';
 import {MECHANIC_TEMPLATES} from './mechanicSequences';
 import {HIT_PROFILES} from './hitProfiles';
 import {COMBAT_RULES} from './effectRules';
 import {auditCatalogueCoverage} from './coverageAudit';
+import {gamePathLabel,gameElementLabel,validateGameData} from './gameDataIntegrity';
 import {COVERAGE_LABEL,skillCoverage,eidolonCoverage,traceCoverage,lightConeCoverage} from './hsrCoverage';
 
 type Props={data:GameData;onClose:()=>void;onAddCharacter?:(id:string)=>void;onAddCone?:(id:string)=>void;ownedCharacterNames?:string[];ownedCharacterIds?:string[];busy?:boolean};
 const sim=(v:string)=>v.toLowerCase().replace(/[^a-z0-9]/g,'');
-const displayName=(c:{id:string;name:string;path?:string;element?:string})=>c.name.includes('{')?`Trailblazer · ${c.path||'?'} / ${c.element||'?'} (${c.id})`:c.name;
+const displayName=(c:{id:string;name:string;path?:string;element?:string})=>c.name.includes('{')?`Trailblazer · ${gamePathLabel(c.path)} / ${gameElementLabel(c.element)} (${c.id})`:c.name;
 const numeric=(n:number)=>Number.isInteger(n)?String(n):n.toFixed(3).replace(/0+$/,'').replace(/\.$/,'');
 const formatted=(type:string,value:number)=>type==='SpeedDelta'?numeric(value):numeric(value*100)+'%';
 function propertyList(properties:{type:string;value:number}[]|undefined){
@@ -47,15 +48,16 @@ export default function HsrCatalogue({data,onClose,onAddCharacter,onAddCone,owne
   const [coneRank,setConeRank]=useState(1);
   const [skillLevel,setSkillLevel]=useState(10);
   const metrics=useMemo(()=>rate(data),[data]);
+  const integrity=useMemo(()=>validateGameData(data),[data]);
   const audit=useMemo(()=>auditCatalogueCoverage(data,{
     skillIds:new Set([...TEAM_ABILITIES.map(x=>x.skillId),...MECHANIC_TEMPLATES.map(x=>x.skillId),...HIT_PROFILES.map(x=>x.skillId)]),
     eidolonIds:new Set(data.characters['1505']?.ranks?.[1]?[data.characters['1505'].ranks![1]]:[]),
     conditionalConeIds:new Set(COMBAT_RULES.filter(x=>x.source==='light_cone').map(x=>x.sourceId))
   }),[data]);
-  const chars=useMemo(()=>Object.values(data.characters).filter(c=>sim(c.name).includes(sim(search))).sort((a,b)=>a.name.localeCompare(b.name)),[data,search]);
+  const chars=useMemo(()=>Object.values(data.characters).filter(c=>[c.name,c.id,gamePathLabel(c.path),gameElementLabel(c.element)].some(v=>sim(v).includes(sim(search)))).sort((a,b)=>displayName(a).localeCompare(displayName(b))||a.id.localeCompare(b.id)),[data,search]);
   const cones=useMemo(()=>Object.values(data.light_cones).filter(c=>sim(c.name).includes(sim(search))).sort((a,b)=>a.name.localeCompare(b.name)),[data,search]);
-  const character=data.characters[selectedChar]||chars[0];
-  const cone=data.light_cones[selectedCone]||cones[0];
+  const character=chars.find(c=>c.id===selectedChar)||chars[0];
+  const cone=cones.find(c=>c.id===selectedCone)||cones[0];
   const ranks=character?.ranks?.map(id=>data.character_ranks[id]).filter((v):v is NonNullable<typeof v>=>!!v)||[];
   const skills=character?.skills?.map(id=>data.character_skills[id]).filter((v):v is NonNullable<typeof v>=>!!v)||[];
   const trees=character?.skill_trees?.map(id=>data.character_skill_trees[id]).filter((v):v is NonNullable<typeof v>=>!!v)||[];
@@ -71,8 +73,8 @@ export default function HsrCatalogue({data,onClose,onAddCharacter,onAddCone,owne
     </nav>
     {tab!=='coverage'&&<label className="catalogue-search"><Search size={15}/><input placeholder={'Search '+(tab==='characters'?'characters':'Light Cones')} value={search} onChange={e=>setSearch(e.target.value)}/></label>}
     {tab==='characters'&&<div className="catalogue-split">
-      <div className="catalogue-index">{chars.map(c=><button className={character?.id===c.id?'active':''} key={c.id} onClick={()=>{setSelectedChar(c.id);setSkillLevel(10);}}>{c.icon&&<img src={GAME_ART_ROOT+c.icon} alt=""/>}<span>{displayName(c)}<small>{c.path} · {c.element}</small></span></button>)}</div>
-      <div className="catalogue-detail">{character?<><h4>{displayName(character)}</h4>{onAddCharacter&&<button className="catalogue-add" disabled={busy||ownedCharacterIds.includes(character.id)||(!character.name.includes('{')&&ownedCharacterNames.some(n=>sim(n)===sim(character.name)))} onClick={()=>onAddCharacter(character.id)}>{ownedCharacterIds.includes(character.id)||(!character.name.includes('{')&&ownedCharacterNames.some(n=>sim(n)===sim(character.name)))?'Already in this account':'Add character to this account'}</button>}<p>{character.path} · {character.element} · {character.rarity}-star · ID {character.id}</p>
+      <div className="catalogue-index">{chars.map(c=><button className={character?.id===c.id?'active':''} key={c.id} onClick={()=>{setSelectedChar(c.id);setSkillLevel(10);}}>{c.icon&&<img src={GAME_ART_ROOT+c.icon} alt=""/>}<span>{displayName(c)}<small>{gamePathLabel(c.path)} · {gameElementLabel(c.element)}</small></span></button>)}</div>
+      <div className="catalogue-detail">{character?<><h4>{displayName(character)}</h4>{onAddCharacter&&<button className="catalogue-add" disabled={busy||ownedCharacterIds.includes(character.id)||(!character.name.includes('{')&&ownedCharacterNames.some(n=>sim(n)===sim(character.name)))} onClick={()=>onAddCharacter(character.id)}>{ownedCharacterIds.includes(character.id)||(!character.name.includes('{')&&ownedCharacterNames.some(n=>sim(n)===sim(character.name)))?'Already in this account':'Add character to this account'}</button>}<p>{gamePathLabel(character.path)} · {gameElementLabel(character.element)} · {character.rarity}-star · ID {character.id}</p>
         <h5>Abilities & skill scaling</h5>
         <label className="catalogue-level">View ability level <input type="number" min={1} max={15} value={skillLevel} onChange={e=>setSkillLevel(Math.max(1,Math.min(15,Number(e.target.value)||1)))}/></label>
         {skills.map(x=><article key={x.id}><strong>{x.name}</strong><small>{x.type_text||'Ability'} · {x.id} · {COVERAGE_LABEL[skillCoverage(x.id)]}</small><p>{x.desc||x.simple_desc||'No description available in catalogue.'}</p>{coefficientList(x.params?.[visibleSkillLevel(x.params.length)-1])}<small>Coefficients are shown in raw game-data units. Ability text tokens refer to the numbered coefficients.</small></article>)}
@@ -83,8 +85,8 @@ export default function HsrCatalogue({data,onClose,onAddCharacter,onAddCone,owne
       </>:<p>No matching character found.</p>}</div>
     </div>}
     {tab==='cones'&&<div className="catalogue-split">
-      <div className="catalogue-index">{cones.map(c=><button className={cone?.id===c.id?'active':''} key={c.id} onClick={()=>{setSelectedCone(c.id);setConeRank(1);}}>{c.icon&&<img src={GAME_ART_ROOT+c.icon} alt=""/>}<span>{c.name}<small>{c.path} · {c.rarity}-star</small></span></button>)}</div>
-      <div className="catalogue-detail">{cone?<><h4>{cone.name}</h4>{onAddCone&&<button className="catalogue-add" disabled={busy} onClick={()=>onAddCone(cone.id)}>Add Light Cone to inventory</button>}<p>{cone.path} · {cone.rarity}-star · ID {cone.id}</p>
+      <div className="catalogue-index">{cones.map(c=><button className={cone?.id===c.id?'active':''} key={c.id} onClick={()=>{setSelectedCone(c.id);setConeRank(1);}}>{c.icon&&<img src={GAME_ART_ROOT+c.icon} alt=""/>}<span>{c.name}<small>{gamePathLabel(c.path)} · {c.rarity}-star</small></span></button>)}</div>
+      <div className="catalogue-detail">{cone?<><h4>{cone.name}</h4>{onAddCone&&<button className="catalogue-add" disabled={busy} onClick={()=>onAddCone(cone.id)}>Add Light Cone to inventory</button>}<p>{gamePathLabel(cone.path)} · {cone.rarity}-star · ID {cone.id}</p>
         <label className="catalogue-level">Superimposition <select value={coneRank} onChange={e=>setConeRank(Number(e.target.value))}>{[1,2,3,4,5].map(x=><option key={x} value={x}>S{x}</option>)}</select></label>
         <article><strong>{rank?.skill||'Passive'}</strong><p>{rank?.desc||'No passive description found in this game-data revision.'}</p>
           {coefficientList(rank?.params?.[coneRank-1])}
@@ -123,12 +125,24 @@ export default function HsrCatalogue({data,onClose,onAddCharacter,onAddCone,owne
           </tr>)}</tbody></table>
         </div>
       </details>
+      <h4>Phase 6B — Indexed source integrity and freshness</h4>
+      <p>Selected indexed snapshot: <b>{GAME_DATA_INDEXED_DATE}</b> · commit <code>{GAME_DATA_VERSION.slice(0,12)}</code>. All nine index files are pinned to the same revision.</p>
+      <p>{integrity.safeToUse?'All required character, Light Cone, skill, trace and Eidolon links passed validation.':'Source integrity failed: this catalogue must not be used for combat calculations.'} {integrity.errors.length} errors; {integrity.warnings.length} notices.</p>
+      <details className="catalogue-coverage-matrix">
+        <summary>Source counts, completeness and known compatibility constraints</summary>
+        <div className="catalogue-metrics">
+          {Object.entries(integrity.counts).map(([name,count])=><div key={name}><strong>{count}</strong><span>{name.replaceAll('_',' ')}</span></div>)}
+        </div>
+        {integrity.warnings.map((notice,i)=><p key={i}>{notice.index}{notice.id?' #'+notice.id:''}: {notice.message}</p>)}
+        {integrity.errors.map((issue,i)=><p key={'error'+i}>{issue.index}{issue.id?' #'+issue.id:''}: {issue.message}</p>)}
+        <p>A newer upstream raw-data revision is not automatically compatible with these indexed records. Updates require a schema-and-ID comparison before changing the pin; see the repository’s game-data audit workflow.</p>
+      </details>
       <h4>Source integrity</h4>
       <p><CheckCircle2 size={14}/> Missing referenced skill records: {metrics.missingSkills}; Eidolon records: {metrics.missingRanks}; trace records: {metrics.missingTraces}; Light Cone rank records: {metrics.missingCones}.</p>
       <h4>Calculation coverage (different from catalogue availability)</h4>
       <p><ShieldAlert size={15}/> Automatic teammate buffs currently cover {metrics.automaticTeammates} characters and {metrics.mappedTeammateAbilities} explicitly mapped teammate rules. The new Action Sequences preview offers {metrics.mappedSequenceActions} action templates across {metrics.sequenceCharacters} characters. These templates are specific trigger assumptions, <b>not</b> full character kits or guaranteed rotations.</p>
       <p>Basic stats, static properties, and unlocked stat traces use reusable rules. Active skills, Eidolon mechanics, conditional Light Cone buffs, full character-specific damage effects, probabilistic outcomes, durations, rotations, and stacking still need audited formulas and tests.</p>
-      <p>Game-data revision: <code>{GAME_DATA_VERSION.slice(0,12)}</code>. This is a pinned snapshot and may not contain characters released after it.</p>
+      <p>Game-data revision: <code>{GAME_DATA_VERSION.slice(0,12)}</code> (published {GAME_DATA_INDEXED_DATE}). This is not a guaranteed live or release-complete roster.</p>
       <p>Source: <a href="https://github.com/Mar-7th/StarRailRes" target="_blank" rel="noreferrer">StarRailRes game data</a>. Fribbels-level coverage requires a separately verified combat engine, not merely importing descriptions.</p>
     </div>}
   </section>;
