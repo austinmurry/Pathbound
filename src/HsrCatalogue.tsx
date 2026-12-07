@@ -4,6 +4,9 @@ import {GAME_ART_ROOT,GAME_DATA_VERSION,type GameData} from './hsrStats';
 import {propertyEffects,isStatTrace} from './hsrEffects';
 import {TEAM_ABILITIES} from './teamBuffs';
 import {MECHANIC_TEMPLATES} from './mechanicSequences';
+import {HIT_PROFILES} from './hitProfiles';
+import {COMBAT_RULES} from './effectRules';
+import {auditCatalogueCoverage} from './coverageAudit';
 import {COVERAGE_LABEL,skillCoverage,eidolonCoverage,traceCoverage,lightConeCoverage} from './hsrCoverage';
 
 type Props={data:GameData;onClose:()=>void;onAddCharacter?:(id:string)=>void;onAddCone?:(id:string)=>void;ownedCharacterNames?:string[];ownedCharacterIds?:string[];busy?:boolean};
@@ -44,6 +47,11 @@ export default function HsrCatalogue({data,onClose,onAddCharacter,onAddCone,owne
   const [coneRank,setConeRank]=useState(1);
   const [skillLevel,setSkillLevel]=useState(10);
   const metrics=useMemo(()=>rate(data),[data]);
+  const audit=useMemo(()=>auditCatalogueCoverage(data,{
+    skillIds:new Set([...TEAM_ABILITIES.map(x=>x.skillId),...MECHANIC_TEMPLATES.map(x=>x.skillId),...HIT_PROFILES.map(x=>x.skillId)]),
+    eidolonIds:new Set(data.characters['1505']?.ranks?.[1]?[data.characters['1505'].ranks![1]]:[]),
+    conditionalConeIds:new Set(COMBAT_RULES.filter(x=>x.source==='light_cone').map(x=>x.sourceId))
+  }),[data]);
   const chars=useMemo(()=>Object.values(data.characters).filter(c=>sim(c.name).includes(sim(search))).sort((a,b)=>a.name.localeCompare(b.name)),[data,search]);
   const cones=useMemo(()=>Object.values(data.light_cones).filter(c=>sim(c.name).includes(sim(search))).sort((a,b)=>a.name.localeCompare(b.name)),[data,search]);
   const character=data.characters[selectedChar]||chars[0];
@@ -93,6 +101,28 @@ export default function HsrCatalogue({data,onClose,onAddCharacter,onAddCone,owne
           ['Eidolon references',metrics.ranks],['Trace references',metrics.traces]
         ].map(([name,count])=><div key={name}><strong>{count}</strong><span>{name}</span></div>)}
       </div>
+      <h4>Measured effect-coverage baseline</h4>
+      <div className="catalogue-metrics">
+        <div><strong>{audit.namedCharacters}</strong><span>Named roster entries</span></div>
+        <div><strong>{audit.trailblazerVariants}</strong><span>Trailblazer IDs requiring individual support</span></div>
+        <div><strong>{audit.mappedSkillReferences}/{audit.skillReferences}</strong><span>Ability references with any mapped calculation rule</span></div>
+        <div><strong>{audit.mappedEidolonReferences}/{audit.eidolonReferences}</strong><span>Eidolon references with any verified calculation rule</span></div>
+        <div><strong>{audit.conditionalConeEntries}/{audit.lightCones}</strong><span>Light Cones with a conditional combat-rule definition</span></div>
+        <div><strong>{audit.fullySimulatedCharacters}</strong><span>Full kits independently validated end-to-end</span></div>
+      </div>
+      <p>“Mapped” means one or more specific calculations exist, <b>not</b> that the ability, Light Cone, or character is fully simulated. Static property mapping and standalone single-hit assumptions are tracked separately from complete combat coverage.</p>
+      <details className="catalogue-coverage-matrix">
+        <summary>Inspect all {audit.snapshotCharacters} character entries and implementation gaps</summary>
+        <div className="catalogue-coverage-matrix-scroll">
+          <table><thead><tr><th>Character/form</th><th>Abilities mapped</th><th>Eidolons mapped</th><th>Full kit</th></tr></thead>
+          <tbody>{audit.characters.map(entry=><tr key={entry.id}>
+            <td>{displayName(entry)} <small>#{entry.id}</small></td>
+            <td>{entry.mappedSkills}/{entry.referencedSkills}</td>
+            <td>{entry.mappedEidolons}/{entry.referencedEidolons}</td>
+            <td>Not verified</td>
+          </tr>)}</tbody></table>
+        </div>
+      </details>
       <h4>Source integrity</h4>
       <p><CheckCircle2 size={14}/> Missing referenced skill records: {metrics.missingSkills}; Eidolon records: {metrics.missingRanks}; trace records: {metrics.missingTraces}; Light Cone rank records: {metrics.missingCones}.</p>
       <h4>Calculation coverage (different from catalogue availability)</h4>
