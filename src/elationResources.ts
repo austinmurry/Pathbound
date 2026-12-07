@@ -109,3 +109,101 @@ export function controlResources(unit:ResourceUnit,state:ResourceControlState,ev
  }
  return {unit:out,state:next,accepted:true};
 }
+
+/** Explicit shared ledger. No inferred baseline duration or automatic Aha turn. */
+export type BangerGrant={points:number;remainingTurns:number|null};
+export type TeamResourceUnit=ResourceUnit & {control:ResourceControlState;bangerGrants:BangerGrant[]};
+export type TeamResourceState={punchline:number;units:TeamResourceUnit[]};
+export type ResourceTalent={characterId:string;params:readonly number[]};
+export type TeamResourceEvent=
+ |{kind:'punchlineGain';unitId:string;amount:number}
+ |{kind:'punchlineSpend';amount:number}
+ |{kind:'fixedPunchlineAction';points:number}
+ |{kind:'bangerGrant';unitId:string;amount:number;duration:number|null;maxEnergy?:number}
+ |{kind:'turnEnded';unitId:string}
+ |{kind:'attack';unitId:string}
+ |{kind:'ahaActionCompleted';unitId:string};
+export type TeamResourceResult={state:TeamResourceState;actions:ResourceActionRequest[];signals:ResourceSignal[];buffs:{unitId:string;stat:'CRIT DMG';value:number;turns:number}[];warnings:string[]};
+export function advanceTeamResources(input:TeamResourceState,event:TeamResourceEvent,talents:Readonly<Record<string,ResourceTalent>>):TeamResourceResult{
+ const state:TeamResourceState={punchline:input.punchline,units:input.units.map(u=>({...u,resources:{...u.resources},control:{...u.control},bangerGrants:u.bangerGrants.map(g=>({...g}))}))};
+ const result:TeamResourceResult={state,actions:[],signals:[],buffs:[],warnings:[]};
+ const warn=(message:string)=>{result.warnings.push(message);return result;};
+ if(!valid(state.punchline)||new Set(state.units.map(u=>u.id)).size!==state.units.length||state.units.some(u=>!Object.values(u.resources).every(valid)||u.bangerGrants.some(g=>!valid(g.points)||(g.remainingTurns!==null&&(!Number.isInteger(g.remainingTurns)||g.remainingTurns<1)))||Math.abs(u.bangerGrants.reduce((n,g)=>n+g.points,0)-u.resources.banger)>1e-6))return warn('Invalid team resource ledger or untracked starting Banger.');
+ const unit='unitId' in event?state.units.find(u=>u.id===event.unitId):undefined;
+ if('unitId' in event&&!unit)return warn('Unknown owned unit.');
+ const params=(u:TeamResourceUnit)=>talents[u.id]?.characterId===u.characterId?talents[u.id].params:undefined;
+ const update=(u:TeamResourceUnit,e:ResourceEvent)=>{
+  const boundary=resolveResourceBoundary([u],e);
+  if(boundary.warning){result.warnings.push(boundary.warning);return;}
+  u.resources={...boundary.units[0].resources};
+  for(const signal of boundary.signals){
+   if(signal.kind==='fervorReady'){
+    const c=controlResources(u,u.control,{kind:'waveflairTriggered',threshold:e.threshold});
+    if(!c.accepted)continue;
+    u.control=c.state;
+   }
+   result.signals.push(signal);
+   result.actions.push(...boundary.actions.filter(a=>a.unitId===signal.unitId));
+  }
+ };
+ const gain=(source:TeamResourceUnit,amount:number)=>{
+  if(!valid(amount)||state.punchline+amount>100000){result.warnings.push('Invalid Punchline gain.');return;}
+  const previous=state.punchline;state.punchline+=amount;
+  if(source.characterId==='1506'&&amount>0){
+   const p=params(source);
+   if(p&&[p[0],p[1]].every(valid))update(source,{kind:'silverWolfPunchline',unitId:source.id,amount,cap:p[0]+p[1],threshold:p[0]});
+   else result.warnings.push('Silver Wolf Talent unavailable.');
+  }
+  for(const aha of state.units.filter(u=>u.characterId==='1511')){
+   const p=params(aha);
+   if(!p||![p[1],p[2],p[7],p[8],p[9],p[10]].every(valid)){result.warnings.push('Aha Talent unavailable.');continue;}
+   if(previous>=p[1]||state.punchline<p[1]||aha.control.ahaThresholdUsed)continue;
+   const before=aha.resources.wishpower;
+   const c=controlResources(aha,aha.control,{kind:'ahaPunchlineCrossed',previous,current:state.punchline,threshold:p[1],gain:p[2],cap:p[7]+p[10]});
+   if(c.accepted){aha.resources=c.unit.resources;aha.control=c.state;result.buffs.push({unitId:aha.id,stat:'CRIT DMG',value:p[8]*100,turns:p[9]});if(before<p[7]&&aha.resources.wishpower>=p[7])result.signals.push({unitId:aha.id,kind:'ultimateReady'});}
+  }
+ };
+ switch(event.kind){
+  case 'punchlineGain':gain(unit!,event.amount);break;
+  case 'punchlineSpend':
+   if(!valid(event.amount)||event.amount>state.punchline)return warn('Insufficient Punchline or invalid spend.');
+   state.punchline-=event.amount;break;
+  case 'fixedPunchlineAction':
+   if(!valid(event.points))return warn('Invalid fixed Punchline.');
+   break; // Explicit fixed-point action does not consume or add ledger points.
+  case 'turnEnded':
+   unit!.bangerGrants=unit!.bangerGrants.flatMap(g=>g.remainingTurns===null?[g]:g.remainingTurns>1?[{...g,remainingTurns:g.remainingTurns-1}]:[]);
+   unit!.resources.banger=unit!.bangerGrants.reduce((n,g)=>n+g.points,0);
+   if(unit!.characterId==='1511')unit!.control.ahaThresholdUsed=false;
+   break;
+  case 'bangerGrant':{
+   const u=unit!,p=params(u);
+   if(!valid(event.amount)||(event.duration!==null&&(!Number.isInteger(event.duration)||event.duration<1||event.duration>100)))return warn('Invalid Banger grant or duration.');
+   let amount=event.amount,duration=event.duration;
+   if(u.characterId==='1503'){
+    if(!p||!valid(p[2]))return warn('Pearl Banger cap unavailable.');
+    amount=Math.min(amount,Math.max(0,p[2]-u.resources.banger));duration=null;
+   }
+   if(u.characterId==='1513'&&duration!==null)duration+=1;
+   if(u.resources.banger+amount>100000)return warn('Banger limit exceeded.');
+   if(u.characterId==='1505'){
+    if(!p||!valid(p[2])||event.maxEnergy===undefined||!valid(event.maxEnergy))return warn('Evanescia Talent or actual Max Energy unavailable.');
+    update(u,{kind:'evanesciaBanger',unitId:u.id,amount,maxEnergy:event.maxEnergy,threshold:p[2],exchangeCap:100});
+   }else u.resources.banger+=amount;
+   if(amount>0)u.bangerGrants.push({points:amount,remainingTurns:duration});
+   break;
+  }
+  case 'attack':
+   for(const w of state.units.filter(u=>u.characterId==='1513'&&u.id!==unit!.id)){
+    const p=params(w);if(!p||![p[0],p[3],p[4],p[5],p[6]].every(valid)||p[0]<=0||p[3]<p[0]){result.warnings.push('Waveflair Talent unavailable.');continue;}
+    update(w,{kind:'waveflairAttack',unitId:w.id,amount:p[6],cap:p[3],threshold:p[0],fixedPunchline:p[4]});
+    gain(w,p[5]);
+   }
+   break;
+  case 'ahaActionCompleted':{
+   const u=unit!,p=params(u);if(u.characterId!=='1511'||!p||![p[6],p[7],p[10]].every(valid))return warn('Aha action or Talent unavailable.');
+   update(u,{kind:'ahaWishpower',unitId:u.id,amount:p[6],cap:p[7]+p[10],threshold:p[7]});break;
+  }
+ }
+ return result;
+}

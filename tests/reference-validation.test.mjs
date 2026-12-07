@@ -328,3 +328,37 @@ test('resource controls preserve Fervor until enhanced skill and enforce Godmode
  assert.equal(controlResources(first.unit,first.state,{kind:'ahaUltimateRequested',cost:8}).unit.resources.wishpower,0);
  assert.equal(aha.resources.wishpower,7);
 });
+
+test('team resource ledger routes source Punchline, Aha threshold buff and Waveflair attack requests without recursion',async()=>{
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE,advanceTeamResources}=await import(url('elationResources'));
+ const make=(id,characterId,resources={})=>({id,characterId,resources:{...EMPTY_RESOURCES,...resources},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]});
+ const initial={punchline:39,units:[make('a','1511',{wishpower:7}),make('w','1513',{fervor:9}),make('s','1506',{mmr:59})]};
+ const talents={a:{characterId:'1511',params:[1,40,1,0,20,8,1,8,.4,3,10]},w:{characterId:'1513',params:[10,.4,.72,30,20,1,1]},s:{characterId:'1506',params:[60,240,.4,.004,3,.008]}};
+ const r=advanceTeamResources(initial,{kind:'attack',unitId:'s'},talents);
+ assert.equal(r.state.punchline,40);assert.equal(r.state.units[0].resources.wishpower,8);
+ assert.deepEqual(r.buffs,[{unitId:'a',stat:'CRIT DMG',value:40,turns:3}]);
+ assert.equal(r.actions.length,1);assert.equal(r.actions[0].unitId,'w');assert.equal(r.actions[0].fixedPunchline,20);
+ assert.equal(r.state.units[1].control.waveflairEnhancedReady,true);
+ assert.equal(r.state.units[2].resources.mmr,59);
+ const s=advanceTeamResources(r.state,{kind:'punchlineGain',unitId:'s',amount:1},talents);
+ assert.equal(s.state.units[2].resources.mmr,60);assert.equal(s.buffs.length,0);
+ assert.equal(advanceTeamResources(s.state,{kind:'fixedPunchlineAction',points:20},talents).state.punchline,41);
+ assert.equal(advanceTeamResources(s.state,{kind:'punchlineSpend',amount:42},talents).state.punchline,41);
+ assert.equal(initial.punchline,39);assert.equal(initial.units[1].resources.fervor,9);
+});
+test('explicit Banger grants tick only on their owner boundary; Pearl indefinite cap and Waveflair extension',async()=>{
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE,advanceTeamResources}=await import(url('elationResources'));
+ const make=(id,characterId)=>({id,characterId,resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]});
+ let state={punchline:0,units:[make('p','1503'),make('w','1513'),make('e','1505')]};
+ const talents={p:{characterId:'1503',params:[.5,.6,50,.3,200]},e:{characterId:'1505',params:[1,.25,240,10,.2,.24,.16,.28]}};
+ const step=e=>{const r=advanceTeamResources(state,e,talents);assert.deepEqual(r.warnings,[]);state=r.state;return r;};
+ step({kind:'bangerGrant',unitId:'p',amount:60,duration:1});
+ step({kind:'bangerGrant',unitId:'w',amount:10,duration:1});
+ step({kind:'bangerGrant',unitId:'e',amount:120,duration:2,maxEnergy:240});
+ assert.equal(state.units[0].resources.banger,50);assert.equal(state.units[0].bangerGrants[0].remainingTurns,null);
+ assert.equal(state.units[1].bangerGrants[0].remainingTurns,2);
+ assert.equal(state.units[2].resources.energy,100);assert.equal(state.units[2].resources.banger,120);
+ step({kind:'turnEnded',unitId:'p'});assert.equal(state.units[1].resources.banger,10);
+ step({kind:'turnEnded',unitId:'w'});step({kind:'turnEnded',unitId:'w'});
+ assert.equal(state.units[1].resources.banger,0);assert.equal(state.units[0].resources.banger,50);
+});
