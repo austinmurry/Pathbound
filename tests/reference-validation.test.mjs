@@ -540,7 +540,7 @@ test('Ascended resource balances alias existing ledger and rank-specific generat
  step({kind:'ascendedYaoUltimate',unitId:'y',maxEnergy:120});assert.equal(state.units[2].resources.energy,30);assert.equal(state.punchline,20);
  step({kind:'bangerGrant',unitId:'p',amount:100,duration:1});assert.equal(state.units[3].resources.banger,75);
  step({kind:'bangerGrant',unitId:'sw',amount:200,duration:2});assert.equal(state.units[4].resources.mmr,80);
- step({kind:'punchlineSpend',amount:10});step({kind:'ascendedInstantRefund',unitId:'a',consumed:10});
+ step({kind:'ascendedInstantStart',unitId:'a',instantId:'i1',consumed:10});step({kind:'ascendedInstantRefund',unitId:'a',instantId:'i1'});
  assert.deepEqual(readAscendedBalances(state),{bliss:11,partyTrick:{a:0,s:100,y:0,p:75,sw:200},highestPartyTrick:200});
  assert.equal(initial.punchline,0);assert.equal(initial.units[4].resources.mmr,0);
  assert.ok(advanceTeamResources(state,{kind:'punchlineSpend',amount:1},talents).warnings.length);
@@ -559,4 +559,54 @@ test('Evanescia cumulative Party Trick threshold arms one nonstacking Ultimate e
  assert.equal(state.ascended.evanesciaReady.e,true);
  state=advanceTeamResources(state,{kind:'ascendedEvanesciaUltimate',unitId:'e'},talents,context).state;
  assert.equal(state.ascended.evanesciaReady.e,false);assert.deepEqual(initial.ascended.evanesciaProgress,{});
+});
+
+test('Ascended Instant refunds once and rejects replayed starts',async()=>{
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE,advanceTeamResources}=await import(url('elationResources'));
+ const initial={punchline:30,units:[{id:'a',characterId:'1511',resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]}],ascended:{rank:1,ahaUnitId:'a',evanesciaProgress:{},evanesciaReady:{}}};
+ const talents={a:{characterId:'1511',params:[1,40,1,0,20,8,1,8,.4,3,10]}},context={rank:1,ahaUnitId:'a',params:{'1511':[.1,.3,.12]}};
+ const start={kind:'ascendedInstantStart',unitId:'a',instantId:'i',consumed:20},end={kind:'ascendedInstantRefund',unitId:'a',instantId:'i'};
+ const started=advanceTeamResources(initial,start,talents,context);
+ assert.equal(started.state.punchline,10);
+ const ended=advanceTeamResources(started.state,end,talents,context);
+ assert.equal(ended.state.punchline,12);
+ for(const event of [start,end]){const rejected=advanceTeamResources(ended.state,event,talents,context);assert.ok(rejected.warnings.length);assert.equal(rejected.state.punchline,12);}
+ assert.equal(initial.punchline,30);
+});
+test('Ascended overflow Energy is capped and restored without Banger conversion',async()=>{
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE,advanceTeamResources}=await import(url('elationResources'));
+ const make=(id,characterId,energy=0)=>({id,characterId,resources:{...EMPTY_RESOURCES,energy},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]});
+ const initial={punchline:0,units:[make('a','1511'),make('e','1505',230)],ascended:{rank:1,ahaUnitId:'a',evanesciaProgress:{},evanesciaReady:{}}};
+ const talents={e:{characterId:'1505',params:[1,.25,240,10,.2,.24,.16,.28]}},context={rank:1,ahaUnitId:'a',params:{'1505':[.75,.1,60,480]}};
+ const gained=advanceTeamResources(initial,{kind:'evanesciaEnergyGain',unitId:'e',amount:100,duration:2,maxEnergy:240},talents,context);
+ assert.equal(gained.state.ascended.overflowEnergy.e,60);
+ const spent={...gained.state,units:gained.state.units.map(u=>u.id==='e'?{...u,resources:{...u.resources,energy:0}}:u)};
+ const restored=advanceTeamResources(spent,{kind:'ascendedEvanesciaUltimate',unitId:'e',maxEnergy:240},talents,context);
+ assert.equal(restored.state.units[1].resources.energy,60);assert.equal(restored.state.units[1].resources.banger,100);assert.equal(restored.state.ascended.overflowEnergy.e,0);
+});
+test('Ascended Waveflair additional Fervor and Bliss gated by exact composition',async()=>{
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE,advanceTeamResources}=await import(url('elationResources'));
+ const make=(id,characterId)=>({id,characterId,resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]});
+ const initial={punchline:0,units:[make('a','1511'),make('w','1513'),make('h','1217')],ascended:{rank:2,ahaUnitId:'a',evanesciaProgress:{},evanesciaReady:{}}};
+ const talents={a:{characterId:'1511',params:[1,40,1,0,20,8,1,8,.4,3,10]},w:{characterId:'1513',params:[10,.4,.72,30,20,1,1]}};
+ const context={rank:2,ahaUnitId:'a',params:{'1513':[0,.25,2,2]},completeRoster:true,elationUnitIds:['a','w'],waveflairTraceUnits:['w']};
+ const event={kind:'attack',unitId:'h'};
+ const r=advanceTeamResources(initial,event,talents,context);
+ assert.equal(r.state.units[1].resources.fervor,3);assert.equal(r.state.punchline,3);
+ const base=advanceTeamResources(initial,event,talents,{...context,completeRoster:false});
+ assert.equal(base.state.units[1].resources.fervor,1);assert.equal(base.state.punchline,1);
+});
+test('Pearl retention floor does not duplicate existing holdings or extra turn completion',async()=>{
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE,advanceTeamResources}=await import(url('elationResources'));
+ const make=(id,characterId)=>({id,characterId,resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]});
+ const initial={punchline:0,units:[make('a','1511'),make('p','1503')],ascended:{rank:2,ahaUnitId:'a',evanesciaProgress:{},evanesciaReady:{}}};
+ const talents={a:{characterId:'1511',params:[1,40,1,0,20,8,1,8,.4,3,10]}},context={rank:2,ahaUnitId:'a',params:{'1503':[75,.2,.2]}};
+ const start={kind:'ascendedPearlTurnStart',unitId:'p',turnId:'p1',bangerGained:50,punchlineGained:20},end={kind:'ascendedPearlTurnEnd',unitId:'p',turnId:'p1'};
+ const opened=advanceTeamResources(initial,start,talents,context);
+ const untouched=advanceTeamResources(opened.state,end,talents,context);
+ assert.equal(untouched.state.punchline,20);assert.equal(untouched.state.units[1].resources.banger,50);
+ const spent={...opened.state,punchline:0,units:opened.state.units.map(u=>u.id==='p'?{...u,resources:{...u.resources,banger:0},bangerGrants:[]}:u)};
+ const retained=advanceTeamResources(spent,end,talents,context);
+ assert.equal(retained.state.punchline,4);assert.equal(retained.state.units[1].resources.banger,10);
+ assert.ok(advanceTeamResources(retained.state,end,talents,context).warnings.length);
 });

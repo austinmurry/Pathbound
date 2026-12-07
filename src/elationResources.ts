@@ -113,8 +113,8 @@ export function controlResources(unit:ResourceUnit,state:ResourceControlState,ev
 /** Explicit shared ledger. No inferred baseline duration or automatic Aha turn. */
 export type BangerGrant={points:number;remainingTurns:number|null};
 export type TeamResourceUnit=ResourceUnit & {control:ResourceControlState;bangerGrants:BangerGrant[]};
-export type TeamResourceState={punchline:number;units:TeamResourceUnit[];ascended?:{rank:1|2;ahaUnitId:string;evanesciaProgress:Record<string,number>;evanesciaReady:Record<string,boolean>}};
-export type AscendedResourceContext={rank:1|2;ahaUnitId:string;params:Readonly<Record<string,readonly number[]>>};
+export type TeamResourceState={punchline:number;units:TeamResourceUnit[];ascended?:{rank:1|2;ahaUnitId:string;evanesciaProgress:Record<string,number>;evanesciaReady:Record<string,boolean>;overflowEnergy?:Record<string,number>;instant?:{id:string;consumed:number};closedInstants?:string[];pearlTurns?:Record<string,{id:string;banger:number;punchline:number}>;closedPearlTurns?:string[]}};
+export type AscendedResourceContext={rank:1|2;ahaUnitId:string;params:Readonly<Record<string,readonly number[]>>;waveflairTraceUnits?:readonly string[];completeRoster?:boolean;elationUnitIds?:readonly string[]};
 /** Bliss and Party Trick are aliases of the existing balances while ascended, never additive pools. */
 export function readAscendedBalances(state:TeamResourceState){return state.ascended?{bliss:state.punchline,partyTrick:Object.fromEntries(state.units.map(u=>[u.id,u.resources.banger])),highestPartyTrick:Math.max(0,...state.units.map(u=>u.resources.banger))}:null;}
 export type ResourceTalent={characterId:string;params:readonly number[]};
@@ -129,11 +129,14 @@ export type TeamResourceEvent=
  |{kind:'ahaActionCompleted';unitId:string}
  |{kind:'ascendedStraightFire';unitId:string}
  |{kind:'ascendedYaoUltimate';unitId:string;maxEnergy:number}
- |{kind:'ascendedEvanesciaUltimate';unitId:string}
- |{kind:'ascendedInstantRefund';unitId:string;consumed:number};
+ |{kind:'ascendedEvanesciaUltimate';unitId:string;maxEnergy?:number}
+ |{kind:'ascendedInstantStart';unitId:string;instantId:string;consumed:number}
+ |{kind:'ascendedInstantRefund';unitId:string;instantId:string}
+ |{kind:'ascendedPearlTurnStart';unitId:string;turnId:string;bangerGained:number;punchlineGained:number}
+ |{kind:'ascendedPearlTurnEnd';unitId:string;turnId:string};
 export type TeamResourceResult={state:TeamResourceState;actions:ResourceActionRequest[];signals:ResourceSignal[];buffs:{unitId:string;stat:'CRIT DMG';value:number;turns:number}[];warnings:string[]};
 export function advanceTeamResources(input:TeamResourceState,event:TeamResourceEvent,talents:Readonly<Record<string,ResourceTalent>>,ascended?:AscendedResourceContext):TeamResourceResult{
- const state:TeamResourceState={...(input.ascended?{ascended:{...input.ascended,evanesciaProgress:{...input.ascended.evanesciaProgress},evanesciaReady:{...input.ascended.evanesciaReady}}}:{}),punchline:input.punchline,units:input.units.map(u=>({...u,resources:{...u.resources},control:{...u.control},bangerGrants:u.bangerGrants.map(g=>({...g}))}))};
+ const state:TeamResourceState={...(input.ascended?{ascended:{...input.ascended,evanesciaProgress:{...input.ascended.evanesciaProgress},evanesciaReady:{...input.ascended.evanesciaReady},overflowEnergy:{...input.ascended.overflowEnergy},instant:input.ascended.instant?{...input.ascended.instant}:undefined,closedInstants:[...(input.ascended.closedInstants??[])],pearlTurns:{...input.ascended.pearlTurns},closedPearlTurns:[...(input.ascended.closedPearlTurns??[])]}}:{}),punchline:input.punchline,units:input.units.map(u=>({...u,resources:{...u.resources},control:{...u.control},bangerGrants:u.bangerGrants.map(g=>({...g}))}))};
  const result:TeamResourceResult={state,actions:[],signals:[],buffs:[],warnings:[]};
  const warn=(message:string)=>{result.warnings.push(message);return result;};
  if(!valid(state.punchline)||new Set(state.units.map(u=>u.id)).size!==state.units.length||state.units.some(u=>!Object.values(u.resources).every(valid)||u.bangerGrants.some(g=>!valid(g.points)||(g.remainingTurns!==null&&(!Number.isInteger(g.remainingTurns)||g.remainingTurns<1)))||Math.abs(u.bangerGrants.reduce((n,g)=>n+g.points,0)-u.resources.banger)>1e-6))return warn('Invalid team resource ledger or untracked starting Banger.');
@@ -146,6 +149,11 @@ export function advanceTeamResources(input:TeamResourceState,event:TeamResourceE
  const update=(u:TeamResourceUnit,e:ResourceEvent)=>{
   const boundary=resolveResourceBoundary([u],e);
   if(boundary.warning){result.warnings.push(boundary.warning);return;}
+  if(state.ascended&&(e.kind==='evanesciaEnergy'||e.kind==='evanesciaBanger')){
+   const p=ap('1505'),overflow=Math.max(0,u.resources.energy+(e.kind==='evanesciaEnergy'?e.amount:Math.min(e.amount,e.exchangeCap))-e.maxEnergy);
+   if(p&&valid(p[2])){const ledger=state.ascended.overflowEnergy!;ledger[u.id]=Math.min(p[2],(ledger[u.id]??0)+overflow);}
+   else if(overflow>0)result.warnings.push('Ascended overflow Energy cap unavailable.');
+  }
   u.resources={...boundary.units[0].resources};
   for(const signal of boundary.signals){
    if(signal.kind==='fervorReady'){
@@ -217,8 +225,12 @@ export function advanceTeamResources(input:TeamResourceState,event:TeamResourceE
   case 'attack':
    for(const w of state.units.filter(u=>u.characterId==='1513'&&u.id!==unit!.id)){
     const p=params(w);if(!p||![p[0],p[3],p[4],p[5],p[6]].every(valid)||p[0]<=0||p[3]<p[0]){result.warnings.push('Waveflair Talent unavailable.');continue;}
-    update(w,{kind:'waveflairAttack',unitId:w.id,amount:p[6],cap:p[3],threshold:p[0],fixedPunchline:p[4]});
-    gain(w,p[5]);
+    const elation=ascended?.elationUnitIds;
+    const eligible=!!state.ascended&&ascended?.completeRoster===true&&ascended.waveflairTraceUnits?.includes(w.id)&&elation?.length===2&&elation.includes(w.id)&&elation.includes(state.ascended.ahaUnitId);
+    const enhanced=eligible?ap('1513'):undefined;
+    if(eligible&&(!enhanced||![enhanced[2],enhanced[3]].every(valid))){result.warnings.push('Ascended Waveflair coefficients unavailable.');continue;}
+    update(w,{kind:'waveflairAttack',unitId:w.id,amount:p[6]+(enhanced?.[2]??0),cap:p[3],threshold:p[0],fixedPunchline:p[4]});
+    gain(w,p[5]+(enhanced?.[3]??0));
    }
    break;
   case 'ascendedStraightFire':{
@@ -231,11 +243,37 @@ export function advanceTeamResources(input:TeamResourceState,event:TeamResourceE
   }
   case 'ascendedEvanesciaUltimate':{
    if(unit!.characterId!=='1505'||!state.ascended)return warn('Ascended Evanescia Ultimate unavailable.');
+   const overflow=state.ascended.overflowEnergy![unit!.id]??0;
+   if(overflow>0&&(event.maxEnergy===undefined||!valid(event.maxEnergy)||event.maxEnergy<=0))return warn('Actual Max Energy required for overflow restoration.');
+   // Completion boundary assumes the caller already spent Ultimate Energy.
+   if(overflow>0){unit!.resources.energy=Math.min(event.maxEnergy!,unit!.resources.energy+overflow);state.ascended.overflowEnergy![unit!.id]=0;}
    state.ascended.evanesciaReady[unit!.id]=false;break;
   }
+  case 'ascendedInstantStart':{
+   const a=state.ascended;
+   if(!a||unit!.id!==a.ahaUnitId||!event.instantId||a.instant||a.closedInstants!.includes(event.instantId)||!valid(event.consumed)||event.consumed>state.punchline)return warn('Invalid or duplicate Ascended Instant start.');
+   state.punchline-=event.consumed;a.instant={id:event.instantId,consumed:event.consumed};break;
+  }
   case 'ascendedInstantRefund':{
-   const p=ap('1511');if(unit!.id!==state.ascended?.ahaUnitId||!p||!valid(p[0])||p[0]>1||!valid(event.consumed))return warn('Ascended Instant refund unavailable.');
-   gain(unit!,event.consumed*p[0]);break;
+   const a=state.ascended,p=ap('1511');
+   if(!a||unit!.id!==a.ahaUnitId||!p||!valid(p[0])||p[0]>1||!a.instant||a.instant.id!==event.instantId||state.punchline+a.instant.consumed*p[0]>100000)return warn('No matching open Ascended Instant to refund.');
+   const refund=a.instant.consumed*p[0];a.closedInstants!.push(event.instantId);delete a.instant;gain(unit!,refund);break;
+  }
+  case 'ascendedPearlTurnStart':{
+   const a=state.ascended,u=unit!,p=ap('1503');
+   if(!a||u.characterId!=='1503'||!p||!valid(p[0])||!event.turnId||a.pearlTurns![u.id]||a.closedPearlTurns!.includes(event.turnId)||!valid(event.bangerGained)||!valid(event.punchlineGained)||state.punchline+event.punchlineGained>100000)return warn('Invalid or duplicate Pearl extra-turn start.');
+   const amount=Math.min(event.bangerGained,Math.max(0,p[0]-u.resources.banger));
+   u.resources.banger+=amount;if(amount)u.bangerGrants.push({points:amount,remainingTurns:null});
+   a.pearlTurns![u.id]={id:event.turnId,banger:amount,punchline:event.punchlineGained};gain(u,event.punchlineGained);break;
+  }
+  case 'ascendedPearlTurnEnd':{
+   const a=state.ascended,u=unit!,p=ap('1503'),turn=a?.pearlTurns?.[u.id];
+   if(!a||u.characterId!=='1503'||!p||![p[0],p[1],p[2]].every(valid)||p[1]>1||p[2]>1||!turn||turn.id!==event.turnId)return warn('No matching Pearl extra turn.');
+   // Retention is a floor on remaining holdings, not a second full grant.
+   const banger=Math.min(Math.max(0,p[0]-u.resources.banger),Math.max(0,turn.banger*p[1]-u.resources.banger));
+   const bliss=Math.max(0,turn.punchline*p[2]-state.punchline);
+   if(banger){u.resources.banger+=banger;u.bangerGrants.push({points:banger,remainingTurns:null});}
+   gain(u,bliss);delete a.pearlTurns![u.id];a.closedPearlTurns!.push(event.turnId);break;
   }
   case 'ahaActionCompleted':{
    const u=unit!,p=params(u);if(u.characterId!=='1511'||!p||![p[6],p[7],p[10]].every(valid))return warn('Aha action or Talent unavailable.');
