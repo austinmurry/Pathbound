@@ -635,7 +635,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
                   enemy={damageInput} skills={gameData.character_skills}
                   traceLevels={character?.trace_levels} majorTraceParams={majorParams} effects={teamEffects.damageEffects}
                   mechanicId={mechanicId} onSelectMechanic={setMechanicId}
-                  settings={mechanicSettings} onSettings={setMechanicSettings} teammateProfiles={teammateProfiles} teammateChoices={teamMembers.filter(m=>m.id!==selected).map(m=>({id:m.id,name:m.name}))}/>}
+                  settings={mechanicSettings} onSettings={setMechanicSettings} teammateProfiles={teammateProfiles} teammateChoices={teamMembers.filter(m=>m.id!==selected).map(m=>({id:m.id,name:m.name}))} elationTeamCount={currentTeam&&missingTeamMembers.length===0&&teamMembers.some(m=>m.id===selected)&&teamMembers.every(m=>{const owned=characters.find(c=>c.id===m.id);const meta=isObject(owned?.source_metadata)?owned.source_metadata:{};return typeof meta.game_character_id==='string'&&!!gameData.characters[meta.game_character_id];})?teamMembers.filter(m=>{const owned=characters.find(c=>c.id===m.id);return isObject(owned?.source_metadata)&&gameData.characters[String(owned.source_metadata.game_character_id)]?.path?.toLowerCase()==='elation';}).length:undefined}/>}
               <div className="studio-combat-sources">
                 <strong>Applied combat effects</strong>
                 {combatResult?.effects.length?combatResult.effects.map((effect,i)=><div key={i}>{effect.source}: {effect.stat} {effect.value>0?'+':''}{effect.value}</div>):<p>No scenario bonuses enabled. Combat and sheet stats match.</p>}

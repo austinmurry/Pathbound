@@ -7,7 +7,7 @@
 import type {GameData} from './hsrStats';
 import type {DamageScenario} from './damagePreview';
 import type {Trigger} from './combatAdapter';
-export type MechanicId='tb8009Ultimate'|'tb8010Ultimate'|'pearlSkill'|'pearlRepellency'|'sw999EnhancedBasic'|'sw999Loot'|'waveflairFervor'|'sparxieUltimate'|
+export type MechanicId='pearlElationSkill'|'sw999ElationSkill'|'tb8009Ultimate'|'tb8010Ultimate'|'pearlSkill'|'pearlRepellency'|'sw999EnhancedBasic'|'sw999Loot'|'waveflairFervor'|'sparxieUltimate'|
   'evanesciaUltimate'|'evanesciaFox'|'evanesciaElation'|
   'ahaUltimate'|'yaoGreatBoon'|'kafkaSkill'|'kafkaUltimate'|
   'blackSwanArcana'|'hysilensZone'|'evanesciaBasic'|'evanesciaSkill'|'evanesciaElationSkill'|'yaoBasic'|'yaoElationSkill'|'ahaBasic'|'ahaSkill'|'ahaElationSkill'|"sparxieBasic"|"sparxieEnhanced"|"sparxieElationSkill"|"pearlBasic"|"pearlWave"|"pearlNight"|"sw999Basic"|"sw999Skill"|"sw999EnhancedElation"|"waveflairBasic"|"waveflairSkill"|"waveflairUltimate"|"waveflairElationSkill"|"waveflairEnhancedElation"|"tb8009Basic"|"tb8009Skill"|"tb8009ElationSkill"|"tb8010Basic"|"tb8010Skill"|"tb8010ElationSkill";
@@ -251,6 +251,8 @@ export const MECHANIC_TEMPLATES:readonly MechanicTemplate[]=[
   ...INDEXED_ACTIONS,
   {id:'tb8009Ultimate',characterId:'8009',skillId:'800903',title:'Elation Trailblazer · targeted Ultimate',description:'Selected ally buff and explicit triggered Elation Skill.'},
   {id:'tb8010Ultimate',characterId:'8010',skillId:'801003',title:'Elation Trailblazer · targeted Ultimate',description:'Selected ally buff and explicit triggered Elation Skill.'},
+  {id:'pearlElationSkill',characterId:'1503',skillId:'150320',title:'Pearl · Next-attack Elation',description:'One explicit eligible teammate attack after Pearl’s Elation Skill.'},
+  {id:'sw999ElationSkill',characterId:'1506',skillId:'150620',title:'Silver Wolf LV.999 · Regular Elation Skill',description:'Hidden MMR gain only; no damage.'},
   {id:'pearlSkill',characterId:'1503',skillId:'150302',title:'Pearl · Skill healing',description:'Healing for each ally; lowest-HP ally receives another instance.'},
   {id:'pearlRepellency',characterId:'1503',skillId:'150304',title:'Pearl · Repellency',description:'Explicit incoming damage and Certified Banger resource scenario.'},
   {id:'sw999EnhancedBasic',characterId:'1506',skillId:'150608',title:'Silver Wolf LV.999 · Godmode enhanced Basic',description:'All random bounces assigned to inspected enemy; loot excluded.'},
@@ -276,7 +278,7 @@ export const MECHANIC_TEMPLATES:readonly MechanicTemplate[]=[
   {id:'hysilensZone',characterId:'1410',title:'Hysilens · Ultimate Zone DoT triggers',skillId:'141003',description:'One Physical DoT proc per eligible Zone trigger; limited by the skill trigger cap.'}
 ];
 export type MechanicSettings={
-  allyUnitId?:string;allyHasElation?:boolean;allySkillCoefficient?:number;allySkillHits?:number;allySkillLevel?:number;
+  allyUnitId?:string;allySkillVariant?:'regular'|'enhanced';allyHasElation?:boolean;allySkillCoefficient?:number;allySkillHits?:number;allySkillLevel?:number;
   incomingDamage?:number;lowHp?:boolean;lootSword?:boolean;godmode?:boolean;archetypeElation?:number;
   farming?:number;allyElement?:MechanicEvent['element'];allyElation?:number;allyCritRate?:number;allyCritDamage?:number;hiddenMMR?:number;foxVulnerability?:boolean;
   certifiedBanger:boolean;
@@ -332,6 +334,7 @@ export function sanitizeMechanicSettings(value:unknown):MechanicSettings{
   result.hiddenMMR=typeof v.hiddenMMR==='number'&&valid(v.hiddenMMR)?clamp(v.hiddenMMR,0,300):0;
   result.foxVulnerability=v.foxVulnerability===true;
   if(typeof v.allyUnitId==='string'&&v.allyUnitId.length<=128)result.allyUnitId=v.allyUnitId;
+  result.allySkillVariant=v.allySkillVariant==='enhanced'?'enhanced':'regular';
   result.allyHasElation=v.allyHasElation===true;
   if(typeof v.allySkillCoefficient==='number'&&valid(v.allySkillCoefficient))result.allySkillCoefficient=clamp(v.allySkillCoefficient,0,100000);
   result.allySkillHits=typeof v.allySkillHits==='number'&&valid(v.allySkillHits)?clamp(Math.floor(v.allySkillHits),1,100):1;
@@ -358,6 +361,8 @@ export function buildMechanicSequence(input:{
   skills:GameData['character_skills'];settings:MechanicSettings;
   majorTraceParams?:Readonly<Record<string,readonly number[]>>;
   teammateProfiles?:Readonly<Record<string,TeammateProfile>>;
+  elationTeamCount?:number;
+  activeEnemyEffects?:readonly import('./damagePreview').DamageEffect[];
 }):MechanicSequence|null{
   const template=MECHANIC_TEMPLATES.find(x=>x.id===input.mechanicId&&x.characterId===input.characterId);
   if(!template)return null;
@@ -435,17 +440,36 @@ export function buildMechanicSequence(input:{
       out.state.push({label:'Target Certified Banger gained',value:p[3]},{label:'Triggered skill fixed Punchline',value:p[4]});
       if(ally){
         const ids:Record<string,MechanicId>={'1501':'sparxieElationSkill','1502':'yaoElationSkill','1505':'evanesciaElationSkill','1513':'waveflairElationSkill','8009':'tb8009ElationSkill','8010':'tb8010ElationSkill','1511':'ahaElationSkill'};
-        const id=ids[ally.characterId];
+        const id=ally.characterId==='1506'?(settings.allySkillVariant==='enhanced'?'sw999EnhancedElation':'sw999ElationSkill'):ally.characterId==='1513'&&settings.allySkillVariant==='enhanced'?'waveflairEnhancedElation':ids[ally.characterId];
+        if(ally.characterId==='1503'){out.notes.push('Pearl grants a next-attack effect, not immediate damage. Evaluate Pearl’s Next-attack Elation separately.');break;}
         if(!id){out.notes.push('Automatic triggered Elation Skill unavailable for '+ally.name+'; no manual coefficient substituted.');break;}
         const nested=buildMechanicSequence({mechanicId:id,characterId:ally.characterId,traceLevels:ally.traceLevels,skills:input.skills,settings:{...ally.settings,enableAbility:true,punchline:p[4],enemyCount:settings.enemyCount,instantDamage:0},majorTraceParams:ally.majorTraceParams});
         const cd=ally.stats.find(x=>x.stat==='CRIT DMG')?.value;
         if(!nested||cd===undefined||!Number.isFinite(cd)){out.notes.push('Missing ally action or CRIT DMG; damage unavailable.');break;}
-        for(const event of nested.events.filter(e=>e.kind==='elation'))out.events.push({...event,label:ally.name+' · '+event.label,order:out.events.length,attackerUnitId:ally.id,pointsOverride:p[4],critDamageOverride:cd+p[0]*100});
+        const woe=ally.characterId==='1502'?lookupSkillLevel(ally.traceLevels,'150220',input.skills)?.params[2]:undefined;
+        const woeActive=input.activeEnemyEffects?.some(e=>e.kind==='vulnerability'&&e.source.includes('Let Thy Fortune Burst in Flames'))??false;
+        for(const event of nested.events.filter(e=>e.kind==='elation'))out.events.push({...event,label:ally.name+' · '+event.label,order:out.events.length,attackerUnitId:ally.id,pointsOverride:p[4],critDamageOverride:cd+p[0]*100,...(woe!==undefined&&!woeActive?{vulnerabilityBonus:woe*100}:{})});
+        if(nested.state)out.state.push(...nested.state);
         out.notes.push(...nested.notes,'Triggered skill uses '+ally.name+'’s own recorded action and pre-Ultimate stats. Aha Instant tally and other subsequent triggers excluded.');
       }else if(settings.allyElement&&settings.allyElation!==undefined&&settings.allyCritRate!==undefined&&settings.allyCritDamage!==undefined&&settings.allySkillCoefficient!==undefined){
         add('Selected ally · triggered Elation Skill (manual coefficient)','elation',settings.allySkillCoefficient/100,settings.allyElement,'none',settings.allySkillHits??1,{pointsOverride:p[4],elationOverride:settings.allyElation,critRateOverride:settings.allyCritRate,critDamageOverride:settings.allyCritDamage+p[0]*100,manualAllyProfile:true});
       }else out.notes.push('Supply ally element, Elation, CRIT stats and per-hit Elation Skill coefficient to calculate triggered damage. Ally profile and coefficient are manual; use pre-buff CRIT DMG.');
       out.notes.push('Targeted buff and Crowd Control dispel; action scheduling and ascended innate trace not modeled.');
+      break;
+    }
+    case 'sw999ElationSkill':
+      if(valid(p[0])&&p[0]>=0)out.state=[{label:'Hidden MMR gained',value:p[0]}];
+      else out.notes.push('Hidden MMR coefficient unavailable.');
+      break;
+    case 'pearlElationSkill':{
+      const ally=settings.allyUnitId?input.teammateProfiles?.[settings.allyUnitId]:undefined;
+      const count=input.elationTeamCount;
+      if(!ally||ally.id!==settings.allyUnitId){out.notes.push('Select an available owned teammate profile. No damage substituted.');break;}
+      if(typeof count!=='number'||!Number.isInteger(count)||count<1){out.notes.push('Complete linked team composition is required to resolve Pearl’s coefficient.');break;}
+      const coefficient=p[Math.min(4,count)-1];
+      if(!valid(coefficient)||coefficient<0){out.notes.push('Pearl next-attack coefficient unavailable.');break;}
+      add('Pearl · '+ally.name+' next attack','elation',coefficient,ally.element,'none',1,{attackerUnitId:ally.id,usingBanger:false});
+      out.notes.push('One explicitly triggered next-attack instance, using the ally profile and entered team Punchline. Consumption and exact resource sampling remain scenario assumptions; no recursive attack.');
       break;
     }
     case 'pearlSkill':

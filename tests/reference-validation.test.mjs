@@ -268,3 +268,29 @@ test('Trailblazer automatic trigger uses ally recorded multi-hit skill, fixed po
  assert.deepEqual(seq.events.map(e=>e.count),[1,5]);
  assert.ok(seq.events.every(e=>e.attackerUnitId==='yao'&&e.pointsOverride===20&&e.critDamageOverride===170&&e.source.characterId==='1502'));
 });
+
+test('Pearl next attack uses team size coefficient and inherited ally profile, not Pearl stats',()=>{
+ const settings={...DEFAULT_MECHANIC_SETTINGS,enableAbility:true,allyUnitId:'ally',punchline:20};
+ const ally={id:'ally',name:'Ally',characterId:'1505',element:'Physical',path:'Elation',level:80,stats:[{stat:'Elation',value:200},{stat:'CRIT Rate',value:50},{stat:'CRIT DMG',value:100}],baseStats:[],traceLevels:{},majorTraceParams:{},damageEffects:[],settings};
+ const input={mechanicId:'pearlElationSkill',characterId:'1503',skills:{'150320':{params:[[.1,.15,.2,.4]]}},traceLevels:{'150320':1},settings,teammateProfiles:{ally}};
+ for(const [n,coefficient] of [[1,10],[2,15],[3,20],[4,40],[5,40]]){
+  const seq=buildMechanicSequence({...input,elationTeamCount:n});
+  assert.equal(seq.events[0].coefficient,coefficient);
+  assert.equal(seq.events[0].attackerUnitId,'ally');
+  const enemy={...DEFAULT_DAMAGE_SCENARIO,attackerLevel:80,enemyLevel:80,enemyRes:0,defReduction:0,defIgnore:0,resPen:0,vulnerability:0,broken:false};
+  const result=evaluateMechanicSequence({sequence:seq,stats:[{stat:'Elation',value:900}],enemy,settings,attackerProfiles:{ally}});
+  const expected=7535.107*(coefficient/100)*3*(1+100/260)*.5*.9*1.5;
+  assert.ok(Math.abs(result.inspectedTotal-expected)<.011);
+ }
+ assert.equal(buildMechanicSequence(input).events.length,0);
+ assert.equal(buildMechanicSequence({...input,elationTeamCount:4,teammateProfiles:{}}).events.length,0);
+});
+test('Silver Wolf regular Elation Skill produces resource state, enhanced skill uses actual hit count',()=>{
+ const settings={...DEFAULT_MECHANIC_SETTINGS,enableAbility:true};
+ const skills={'150620':{params:[[15]]},'150621':{params:[[.9,6]]}};
+ const input={characterId:'1506',skills,traceLevels:{'150620':1,'150621':1},settings};
+ const regular=buildMechanicSequence({...input,mechanicId:'sw999ElationSkill'});
+ assert.equal(regular.events.length,0);assert.equal(regular.state[0].value,15);
+ const enhanced=buildMechanicSequence({...input,mechanicId:'sw999EnhancedElation'});
+ assert.equal(enhanced.events[0].count,6);assert.equal(enhanced.events[0].coefficient,90);
+});
