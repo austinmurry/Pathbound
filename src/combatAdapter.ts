@@ -109,3 +109,61 @@ export function readActiveEffects(active:readonly ActiveEffect[],currentStats:Re
     return evaluateEffect(a.definition,{...a.input,stacks:a.stacks,sourceStats:currentStats[a.input.sourceUnitId]??a.input.sourceStats});
   });
 }
+
+/** An action packet is an ordered group of identical damage instances.
+ * Target and damage family are machine-readable; labels never affect routing.
+ * Repeated hits are grouped only when their modifiers and target are identical.
+ */
+export type ActionDamageKind='direct'|'dot'|'detonation'|'elation';
+export type ActionTarget='inspected'|'adjacent';
+export type ActionSource={characterId:string;formId:string;abilityId:string;actionId:string;level:number};
+export type ActionPacket={
+  label:string;kind:ActionDamageKind;coefficient:number;count:number;
+  element:'Physical'|'Fire'|'Ice'|'Lightning'|'Wind'|'Quantum'|'Imaginary';
+  scalingStat:'ATK'|'HP'|'DEF'|'none';target:ActionTarget;
+  order?:number;source?:ActionSource;trigger?:Trigger;
+  defIgnoreBonus?:number;isFollowUp?:boolean;usingBanger?:boolean;
+};
+export type ActionDiagnostic={order:number;label:string;status:'invalid'|'unsupported';reason:string};
+export function validateActionPacket(p:ActionPacket):string|null{
+  if(!p.label||!['direct','dot','detonation','elation'].includes(p.kind))return 'Unknown damage family.';
+  if(!['inspected','adjacent'].includes(p.target))return 'Explicit target is required.';
+  if(!finite(p.coefficient)||p.coefficient<0||p.coefficient>100000||!boundedInt(p.count,1,100))return 'Invalid coefficient or hit count.';
+  if(!['Physical','Fire','Ice','Lightning','Wind','Quantum','Imaginary'].includes(p.element))return 'Unknown element.';
+  if(!(['direct','dot'].includes(p.kind)?['ATK','HP','DEF'].includes(p.scalingStat):p.scalingStat==='none'))return 'Scaling stat does not match damage family.';
+  if(p.defIgnoreBonus!==undefined&&!validAmount(p.defIgnoreBonus))return 'Invalid DEF ignore.';
+  if(p.order!==undefined&&!boundedInt(p.order,0,100000))return 'Invalid action order.';
+  if(p.source&&(!p.source.characterId||!p.source.formId||!p.source.abilityId||!p.source.actionId||!boundedInt(p.source.level,1,100)))return 'Invalid action source.';
+  return null;
+}
+export type RoutedDamageModifier={kind:DamageEffectKind;value:number;source:string;target:'self'|'enemy';
+  targetId?:ActionTarget;damageKinds?:readonly ActionDamageKind[];followUpOnly?:boolean};
+export function routeDamageModifiers(modifiers:readonly RoutedDamageModifier[],packet:ActionPacket):{effects:RoutedDamageModifier[];warnings:string[]}{
+  const effects:RoutedDamageModifier[]=[],warnings:string[]=[];
+  for(const e of modifiers){
+    if(!['dmgBonus','defReduction','defIgnore','resPen','vulnerability'].includes(e.kind)||!finite(e.value)||Math.abs(e.value)>10000||!['self','enemy'].includes(e.target)||
+      (e.targetId!==undefined&&!['inspected','adjacent'].includes(e.targetId))||
+      (e.damageKinds!==undefined&&(!Array.isArray(e.damageKinds)||e.damageKinds.some(k=>!['direct','dot','detonation','elation'].includes(k))))){
+      warnings.push('Invalid damage modifier excluded: '+e.source);continue;
+    }
+    // Detonation inputs already include mitigation and all original modifiers.
+    if(packet.kind==='detonation'||(packet.kind==='elation'&&e.kind==='dmgBonus'))continue;
+    if(e.damageKinds&&!e.damageKinds.includes(packet.kind))continue;
+    if(e.followUpOnly&&!packet.isFollowUp)continue;
+    // An enemy debuff without target identity is only known on the inspected enemy.
+    if(e.target==='enemy'&&(e.targetId??'inspected')!==packet.target)continue;
+    if(e.target==='self'&&e.targetId&&e.targetId!==packet.target)continue;
+    effects.push(e);
+  }
+  return {effects,warnings};
+}
+export function prepareActionPackets(packets:readonly ActionPacket[]):{packets:ActionPacket[];diagnostics:ActionDiagnostic[]}{
+  const prepared:ActionPacket[]=[],diagnostics:ActionDiagnostic[]=[];
+  packets.forEach((packet,index)=>{
+    const p={...packet,order:packet.order??index};
+    const error=validateActionPacket(p);
+    if(error)diagnostics.push({order:index,label:packet.label,status:'invalid',reason:error});
+    else prepared.push(p);
+  });
+  return {packets:prepared.sort((a,b)=>(a.order??0)-(b.order??0)),diagnostics};
+}

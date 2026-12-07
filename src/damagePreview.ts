@@ -6,7 +6,7 @@
  */
 export type DamageStat={stat:string;value:number};
 export type DamageEffectKind='dmgBonus'|'defReduction'|'defIgnore'|'resPen'|'vulnerability';
-export type DamageEffect={kind:DamageEffectKind;value:number;source:string;target:'self'|'enemy'};
+export type DamageEffect={kind:DamageEffectKind;value:number;source:string;target:'self'|'enemy';targetId?:'inspected'|'adjacent';damageKinds?:readonly ('direct'|'dot'|'detonation'|'elation')[];followUpOnly?:boolean};
 export type DamageScenario={
   attackerLevel:number;
   enemyLevel:number;

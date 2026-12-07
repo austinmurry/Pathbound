@@ -6,6 +6,7 @@
  */
 import type {GameData} from './hsrStats';
 import type {DamageScenario} from './damagePreview';
+import type {Trigger} from './combatAdapter';
 export type MechanicId=
   'evanesciaUltimate'|'evanesciaFox'|'evanesciaElation'|
   'ahaUltimate'|'yaoGreatBoon'|'kafkaSkill'|'kafkaUltimate'|
@@ -46,17 +47,7 @@ export const DEFAULT_MECHANIC_SETTINGS:MechanicSettings={
   arcanaStacks:1,epiphany:false,adjacentTargets:0,zoneTriggers:0,
   enableAbility:false
 };
-export type MechanicEvent={
-  label:string;
-  kind:'direct'|'dot'|'detonation'|'elation';
-  coefficient:number; // displayed percentage for direct/DoT/Elation; detonation is percent of a post-mitigation tick
-  count:number; // number of identical instances on the inspected enemy
-  element:DamageScenario['element'];
-  scalingStat:'ATK'|'HP'|'DEF'|'none';
-  defIgnoreBonus?:number;
-  isFollowUp?:boolean;
-  usingBanger?:boolean;
-};
+export type MechanicEvent=import('./combatAdapter').ActionPacket;
 export type MechanicSequence={
   title:string;events:MechanicEvent[];notes:string[];
   nextArcanaStacks?:number;
@@ -97,19 +88,25 @@ export function buildMechanicSequence(input:{
   if(!skill)return {title:template.title,events:[],notes:['Record the actual '+template.title+' skill level in Character Progression. Unrecorded levels are not assumed.']};
   const p=skill.params,settings=sanitizeMechanicSettings(input.settings);
   const out:MechanicSequence={title:template.title,events:[],notes:['Using '+template.skillId+' at recorded Lv '+skill.level+'. '+template.description]};
+  const trigger:Trigger=template.id==='blackSwanArcana'?'dot_tick':template.id==='evanesciaFox'?'follow_up':template.id==='yaoGreatBoon'||template.id==='hysilensZone'?'attack':template.id.endsWith('Ultimate')?'ultimate':'skill';
   const add=(label:string,kind:MechanicEvent['kind'],param:number,element:MechanicEvent['element'],scaling:MechanicEvent['scalingStat'],count=1,other:Partial<MechanicEvent>={})=>{
-    if(!valid(param)||param<0||count<1)return;
-    out.events.push({label,kind,coefficient:Math.round(param*10000)/100,count,element,scalingStat:scaling,...other});
+    if(!valid(param)||param<0||!Number.isInteger(count)||count<1){
+      out.notes.push(label+': invalid or missing coefficient/hit count; instance unavailable.');return;
+    }
+    out.events.push({label,kind,coefficient:Math.round(param*10000)/100,count,element,scalingStat:scaling,
+      target:'inspected',order:out.events.length,trigger,
+      source:{characterId:template.characterId,formId:template.characterId,abilityId:template.skillId,actionId:template.id,level:skill.level},...other});
   };
   if(!settings.enableAbility){out.notes.push('Activation is off; no damage is applied.');return out;}
   switch(template.id){
     case 'evanesciaUltimate':
       add('Ultimate · area hit on inspected target','direct',p[0],'Physical','ATK');
-      add('Ultimate · random-target hits (all assigned to inspected target)','direct',p[2],'Physical','ATK',p[1]||5);
+      add('Ultimate · random-target hits (all assigned to inspected target)','direct',p[2],'Physical','ATK',p[1]);
       out.notes.push('Actual target allocation is random: this is an all-five-hits-land-here scenario, not a guaranteed outcome.');
       break;
     case 'evanesciaFox':
-      if(settings.energyAccumulated<Number(p[2]))out.notes.push('Master Fox does not trigger until '+p[2]+' accumulated Energy.');
+      if(!valid(p[2])||p[2]<=0)out.notes.push('Master Fox trigger threshold unavailable.');
+      else if(settings.energyAccumulated<Number(p[2]))out.notes.push('Master Fox does not trigger until '+p[2]+' accumulated Energy.');
       else add('Master Fox · follow-up area hit','direct',p[0],'Physical','ATK',1,{isFollowUp:true});
       break;
     case 'evanesciaElation':
@@ -118,7 +115,7 @@ export function buildMechanicSequence(input:{
       break;
     case 'ahaUltimate':
       add('Ultimate · area Elation hit','elation',p[1],'Quantum','none',1,{usingBanger:false});
-      add('Ultimate · random-target Elation hits (all on inspected target)','elation',p[3],'Quantum','none',p[2]||5,{usingBanger:false});
+      add('Ultimate · random-target Elation hits (all on inspected target)','elation',p[3],'Quantum','none',p[2],{usingBanger:false});
       out.notes.push('Random hits are not guaranteed to strike the inspected enemy.');
       break;
     case 'yaoGreatBoon':
@@ -138,17 +135,20 @@ export function buildMechanicSequence(input:{
       out.notes.push('The Shock detonation uses the Ultimate-applied Shock coefficient at the recorded level; other active DoTs are not assumed.');
       break;
     case 'blackSwanArcana':{
-      const stacks=clamp(settings.arcanaStacks,1,p[7]||50);
+      if(![p[0],p[2],p[3],p[4],p[5],p[6],p[7]].every(valid)||!Number.isInteger(p[7])||p[7]<1){out.notes.push('Arcana coefficients or stack limit unavailable.');break;}
+      const stacks=clamp(settings.arcanaStacks,1,p[7]);
       const tick=p[0]+Math.max(0,stacks-1)*p[2];
       add('Arcana · main start-of-turn Wind DoT','dot',tick,'Wind','ATK',1,{defIgnoreBonus:stacks>=p[5]?p[6]*100:0});
-      if(stacks>=p[3]&&settings.adjacentTargets>0)add('Arcana · each adjacent enemy','dot',p[4],'Wind','ATK',settings.adjacentTargets,{defIgnoreBonus:stacks>=p[5]?p[6]*100:0});
+      if(stacks>=p[3]&&settings.adjacentTargets>0)add('Arcana · each adjacent enemy','dot',p[4],'Wind','ATK',Math.min(2,settings.adjacentTargets),{target:'adjacent',defIgnoreBonus:stacks>=p[5]?p[6]*100:0});
       out.nextArcanaStacks=settings.epiphany?stacks:1;
       out.notes.push('Arcana target stacks '+stacks+' → '+out.nextArcanaStacks+' after the start-of-turn tick.'+(stacks>=p[5]?' DEF ignore is active.':''));
       out.notes.push('Adjacent-target splashes are counted as separate targets; they are not damage dealt to the main enemy.');
       break;
     }
     case 'hysilensZone':{
-      const count=Math.min(settings.zoneTriggers,p[4]||8);
+      if(!Number.isInteger(p[4])||p[4]<1){out.notes.push('Zone trigger cap unavailable.');break;}
+      const count=Math.min(settings.zoneTriggers,p[4]);
+      if(count===0){out.notes.push('No eligible Zone triggers supplied.');break;}
       add('Zone · Physical DoT on inspected enemy','dot',p[3],'Physical','ATK',count);
       out.notes.push('Zone trigger count is user-specified and capped at '+p[4]+'. Timing, DoT application chance and separate statuses are not automatically simulated.');
       break;

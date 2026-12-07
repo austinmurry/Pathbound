@@ -72,3 +72,19 @@ test('scenario values are bounded and invalid numbers rejected',()=>{
  assert.equal(x.certifiedBanger,true);
  assert.equal(x.zoneTriggers,100);
 });
+
+test('action packets carry explicit stable provenance, order and target',()=>{
+ const seq=t('blackSwanArcana','1307',{arcanaStacks:7,adjacentTargets:2});
+ assert.deepEqual(seq.events.map(e=>e.target),['inspected','adjacent']);
+ assert.deepEqual(seq.events.map(e=>e.order),[0,1]);
+ assert.equal(seq.events[0].source.abilityId,'130704');
+ assert.equal(seq.events[0].source.formId,'1307');
+ assert.equal(seq.events[0].source.level,10);
+ assert.equal(seq.events[0].trigger,'dot_tick');
+});
+test('missing indexed hit counts and caps do not create default damage',()=>{
+ const build=(id,c,skill,p)=>buildMechanicSequence({mechanicId:id,characterId:c,skills:{[skill]:{params:[p]}},traceLevels:{[skill]:1},settings:{...DEFAULT_MECHANIC_SETTINGS,enableAbility:true,zoneTriggers:8,energyAccumulated:240}});
+ assert.equal(build('evanesciaUltimate','1505','150503',[1.6,undefined,1.2]).events.length,1);
+ assert.equal(build('evanesciaFox','1505','150504',[1]).events.length,0);
+ assert.equal(build('hysilensZone','1410','141003',[2,3,.25,.8]).events.length,0);
+});

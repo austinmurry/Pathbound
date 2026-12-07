@@ -9,7 +9,7 @@ const toModule=(file)=>{
 };
 const direct=toModule('damagePreview'),special=toModule('specialDamage'),elation=toModule('elationDamage');
 let simulator=toModule('mechanicSimulator').js;
-for(const [path,url] of [['damagePreview',direct.url],['specialDamage',special.url],['elationDamage',elation.url]]){
+for(const [path,url] of [['damagePreview',direct.url],['specialDamage',special.url],['elationDamage',elation.url],['combatAdapter',toModule('combatAdapter').url]]){
   simulator=simulator.replace(new RegExp('from [\'"]\\./'+path+'[\'"]','g'),'from '+JSON.stringify(url));
 }
 const {evaluateMechanicSequence}=await import('data:text/javascript;base64,'+Buffer.from(simulator).toString('base64'));
@@ -18,8 +18,8 @@ const enemy={attackerLevel:80,enemyLevel:80,enemyRes:0,defReduction:0,defIgnore:
 const settings={certifiedBanger:true,certifiedBangerPoints:0,punchline:0,merrymakeBonus:0,energyAccumulated:240,skillPointSpent:false,dotTickDamage:1000,dotCount:3,arcanaStacks:7,epiphany:false,adjacentTargets:2,zoneTriggers:0,enableAbility:true};
 test('six-hit Evanescia Ultimate totals one inspected-enemy area hit and five random target hits only under explicit scenario',()=>{
  const sequence={title:'Ultimate',events:[
-  {kind:'direct',coefficient:160,count:1,label:'area',element:'Physical',scalingStat:'ATK'},
-  {kind:'direct',coefficient:120,count:5,label:'random',element:'Physical',scalingStat:'ATK'}
+  {kind:'direct',coefficient:160,count:1,label:'area',element:'Physical',target:'inspected',scalingStat:'ATK'},
+  {kind:'direct',coefficient:120,count:5,label:'random',element:'Physical',target:'inspected',scalingStat:'ATK'}
  ],notes:[]};
  const result=evaluateMechanicSequence({sequence,stats,enemy,settings});
  assert.equal(result.rows.length,2);
@@ -28,7 +28,7 @@ test('six-hit Evanescia Ultimate totals one inspected-enemy area hit and five ra
 });
 test('Kafka detonations do not reapply enemy mitigation to already-mitigated DoT ticks',()=>{
  const sequence={title:'Kafka',events:[
-  {kind:'detonation',coefficient:75,count:3,label:'detonation',element:'Lightning',scalingStat:'none'}
+  {kind:'detonation',coefficient:75,count:3,label:'detonation',element:'Lightning',target:'inspected',scalingStat:'none'}
  ],notes:[]};
  const result=evaluateMechanicSequence({sequence,stats,enemy:{...enemy,enemyRes:90,defReduction:0},settings});
  assert.equal(result.inspectedTotal,2250);
@@ -36,8 +36,8 @@ test('Kafka detonations do not reapply enemy mitigation to already-mitigated DoT
 });
 test('Black Swan adjacent damage is reported separately and 7-stack DEF ignore changes main tick',()=>{
  const sequence={title:'Arcana',events:[
-  {kind:'dot',coefficient:312,count:1,label:'Arcana main',element:'Wind',scalingStat:'ATK',defIgnoreBonus:20},
-  {kind:'dot',coefficient:180,count:2,label:'Arcana · each adjacent enemy',element:'Wind',scalingStat:'ATK',defIgnoreBonus:20}
+  {kind:'dot',coefficient:312,count:1,label:'Arcana main',element:'Wind',target:'inspected',scalingStat:'ATK',defIgnoreBonus:20},
+  {kind:'dot',coefficient:180,count:2,label:'Renamed splash',element:'Wind',target:'adjacent',scalingStat:'ATK',defIgnoreBonus:20}
  ],notes:[]};
  const result=evaluateMechanicSequence({sequence,stats,enemy,settings});
  assert.equal(result.inspectedTotal,3120);
@@ -45,9 +45,47 @@ test('Black Swan adjacent damage is reported separately and 7-stack DEF ignore c
  assert.equal(result.rows[0].crit,null);
 });
 test('Elation event ignores 500% ordinary Physical DMG bonus and uses a separate crit formula',()=>{
- const sequence={title:'Yao Great Boon',events:[{kind:'elation',coefficient:20,count:2,label:'Great Boon',element:'Physical',scalingStat:'none',usingBanger:true}],notes:[]};
+ const sequence={title:'Yao Great Boon',events:[{kind:'elation',coefficient:20,count:2,label:'Great Boon',element:'Physical',target:'inspected',scalingStat:'none',usingBanger:true}],notes:[]};
  const a=evaluateMechanicSequence({sequence,stats,enemy,settings});
  const b=evaluateMechanicSequence({sequence,stats:stats.map(x=>x.stat==='Physical DMG'?{...x,value:500}:x),enemy:{...enemy,dmgBonus:200},settings});
  assert.equal(a.inspectedTotal,b.inspectedTotal);
  assert.ok(a.inspectedTotal>0);
+});
+
+test('explicit target metadata and damage family route modifiers independently of labels',()=>{
+ const sequence={title:'mixed',notes:[],events:[
+  {label:'same label',kind:'direct',coefficient:100,count:1,element:'Physical',scalingStat:'ATK',target:'inspected',order:2},
+  {label:'same label',kind:'direct',coefficient:100,count:1,element:'Physical',scalingStat:'ATK',target:'adjacent',order:1},
+  {label:'follow up',kind:'direct',coefficient:100,count:1,element:'Physical',scalingStat:'ATK',target:'inspected',isFollowUp:true,order:3}
+ ]};
+ const result=evaluateMechanicSequence({sequence,stats,enemy,settings,effects:[
+  {kind:'vulnerability',value:20,target:'enemy',source:'single enemy'},
+  {kind:'dmgBonus',value:50,target:'self',source:'follow-up bonus',followUpOnly:true}
+ ]});
+ assert.deepEqual(result.rows.map(r=>r.average),[900,1080,1620]);
+ assert.equal(result.adjacentTotal,900);
+ assert.equal(result.inspectedTotal,2700);
+});
+test('invalid packets are explicitly diagnosed, not guessed or evaluated',()=>{
+ const sequence={title:'bad',notes:[],events:[
+  {label:'bad count',kind:'direct',coefficient:100,count:1.5,element:'Physical',scalingStat:'ATK',target:'inspected'},
+  {label:'missing target',kind:'direct',coefficient:100,count:1,element:'Physical',scalingStat:'ATK'},
+  {label:'bad scaling',kind:'elation',coefficient:100,count:1,element:'Physical',scalingStat:'ATK',target:'inspected'}
+ ]};
+ const result=evaluateMechanicSequence({sequence,stats,enemy,settings});
+ assert.equal(result.rows.length,0);
+ assert.equal(result.diagnostics.length,3);
+ assert.ok(result.diagnostics.every(x=>x.status==='invalid'));
+});
+test('family-specific modifiers cannot leak into another damage category',()=>{
+ const sequence={title:'mixed',notes:[],events:[
+  {label:'direct',kind:'direct',coefficient:100,count:1,element:'Physical',scalingStat:'ATK',target:'inspected'},
+  {label:'dot',kind:'dot',coefficient:100,count:1,element:'Physical',scalingStat:'ATK',target:'inspected'},
+  {label:'detonation',kind:'detonation',coefficient:100,count:1,element:'Physical',scalingStat:'none',target:'inspected'}
+ ]};
+ const result=evaluateMechanicSequence({sequence,stats,enemy,settings,effects:[
+  {kind:'dmgBonus',value:100,target:'self',source:'DoT only',damageKinds:['dot']},
+  {kind:'resPen',value:20,target:'self',source:'direct only',damageKinds:['direct']}
+ ]});
+ assert.deepEqual(result.rows.map(r=>r.average),[1080,1800,1000]);
 });

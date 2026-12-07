@@ -9,3 +9,8 @@ The existing scenario previews now share a typed evaluator for conditional equip
 - No Supabase schema or private saved data changes. No Fribbels source copied. Numerical fixtures cover existing supported formulas and adapter mechanics, not independent full-roster parity.
 
 Next: verify CI and production build, then extend typed input/output integration to character actions, damage routing and coverage diagnostics. Phase 6C is in progress until those integrations and reference fixtures are verified.
+
+## Action and damage routing integration
+The nine existing action templates emit ordered typed packets with stable character/form, skill and level provenance and explicit inspected/adjacent targeting. The shared adapter validates packet coefficients, hit counts, scaling, damage family, and target. It routes damage modifiers by family, follow-up eligibility and explicit enemy identity; unspecified enemy debuffs default to the inspected enemy only. Detonations of already-mitigated ticks bypass new modifiers; ordinary damage bonus does not apply to Elation. Missing source counts and caps are not replaced by guessed defaults. Existing scenario calculators continue to handle their own numerical formulas. Regression fixtures cover the existing direct, follow-up, DoT, detonation, Elation and multi-hit routes. These are local regression fixtures, not independent Fribbels comparisons.
+
+The lifecycle engine is still not an automatic action scheduler; hit groups assume identical modifiers and do not model intervening state changes. Adjacent targets reuse the inspected enemy's baseline DEF/RES and other manually entered scenario values; separate enemy sheets remain outstanding. No new character kits are advertised as complete.
