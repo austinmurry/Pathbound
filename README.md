@@ -4,7 +4,7 @@ Multi-account Honkai: Star Rail build tracker and verified team combat planner.
 
 ## Project status
 
-Foundation in progress. The current single-file dashboard is preserved separately during migration. No personal game-account data belongs in the public repository.
+Phase 6 is under way: the private Supabase-backed account, team, equipment, and Build Studio workflows exist; the verified single-hit and selected character-action calculators are partial. The full HSR roster is **not** yet simulated end to end. See [Phase 6 Feasibility & Coverage Audit](docs/phase-6-coverage-audit.md) and the live Game Library → Calculation Coverage tab. No personal game-account data belongs in the public repository.
 
 ## Approved launch scope
 
@@ -14,9 +14,16 @@ Foundation in progress. The current single-file dashboard is preserved separatel
 - Suggested Builds and My Builds are separate; owned relics, traces, Light Cones, teams and progress remain account-specific.
 - Import must never overwrite existing data without explicit confirmation.
 - Duplicate Team copies only team composition/configuration, never physical relic inventory.
-- Responsive installable PWA with GitHub Pages hosting.
-- Supabase Auth and Row Level Security-protected cloud sync, with offline local caching and JSON backup.
+- Responsive GitHub Pages hosting; installable PWA and offline caching remain requirements to verify, not completed claims.
+- Supabase Auth and Row Level Security-protected cloud sync; finish offline local caching and complete JSON backups during the final hardening phase.
 - Verified sheet-stat calculations and conditional combat calculations; unsupported mechanics must be labeled unavailable, not guessed.
+
+## Phase 6 current focus
+
+- 6A: Fribbels feasibility and license audit (documented).
+- 6B: Stable IDs for all character forms and a measured reference/effect-coverage baseline (initial work implemented); catalogue freshness still to validate.
+- 6C–6H: Shared combat adapter; complete characters, Eidolons, Light Cones, relic effects and numerical cross-validation (not complete).
+- The former empty Combat Lab and Suggested Builds navigation destinations and the inert optimizer teaser are hidden until useful implementations exist. Actual cloud-backed management screens and saved data are retained.
 
 ## Tech plan
 
