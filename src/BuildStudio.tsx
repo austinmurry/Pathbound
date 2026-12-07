@@ -67,7 +67,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const [combatPresetName,setCombatPresetName]=useState('Default combat scenario');
   const [combatSavedNotice,setCombatSavedNotice]=useState('');
   const [selectedTeam,setSelectedTeam]=useState('');
-  const [abilitySelections,setAbilitySelections]=useState<Record<string,{level:number;enabled:boolean}>>({});
+  const [abilitySelections,setAbilitySelections]=useState<Record<string,Pick<TeamAbility,'level'|'enabled'|'targetUnitId'|'variant'>>>({});
   const [busy,setBusy]=useState(false);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
@@ -130,7 +130,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     setCombatPresetName(isObject(storedScenario)&&typeof storedScenario.name==='string'?storedScenario.name:'Default combat scenario');
     setSelectedTeam(isObject(storedScenario)&&typeof storedScenario.team_id==='string'?storedScenario.team_id:'');
     const entries=readTeamAbilityState(isObject(storedScenario)?storedScenario.team_abilities:undefined);
-    setAbilitySelections(Object.fromEntries(entries.map(a=>[a.id,{level:a.level,enabled:a.enabled}])));
+    setAbilitySelections(Object.fromEntries(entries.map(a=>[a.id,{level:a.level,enabled:a.enabled,targetUnitId:a.targetUnitId,variant:a.variant}])));
     setCombatSavedNotice('');
   },[selected,build?.id,storedScenario]);
 
@@ -344,7 +344,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
       damage:sanitizeDamageScenario(damageSettings),special_damage:sanitizeSpecialScenario(specialSettings),
       mechanic_id:mechanicId,mechanic_settings:sanitizeMechanicSettings(mechanicSettings),hit_profile:selectedHit,
       team_id:selectedTeam,
-      team_abilities:teamAbilities.map(a=>({casterId:a.casterId,skillId:a.skillId,level:a.level,enabled:a.enabled}))
+      team_abilities:teamAbilities.map(a=>({casterId:a.casterId,skillId:a.skillId,level:a.level,enabled:a.enabled,targetUnitId:a.targetUnitId,variant:a.variant}))
     }};
     const result=await (build?supabase.from('character_builds').update({source_metadata:updated})
       .eq('id',build.id).eq('user_id',userId).eq('game_account_id',accountId):
@@ -514,17 +514,19 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
                 {currentTeam&&!teamMembers.some(m=>m.id===selected)&&<p className="studio-warning">The selected character isn't in this team. Add them to the team before applying team buffs.</p>}
                 {currentTeam&&teamMembers.some(m=>m.id===selected)&&<>
                   <p>Choose an ability's active state and exact trace level. Levels already recorded on the support character are filled automatically. A level of “Not set” never applies a bonus.</p>
-                  {teamAbilities.filter(a=>a.casterId!==selected||a.majorTrace).map(ability=><div key={ability.id} className="studio-ability-line">
+                  {teamAbilities.filter(a=>a.casterId!==selected||a.majorTrace||['151104','150220','800903','801003','800907','801007'].includes(a.skillId)).map(ability=><div key={ability.id} className="studio-ability-line">
                     <label className="studio-ability-toggle">
-                      <input type="checkbox" checked={ability.enabled} disabled={ability.automatic} onChange={e=>setAbilitySelections(previous=>({...previous,[ability.id]:{level:ability.level,enabled:e.target.checked}}))}/>
+                      <input type="checkbox" checked={ability.enabled} disabled={ability.automatic} onChange={e=>setAbilitySelections(previous=>({...previous,[ability.id]:{level:ability.level,enabled:e.target.checked,targetUnitId:ability.targetUnitId,variant:ability.variant}}))}/>
                       <span>{ability.label}</span>
                     </label>
-                    {ability.majorTrace?<small>{ability.automatic?'Automatic · unlocked trace':'Unlocked trace · active state'}</small>:<select aria-label={ability.label+' level'} value={ability.level} onChange={e=>setAbilitySelections(previous=>({...previous,[ability.id]:{level:Number(e.target.value),enabled:ability.enabled}}))}>
+                    {ability.majorTrace?<small>{ability.automatic?'Automatic · unlocked trace':'Unlocked trace · active state'}</small>:<select aria-label={ability.label+' level'} value={ability.level} onChange={e=>setAbilitySelections(previous=>({...previous,[ability.id]:{level:Number(e.target.value),enabled:ability.enabled,targetUnitId:ability.targetUnitId,variant:ability.variant}}))}>
                       <option value={0}>Not set</option>
                       {Array.from({length:gameData?.character_skills[ability.skillId]?.params?.length||0},(_,i)=>i+1).map(l=><option key={l} value={l}>Lv {l}</option>)}
                     </select>}
+                    {['800903','801003'].includes(ability.skillId)&&<select aria-label="Designated Ultimate ally" value={ability.targetUnitId??''} onChange={e=>setAbilitySelections(previous=>({...previous,[ability.id]:{level:ability.level,enabled:ability.enabled,targetUnitId:e.target.value||undefined}}))}><option value="">Choose designated ally</option>{teamMembers.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select>}
+                    {['800907','801007'].includes(ability.skillId)&&<select aria-label="Technique outcome" value={ability.variant??''} onChange={e=>setAbilitySelections(previous=>({...previous,[ability.id]:{level:ability.level,enabled:ability.enabled,variant:e.target.value==='hearty'?'hearty':e.target.value==='irrepressible'?'irrepressible':undefined}}))}><option value="">Choose actual outcome</option><option value="hearty">Hearty Laughter</option><option value="irrepressible">Irrepressible Laughter</option></select>}
                   </div>)}
-                  {!teamAbilities.some(a=>a.casterId!==selected||a.majorTrace)&&<p>None of the currently supported teammate effects are available on this team yet.</p>}
+                  {!teamAbilities.some(a=>a.casterId!==selected||a.majorTrace||['151104','150220','800903','801003','800907','801007'].includes(a.skillId))&&<p>None of the currently supported teammate effects are available on this team yet.</p>}
                   {teamAbilities.some(a=>a.skillId==='1501103')&&<label>Current team Punchline (Sparxie trace)<input type="number" min="0" max="100000" value={mechanicSettings.punchline} onChange={e=>setMechanicSettings(old=>({...old,punchline:Math.max(0,Math.min(100000,Number(e.target.value)||0))}))}/></label>}
                   {teamEffects.warnings.map((w,i)=><p className="studio-warning" key={i}>{w}</p>)}
                   {teamEffects.otherEffects.length>0&&<div className="studio-team-damage-effects"><strong>Damage effects (outside sheet stats)</strong>

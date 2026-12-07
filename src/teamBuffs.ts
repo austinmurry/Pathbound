@@ -4,7 +4,7 @@ import type {GameData} from './hsrStats';
 import type {DamageEffect} from './damagePreview';
 
 export type TeamMember={id:string;name:string;trace_levels?:unknown;gameCharacterId?:string|null;ascension?:number|null};
-export type TeamAbility={id:string;casterId:string;casterName:string;skillId:string;label:string;level:number;enabled:boolean;needsCasterSheet:boolean;majorTrace?:boolean;automatic?:boolean;activePoints?:number};
+export type TeamAbility={id:string;casterId:string;casterName:string;skillId:string;label:string;level:number;enabled:boolean;needsCasterSheet:boolean;majorTrace?:boolean;automatic?:boolean;activePoints?:number;targetUnitId?:string;variant?:'hearty'|'irrepressible'};
 export type TeamResult={effects:CombatEffect[];damageEffects:DamageEffect[];otherEffects:{source:string;description:string}[];warnings:string[]};
 const canon=(v:string)=>{const n=v.toLowerCase().replace(/[^a-z0-9]/g,'');return n==='aha'?'aeonaha':n;};
 export const TEAM_ABILITIES=[
@@ -12,7 +12,13 @@ export const TEAM_ABILITIES=[
   {characterId:'1309',skillId:'130904',label:'Robin · Talent CRIT DMG buff',type:'robin_talent',needsCasterSheet:false},
   {characterId:'1309',skillId:'130903',label:'Robin · Ultimate Concerto ATK buff',type:'robin_ult',needsCasterSheet:true},
   {characterId:'1502',skillId:'150202',label:'Yao Guang · Skill Zone Elation buff',type:'yao_zone',needsCasterSheet:true},
-  {characterId:'1502',skillId:'150203',label:'Yao Guang · Ultimate RES PEN',type:'yao_ult',needsCasterSheet:false}
+  {characterId:'1502',skillId:'150203',label:'Yao Guang · Ultimate RES PEN',type:'yao_ult',needsCasterSheet:false},
+  {characterId:'1502',skillId:'150220',label:'Yao Guang · Woe’s Whisper active',type:'yao_woe',needsCasterSheet:false},
+  {characterId:'1511',skillId:'151104',label:'Aeon Aha · Talent CRIT DMG after Punchline threshold',type:'aha_talent',needsCasterSheet:false},
+  {characterId:'8009',skillId:'800903',label:'Elation Trailblazer · Ultimate CRIT DMG',type:'tb_ult',needsCasterSheet:false},
+  {characterId:'8010',skillId:'801003',label:'Elation Trailblazer · Ultimate CRIT DMG',type:'tb_ult',needsCasterSheet:false},
+  {characterId:'8009',skillId:'800907',label:'Elation Trailblazer · Technique Elation',type:'tb_tech',needsCasterSheet:false},
+  {characterId:'8010',skillId:'801007',label:'Elation Trailblazer · Technique Elation',type:'tb_tech',needsCasterSheet:false}
 ] as const;
 export const TEAM_TRACES=[
  {characterId:'1501',skillId:'1501103',label:'Sparxie · Punchline CRIT DMG',type:'sparxie',automatic:true},
@@ -51,7 +57,7 @@ export function getTeamAbilities(members:TeamMember[],data:GameData,saved:TeamAb
       found.push({
         id:member.id+':'+def.skillId,casterId:member.id,casterName:member.name,
         skillId:def.skillId,label:def.label,level:old?.level&&Number.isInteger(old.level)&&old.level>=1&&old.level<=max?old.level:recordedLevel(member.trace_levels,def.skillId,def.label,max),
-        enabled:old?.enabled===true,needsCasterSheet:def.needsCasterSheet
+        enabled:old?.enabled===true,needsCasterSheet:def.needsCasterSheet,targetUnitId:members.some(m=>m.id===old?.targetUnitId)?old?.targetUnitId:undefined,variant:old?.variant
       });
     }
     for(const def of TEAM_TRACES){
@@ -101,12 +107,19 @@ export function calculateTeamEffects(args:{
     if(!def){warnings.push(ability.label+': unsupported ability.');continue;}
     const source=ability.casterName+' · '+skill.name+' Lv '+ability.level;
     let formula:Formula;let channel:Channel;let recipient:Recipient='allies';
+    if(def.type==='tb_ult'&&!ability.targetUnitId){warnings.push(source+': select the designated ally.');continue;}
+    if(def.type==='tb_ult'&&ability.targetUnitId!==targetId)continue;
+    if(def.type==='tb_tech'&&!ability.variant){warnings.push(source+': select the actual Technique outcome.');continue;}
     switch(def.type){
       case 'huohuo_ult': formula={kind:'coefficient',index:1,multiplier:100};channel={kind:'stat',stat:'ATK%'};recipient='other_allies';break;
       case 'robin_talent': formula={kind:'coefficient',index:0,multiplier:100};channel={kind:'stat',stat:'CRIT DMG'};break;
       case 'robin_ult': formula={kind:'conversion',stat:'ATK',index:0,flatIndex:2};channel={kind:'stat',stat:'ATK'};recipient='allies';break;
       case 'yao_zone': formula={kind:'conversion',stat:'Elation',index:1};channel={kind:'stat',stat:'Elation'};break;
       case 'yao_ult': formula={kind:'coefficient',index:1,multiplier:100};channel={kind:'damage',stat:'resPen'};break;
+      case 'yao_woe': formula={kind:'coefficient',index:2,multiplier:100};channel={kind:'damage',stat:'vulnerability'};break;
+      case 'aha_talent': formula={kind:'coefficient',index:8,multiplier:100};channel={kind:'stat',stat:'CRIT DMG'};break;
+      case 'tb_ult': formula={kind:'coefficient',index:0,multiplier:100};channel={kind:'stat',stat:'CRIT DMG'};break;
+      case 'tb_tech': formula={kind:'coefficient',index:ability.variant==='hearty'?0:2,multiplier:100};channel={kind:'stat',stat:'Elation'};break;
     }
     const stats=casterStats[ability.casterId];
     const definition:EffectDefinition={id:ability.id,label:source,source:{kind:'character',id:def.characterId,characterId:def.characterId,abilityId:def.skillId},
@@ -119,19 +132,19 @@ export function calculateTeamEffects(args:{
     if(result.status!=='applied')continue;
     if(channel.kind==='stat')effects.push({stat:channel.stat,value:result.value,source});
     else{
-      damageEffects.push({kind:channel.stat,value:result.value,source,target:'self'});
-      otherEffects.push({source,description:'All-Type RES PEN +'+result.value.toFixed(1)+'% (applied to direct-hit damage preview, not sheet stats)'});
+      damageEffects.push({kind:channel.stat,value:result.value,source,target:channel.stat==='vulnerability'?'enemy':'self'});
+      otherEffects.push({source,description:(channel.stat==='vulnerability'?'Enemy vulnerability':'All-Type RES PEN')+' +'+result.value.toFixed(1)+'% (damage preview, not sheet stats)'});
     }
   }
   return {effects,damageEffects,otherEffects,warnings};
 }
 export function readTeamAbilityState(input:unknown):TeamAbility[]{
   if(!Array.isArray(input))return [];
-  return input.slice(0,24).flatMap(item=>{
+  return input.slice(0,64).flatMap(item=>{
     if(!item||typeof item!=='object'||Array.isArray(item))return [];
     const obj=item as Record<string,unknown>;
     if(typeof obj.casterId!=='string'||typeof obj.skillId!=='string'||!Number.isInteger(obj.level)||![...TEAM_ABILITIES,...TEAM_TRACES].some(x=>x.skillId===obj.skillId))return [];
-    return [{id:obj.casterId+':'+obj.skillId,casterId:obj.casterId,casterName:'',skillId:obj.skillId,label:'',level:Number(obj.level),enabled:obj.enabled===true,needsCasterSheet:false}];
+    return [{id:obj.casterId+':'+obj.skillId,casterId:obj.casterId,casterName:'',skillId:obj.skillId,label:'',level:Number(obj.level),enabled:obj.enabled===true,needsCasterSheet:false,targetUnitId:typeof obj.targetUnitId==='string'?obj.targetUnitId:undefined,variant:obj.variant==='hearty'||obj.variant==='irrepressible'?obj.variant:undefined}];
   });
 }
 export function resolveTeamMembers(raw:unknown,characters:TeamMember[]):TeamMember[]{

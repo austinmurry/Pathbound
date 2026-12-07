@@ -34,7 +34,7 @@ export default function MechanicsPanel(props:Props){
     if(!sequence)return null;
     const lv=Number((traceLevels as Record<string,unknown>|undefined)?.['150220']);
     const vulnerability=chosen==='yaoElationSkill'?skills['150220']?.params?.[lv-1]?.[2]:undefined;
-    const actionEffects=typeof vulnerability==='number'&&Number.isFinite(vulnerability)?[...effects,{kind:'vulnerability' as const,value:vulnerability*100,source:'Woe’s Whisper',target:'enemy' as const}]:effects;
+    const actionEffects=typeof vulnerability==='number'&&Number.isFinite(vulnerability)&&!effects.some(e=>e.kind==='vulnerability'&&e.source.includes('Let Thy Fortune Burst in Flames'))?[...effects,{kind:'vulnerability' as const,value:vulnerability*100,source:'Woe’s Whisper',target:'enemy' as const}]:effects;
     return evaluateMechanicSequence({sequence,stats,enemy,settings,effects:actionEffects,additionalElation});
   },[sequence,stats,enemy,settings,effects,additionalElation,chosen,skills,traceLevels]);
   const usesBanger=['ahaUltimate','ahaBasic','ahaSkill','evanesciaUltimate','evanesciaElation','evanesciaSkill','evanesciaFox','yaoGreatBoon','pearlNight','sw999Basic','sw999Skill','waveflairSkill','waveflairUltimate','tb8009Skill','tb8010Skill','sparxieEnhanced','sparxieUltimate','sw999EnhancedBasic','sw999Loot'].includes(chosen);

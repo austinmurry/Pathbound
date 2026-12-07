@@ -94,3 +94,16 @@ test('Elation trace team buffs require unlocked ascension and composition, with 
  assert.equal(readTeamAbilityState([{casterId:'p',skillId:'1503102',level:1,enabled:true}]).length,1);
  assert.equal(evaluate('s',getTeamAbilities(members,fixture,[],{punchline:3})).find(x=>x.stat==='CRIT DMG').value,24);
 });
+
+test('Aha threshold buff, targeted Trailblazer ultimate and explicit technique outcome, and Woe vulnerability',()=>{
+ const fixture={...data,characters:{...data.characters,'1511':{id:'1511',name:'Aeon Aha'},'8009':{id:'8009',name:'Trailblazer'}},character_skills:{...data.character_skills,'151104':{name:'Talent',params:[[1,40,1,0,20,8,1,8,.4,3,10]]},'800903':{name:'Ultimate',params:[[.5,3,.5,10,20,5]]},'800907':{name:'Technique',params:[[.3,.1,.2,.1,3]]},'150220':{name:'Let Thy Fortune Burst in Flames',params:[[1,1,.16,3,5,.2]]}}};
+ const members=[{id:'a',name:'Aha'},{id:'t',name:'Trailblazer',gameCharacterId:'8009'},{id:'y',name:'Yao Guang'}];
+ const choices=getTeamAbilities(members,fixture,[]).filter(a=>['151104','800903','800907','150220'].includes(a.skillId)).map(a=>({...a,level:1,enabled:true,targetUnitId:'a',variant:'hearty'}));
+ const evalFor=id=>calculateTeamEffects({targetId:id,abilities:choices,data:fixture,casterStats:{}});
+ assert.equal(evalFor('a').effects.filter(x=>x.stat==='CRIT DMG').reduce((s,x)=>s+x.value,0),90);
+ assert.equal(evalFor('y').effects.filter(x=>x.stat==='CRIT DMG').reduce((s,x)=>s+x.value,0),40);
+ assert.equal(evalFor('a').effects.find(x=>x.stat==='Elation').value,30);
+ assert.equal(evalFor('a').damageEffects[0].value,16);
+ assert.equal(evalFor('a').damageEffects[0].target,'enemy');
+ const missing=calculateTeamEffects({targetId:'a',abilities:choices.map(a=>({...a,targetUnitId:undefined,variant:undefined})),data:fixture,casterStats:{}});assert.equal(missing.warnings.length,2);
+});
