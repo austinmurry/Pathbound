@@ -649,3 +649,42 @@ test('ranked replay samples before enhancement consumption and does not mutate s
  assert.equal(r.timeline.filter(x=>x.kind==='hit')[2].packet.coefficient,100);
  assert.equal(r.state.ascended.evanesciaReady.e,false);assert.equal(initial.ascended.evanesciaReady.e,true);
 });
+
+test('Faces lifecycle uses Aha own turn starts, refreshes and restores normal resource balances',async()=>{
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE,advanceTeamResources,readAscendedBalances}=await import(url('elationResources'));
+ const make=(id,characterId,resources={},bangerGrants=[])=>({id,characterId,resources:{...EMPTY_RESOURCES,...resources},control:{...EMPTY_CONTROL_STATE},bangerGrants});
+ const initial={punchline:50,units:[make('a','1511',{wishpower:16}),make('p','1503',{banger:50},[{points:50,remainingTurns:null}]),make('sw','1506',{mmr:300})]};
+ const talents={a:{characterId:'1511',params:[1,40,1,0,20,8,1,8,.4,3,10]},p:{characterId:'1503',params:[.5,.6,50,.3,200]},sw:{characterId:'1506',params:[60,240,.4,.004,3,.008]}};
+ const context={rank:2,ahaUnitId:'a',params:{'1511':[.1,.6,.2],'1503':[75,.2,.2],'1506':[999,.4,.4]}};
+ const cast={kind:'ahaUltimateActivated',unitId:'a',params:[8,2,5,.6,.2,3]};
+ let state=initial;
+ const step=event=>{const result=advanceTeamResources(state,event,talents,context);assert.deepEqual(result.warnings,[]);state=result.state;return result;};
+ assert.equal(step(cast).facesTransition.kind,'activated');assert.equal(state.units[0].resources.wishpower,8);assert.equal(state.ascended.remainingTurns,3);
+ step({kind:'turnStarted',unitId:'p'});step({kind:'turnEnded',unitId:'a'});assert.equal(state.ascended.remainingTurns,3);
+ step({kind:'turnStarted',unitId:'a'});assert.equal(state.ascended.remainingTurns,2);
+ step({kind:'bangerGrant',unitId:'p',amount:25,duration:1});
+ step({kind:'bangerGrant',unitId:'sw',amount:100,duration:2});assert.equal(state.units[2].resources.mmr,340);
+ assert.equal(step(cast).facesTransition.kind,'refreshed');assert.equal(state.ascended.remainingTurns,3);assert.equal(state.units[0].resources.wishpower,0);
+ assert.equal(readAscendedBalances(state).bliss,50);
+ for(let i=0;i<2;i++)step({kind:'turnStarted',unitId:'a'});
+ assert.equal(state.ascended.remainingTurns,1);
+ assert.equal(step({kind:'turnStarted',unitId:'a'}).facesTransition.kind,'expired');
+ assert.equal(readAscendedBalances(state),null);assert.equal(state.punchline,50);assert.equal(state.units[1].resources.banger,50);assert.equal(state.units[2].resources.mmr,300);
+ assert.ok(advanceTeamResources(state,cast,talents,context).warnings.length);
+ assert.equal(initial.units[0].resources.wishpower,16);
+});
+test('ranked Aha Ultimate activates Faces before its damage and rejects unaffordable cast',async()=>{
+ const resources=url('elationResources');
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence'),resourceActionBuilder:url('resourceActionBuilder',{mechanicSequences:url('mechanicSequences')})}));
+ const initial={punchline:20,units:[{id:'a',characterId:'1511',resources:{...EMPTY_RESOURCES,wishpower:8},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]}]};
+ const talents={a:{characterId:'1511',params:[1,40,1,0,20,8,1,8,.4,3,10]}};
+ const context={rank:1,ahaUnitId:'a',params:{'1511':[.1,.3,.12]}};
+ const profile={id:'a',name:'Aha',characterId:'1511',path:'Elation',element:'Quantum',level:80,stats:[],baseStats:[],majorTraceParams:{},damageEffects:[],traceLevels:{'151103':1},settings:DEFAULT_MECHANIC_SETTINGS};
+ const ranked={profiles:{a:profile},skills:{'151103':{params:[[8,2,5,.6,.2,3]]},'151129':{params:[[.1,.3,.12]]}}};
+ const action={kind:'rankedAction',unitId:'a',mechanicId:'ahaUltimate',enemyId:'boss'};
+ const r=replayResourceEffects(initial,[action,action],talents,[],undefined,context,ranked);
+ assert.equal(r.facesTransitions.length,1);assert.equal(r.facesTransitions[0].transition.actionAdvance,20);
+ assert.equal(r.timeline.filter(x=>x.kind==='hit').length,2);assert.equal(r.timeline[0].packet.defIgnoreBonus,30);assert.equal(r.timeline[0].packet.critRateBonus,12);
+ assert.equal(r.state.units[0].resources.wishpower,0);assert.ok(r.warnings.length);assert.equal(initial.ascended,undefined);
+});

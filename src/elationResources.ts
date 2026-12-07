@@ -113,7 +113,7 @@ export function controlResources(unit:ResourceUnit,state:ResourceControlState,ev
 /** Explicit shared ledger. No inferred baseline duration or automatic Aha turn. */
 export type BangerGrant={points:number;remainingTurns:number|null};
 export type TeamResourceUnit=ResourceUnit & {control:ResourceControlState;bangerGrants:BangerGrant[]};
-export type TeamResourceState={punchline:number;units:TeamResourceUnit[];ascended?:{rank:1|2;ahaUnitId:string;evanesciaProgress:Record<string,number>;evanesciaReady:Record<string,boolean>;overflowEnergy?:Record<string,number>;instant?:{id:string;consumed:number};closedInstants?:string[];pearlTurns?:Record<string,{id:string;banger:number;punchline:number}>;closedPearlTurns?:string[]}};
+export type TeamResourceState={punchline:number;units:TeamResourceUnit[];ascended?:{rank:1|2;ahaUnitId:string;remainingTurns?:number;evanesciaProgress:Record<string,number>;evanesciaReady:Record<string,boolean>;overflowEnergy?:Record<string,number>;instant?:{id:string;consumed:number};closedInstants?:string[];pearlTurns?:Record<string,{id:string;banger:number;punchline:number}>;closedPearlTurns?:string[]}};
 export type AscendedResourceContext={rank:1|2;ahaUnitId:string;params:Readonly<Record<string,readonly number[]>>;waveflairTraceUnits?:readonly string[];completeRoster?:boolean;elationUnitIds?:readonly string[]};
 /** Bliss and Party Trick are aliases of the existing balances while ascended, never additive pools. */
 export function readAscendedBalances(state:TeamResourceState){return state.ascended?{bliss:state.punchline,partyTrick:Object.fromEntries(state.units.map(u=>[u.id,u.resources.banger])),highestPartyTrick:Math.max(0,...state.units.map(u=>u.resources.banger))}:null;}
@@ -124,6 +124,8 @@ export type TeamResourceEvent=
  |{kind:'fixedPunchlineAction';points:number}
  |{kind:'bangerGrant';unitId:string;amount:number;duration:number|null;maxEnergy?:number}
  |{kind:'evanesciaEnergyGain';unitId:string;amount:number;duration:number;maxEnergy:number}
+ |{kind:'turnStarted';unitId:string}
+ |{kind:'ahaUltimateActivated';unitId:string;params:readonly number[]}
  |{kind:'turnEnded';unitId:string}
  |{kind:'attack';unitId:string}
  |{kind:'ahaActionCompleted';unitId:string}
@@ -134,13 +136,14 @@ export type TeamResourceEvent=
  |{kind:'ascendedInstantRefund';unitId:string;instantId:string}
  |{kind:'ascendedPearlTurnStart';unitId:string;turnId:string;bangerGained:number;punchlineGained:number}
  |{kind:'ascendedPearlTurnEnd';unitId:string;turnId:string};
-export type TeamResourceResult={state:TeamResourceState;actions:ResourceActionRequest[];signals:ResourceSignal[];buffs:{unitId:string;stat:'CRIT DMG';value:number;turns:number}[];warnings:string[]};
+export type TeamResourceResult={state:TeamResourceState;facesTransition?:{kind:'activated'|'refreshed'|'expired';unitId:string;remainingTurns:number;actionAdvance?:number};actions:ResourceActionRequest[];signals:ResourceSignal[];buffs:{unitId:string;stat:'CRIT DMG';value:number;turns:number}[];warnings:string[]};
 export function advanceTeamResources(input:TeamResourceState,event:TeamResourceEvent,talents:Readonly<Record<string,ResourceTalent>>,ascended?:AscendedResourceContext):TeamResourceResult{
  const state:TeamResourceState={...(input.ascended?{ascended:{...input.ascended,evanesciaProgress:{...input.ascended.evanesciaProgress},evanesciaReady:{...input.ascended.evanesciaReady},overflowEnergy:{...input.ascended.overflowEnergy},instant:input.ascended.instant?{...input.ascended.instant}:undefined,closedInstants:[...(input.ascended.closedInstants??[])],pearlTurns:{...input.ascended.pearlTurns},closedPearlTurns:[...(input.ascended.closedPearlTurns??[])]}}:{}),punchline:input.punchline,units:input.units.map(u=>({...u,resources:{...u.resources},control:{...u.control},bangerGrants:u.bangerGrants.map(g=>({...g}))}))};
  const result:TeamResourceResult={state,actions:[],signals:[],buffs:[],warnings:[]};
  const warn=(message:string)=>{result.warnings.push(message);return result;};
  if(!valid(state.punchline)||new Set(state.units.map(u=>u.id)).size!==state.units.length||state.units.some(u=>!Object.values(u.resources).every(valid)||u.bangerGrants.some(g=>!valid(g.points)||(g.remainingTurns!==null&&(!Number.isInteger(g.remainingTurns)||g.remainingTurns<1)))||Math.abs(u.bangerGrants.reduce((n,g)=>n+g.points,0)-u.resources.banger)>1e-6))return warn('Invalid team resource ledger or untracked starting Banger.');
  if(state.ascended&&(!ascended||ascended.rank!==state.ascended.rank||ascended.ahaUnitId!==state.ascended.ahaUnitId||!state.units.some(u=>u.id===ascended.ahaUnitId&&u.characterId==='1511')))return warn('Active Ascended Path requires matching Aha context.');
+ if(state.ascended?.remainingTurns!==undefined&&(!Number.isInteger(state.ascended.remainingTurns)||state.ascended.remainingTurns<1||state.ascended.remainingTurns>100))return warn('Invalid Faces of Elation duration.');
  const ap=(id:string)=>state.ascended?ascended?.params[id]:undefined;
  const beforeBanger=Object.fromEntries(state.units.map(u=>[u.id,u.resources.banger]));
  const unit='unitId' in event?state.units.find(u=>u.id===event.unitId):undefined;
@@ -191,6 +194,40 @@ export function advanceTeamResources(input:TeamResourceState,event:TeamResourceE
   case 'fixedPunchlineAction':
    if(!valid(event.points))return warn('Invalid fixed Punchline.');
    break; // Explicit fixed-point action does not consume or add ledger points.
+  case 'ahaUltimateActivated':{
+   const u=unit!,p=event.params,t=params(u);
+   if(u.characterId!=='1511'||!ascended||ascended.ahaUnitId!==u.id||![1,2].includes(ascended.rank)||!t||!valid(t[7])||t[7]<=0||!valid(p[0])||p[0]!==t[7]||!valid(p[4])||p[4]>1||!Number.isInteger(p[5])||p[5]<1||p[5]>100||!ascended.params['1511']?.length)return warn('Recorded Aha Ultimate, Talent and Ascended context required.');
+   const cast=controlResources(u,u.control,{kind:'ahaUltimateRequested',cost:t[7]});
+   if(!cast.accepted)return warn(cast.warning??'Aha Ultimate unavailable.');
+   u.resources=cast.unit.resources;u.control=cast.state;
+   const refreshed=!!state.ascended;
+   state.ascended=state.ascended?{...state.ascended,remainingTurns:p[5]}:{rank:ascended.rank,ahaUnitId:u.id,remainingTurns:p[5],evanesciaProgress:{},evanesciaReady:{},overflowEnergy:{},closedInstants:[],pearlTurns:{},closedPearlTurns:[]};
+   result.facesTransition={kind:refreshed?'refreshed':'activated',unitId:u.id,remainingTurns:p[5],actionAdvance:p[4]*100};break;
+  }
+  case 'turnStarted':{
+   const a=state.ascended;
+   if(!a||unit!.id!==a.ahaUnitId||a.remainingTurns===undefined)break;
+   if(a.remainingTurns>1){a.remainingTurns--;break;}
+   // No silent loss of in-flight refunds or extra-turn obligations.
+   if(a.instant||Object.keys(a.pearlTurns??{}).length)return warn('Resolve open Instant or Pearl extra turn before Faces expires.');
+   // Provisional normal-cap restoration: clamp only enhanced overflow, keep
+   // underlying shared Punchline and ordinary Banger grant provenance.
+   for(const u of state.units){
+    const t=params(u);
+    if(u.characterId==='1503'&&(!t||!valid(t[2])))return warn('Pearl Talent required to restore normal resource cap.');
+    if(u.characterId==='1506'&&(!t||![t[0],t[1]].every(valid)))return warn('Silver Wolf Talent required to restore normal MMR cap.');
+   }
+   for(const u of state.units){
+    const t=params(u);
+    if(u.characterId==='1503'){
+     let excess=Math.max(0,u.resources.banger-t![2]);
+     for(let i=u.bangerGrants.length-1;i>=0&&excess>0;i--){const g=u.bangerGrants[i],removed=Math.min(excess,g.points);g.points-=removed;excess-=removed;}
+     u.bangerGrants=u.bangerGrants.filter(g=>g.points>0);u.resources.banger=u.bangerGrants.reduce((sum,g)=>sum+g.points,0);
+    }
+    if(u.characterId==='1506')u.resources.mmr=Math.min(u.resources.mmr,t![0]+t![1]);
+   }
+   delete state.ascended;result.facesTransition={kind:'expired',unitId:unit!.id,remainingTurns:0};break;
+  }
   case 'turnEnded':
    unit!.bangerGrants=unit!.bangerGrants.flatMap(g=>g.remainingTurns===null?[g]:g.remainingTurns>1?[{...g,remainingTurns:g.remainingTurns-1}]:[]);
    unit!.resources.banger=unit!.bangerGrants.reduce((n,g)=>n+g.points,0);

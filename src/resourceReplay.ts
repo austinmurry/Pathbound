@@ -14,6 +14,7 @@ export type ResourceReplayStep=ReplayStep|{kind:'rankedAction';unitId:string;mec
 export function replayResourceEffects(initial:TeamResourceState,steps:readonly ResourceReplayStep[],talents:Readonly<Record<string,ResourceTalent>>,initialEffects:readonly ActiveEffect[]=[],dispatch?:ResourceDispatchOptions,ascended?:AscendedResourceContext,ranked?:RankedReplayContext){
  let state=initial;
  const timeline:ReplayStep[]=[],warnings:string[]=[],requests:{step:number;action:ResourceActionRequest}[]=[],signals:{step:number;signal:ResourceSignal}[]=[];
+ const facesTransitions:{step:number;transition:NonNullable<ReturnType<typeof advanceTeamResources>['facesTransition']>}[]=[];
  const lootRows:{step:number;unitId:string;row:LootRow;skillPoints:number;chance:number}[]=[];
  const lootStates:Record<string,{chance:number;skillPoints:number}>={};
  const executed:{step:number;action:ResourceActionRequest}[]=[];
@@ -27,7 +28,8 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
   warnings.push(...result.warnings);
   for(const action of result.actions){const entry={step:index,action};requests.push(entry);pending.push(entry);}
   for(const signal of result.signals)signals.push({step:index,signal});
-  if(event.kind==='turnEnded'&&!result.warnings.length)timeline.push({kind:'turn',event:'turn_end',unitId:event.unitId});
+  if(result.facesTransition)facesTransitions.push({step:index,transition:result.facesTransition});
+  if((event.kind==='turnEnded'||event.kind==='turnStarted')&&!result.warnings.length)timeline.push({kind:'turn',event:event.kind==='turnEnded'?'turn_end':'turn_start',unitId:event.unitId});
   for(const buff of result.buffs){
    if(!state.units.some(u=>u.id===buff.unitId&&u.characterId==='1511')||!Number.isFinite(buff.value)||buff.value<0||!Number.isInteger(buff.turns)||buff.turns<1||buff.turns>1000){warnings.push('Invalid Aha buff request excluded.');continue;}
    const definition:EffectDefinition={id:'151104:punchline-crit',label:'Aha Talent · Punchline CRIT DMG',source:{kind:'character',id:'1511',characterId:'1511',abilityId:'151104'},trigger:'status_applied',recipient:'allies',channel:{kind:'stat',stat:'CRIT DMG'},formula:{kind:'constant',value:buff.value},validation:'verified',stacking:{max:1,mode:'replace',refresh:'reset'},lifetime:{kind:'turns',count:buff.turns,clock:'recipient',boundary:'turn_end'},sampling:'snapshot',order:0};
@@ -36,8 +38,19 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
  };
  for(const [index,step] of steps.entries()){
   if(step.kind==='rankedAction'){
-   const sequence=ranked?buildResourceAction({state,unitId:step.unitId,mechanicId:step.mechanicId,profiles:ranked.profiles,skills:ranked.skills,context:ascended,maxEnergy:step.maxEnergy}):null;
+   let actionState=state;
+   let activation:ReturnType<typeof advanceTeamResources>|undefined;
+   if(step.mechanicId==='ahaUltimate'){
+    const profile=ranked?.profiles[step.unitId],level=Number((profile?.traceLevels as Record<string,unknown>|undefined)?.['151103']);
+    const params=Number.isInteger(level)&&level>=1?ranked?.skills['151103']?.params?.[level-1]:undefined;
+    if(!profile||profile.characterId!=='1511'||!params){warnings.push('Recorded Aha Ultimate rank required for Faces activation.');continue;}
+    activation=advanceTeamResources(state,{kind:'ahaUltimateActivated',unitId:step.unitId,params},talents,ascended);
+    if(activation.warnings.length){warnings.push(...activation.warnings);continue;}
+    actionState=activation.state;
+   }
+   const sequence=ranked?buildResourceAction({state:actionState,unitId:step.unitId,mechanicId:step.mechanicId,profiles:ranked.profiles,skills:ranked.skills,context:ascended,maxEnergy:step.maxEnergy}):null;
    if(!sequence?.events.length||!step.enemyId||sequence.events.some(packet=>validateActionPacket(packet)||packet.target!=='inspected')){warnings.push('Ranked action unavailable or requires explicit target allocation: '+step.mechanicId);continue;}
+   if(activation){state=activation.state;if(activation.facesTransition)facesTransitions.push({step:index,transition:activation.facesTransition});}
    for(const packet of sequence.events){
     const actor=packet.attackerUnitId??step.unitId;
     timeline.push({kind:'hit',packet:{...packet,attackerUnitId:actor},attackerId:actor,enemyId:step.enemyId});
@@ -60,7 +73,7 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
    continue;
   }
   if(step.kind!=='resource'){
-   if(step.kind==='turn'&&step.event==='turn_end'&&state.units.some(u=>u.id===step.unitId)){warnings.push('Use resource turnEnded for allied turn-end boundaries.');continue;}
+   if(step.kind==='turn'&&(step.event==='turn_end'||step.event==='turn_start')&&state.units.some(u=>u.id===step.unitId)){warnings.push('Use resource turnStarted/turnEnded for allied turn boundaries.');continue;}
    timeline.push(step);continue;
   }
   process(step.event,index);
@@ -84,5 +97,5 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
   }
  }
  const replay=replayActionEffects(timeline,initialEffects);
- return {state,timeline,requests,executed,signals,lootRows,lootStates,complete:warnings.length===0&&replay.diagnostics.length===0&&(!dispatch||executed.length===requests.length),warnings:[...warnings,...replay.diagnostics],replay};
+ return {state,timeline,requests,executed,signals,facesTransitions,lootRows,lootStates,complete:warnings.length===0&&replay.diagnostics.length===0&&(!dispatch||executed.length===requests.length),warnings:[...warnings,...replay.diagnostics],replay};
 }
