@@ -12,6 +12,8 @@ import {calculateDirectDamage,DEFAULT_DAMAGE_SCENARIO,sanitizeDamageScenario,typ
 import {HIT_PROFILES,resolveHitProfile} from './hitProfiles';
 import {calculateSpecialDamage,DEFAULT_SPECIAL_SCENARIO,sanitizeSpecialScenario,BREAK_LEVEL_MULTIPLIERS,type SpecialDamageScenario,type SpecialDamageKind} from './specialDamage';
 import {getTeamAbilities,calculateTeamEffects,readTeamAbilityState,resolveTeamMembers,type TeamAbility} from './teamBuffs';
+import {DEFAULT_MECHANIC_SETTINGS,sanitizeMechanicSettings,type MechanicSettings} from './mechanicSequences';
+import MechanicsPanel from './MechanicsPanel';
 
 type Row = {id:string;[key:string]:unknown};
 type Character = Row & {name:string;level?:number|null;eidolons?:number|null;path?:string|null;element?:string|null;trace_levels?:unknown;progress?:unknown};
@@ -61,6 +63,8 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const [damageSettings,setDamageSettings]=useState<DamageScenario>(DEFAULT_DAMAGE_SCENARIO);
   const [selectedHit,setSelectedHit]=useState('manual');
   const [specialSettings,setSpecialSettings]=useState<SpecialDamageScenario>(DEFAULT_SPECIAL_SCENARIO);
+  const [mechanicId,setMechanicId]=useState('');
+  const [mechanicSettings,setMechanicSettings]=useState<MechanicSettings>(DEFAULT_MECHANIC_SETTINGS);
   const [combatPresetName,setCombatPresetName]=useState('Default combat scenario');
   const [combatSavedNotice,setCombatSavedNotice]=useState('');
   const [selectedTeam,setSelectedTeam]=useState('');
@@ -81,7 +85,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     setLoading(false);
   },[userId,accountId]);
   useEffect(()=>{setSelected('');setModal(null);void reload();},[reload]);
-  useEffect(()=>{setCombatVisible(false);setCombatConditions({...DEFAULT_CONDITIONS});setCombatBuffs([]);setDamageSettings({...DEFAULT_DAMAGE_SCENARIO});setSpecialSettings({...DEFAULT_SPECIAL_SCENARIO});setSelectedHit('manual');setCombatPresetName('Default combat scenario');setCombatSavedNotice('');setSelectedTeam('');setAbilitySelections({});},[selected,accountId]);
+  useEffect(()=>{setCombatVisible(false);setCombatConditions({...DEFAULT_CONDITIONS});setCombatBuffs([]);setDamageSettings({...DEFAULT_DAMAGE_SCENARIO});setSpecialSettings({...DEFAULT_SPECIAL_SCENARIO});setMechanicId('');setMechanicSettings({...DEFAULT_MECHANIC_SETTINGS});setSelectedHit('manual');setCombatPresetName('Default combat scenario');setCombatSavedNotice('');setSelectedTeam('');setAbilitySelections({});},[selected,accountId]);
   useEffect(()=>{
     const controller=new AbortController();
     const read=async(name:string)=>{
@@ -117,6 +121,8 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     setCombatBuffs(recovered.buffs);
     setDamageSettings(sanitizeDamageScenario(isObject(storedScenario)?storedScenario.damage:undefined));
     setSpecialSettings(sanitizeSpecialScenario(isObject(storedScenario)?storedScenario.special_damage:undefined));
+    setMechanicSettings(sanitizeMechanicSettings(isObject(storedScenario)?storedScenario.mechanic_settings:undefined));
+    setMechanicId(isObject(storedScenario)&&typeof storedScenario.mechanic_id==='string'?storedScenario.mechanic_id:'');
     setSelectedHit(isObject(storedScenario)&&typeof storedScenario.hit_profile==='string'?storedScenario.hit_profile:'manual');
     setCombatPresetName(isObject(storedScenario)&&typeof storedScenario.name==='string'?storedScenario.name:'Default combat scenario');
     setSelectedTeam(isObject(storedScenario)&&typeof storedScenario.team_id==='string'?storedScenario.team_id:'');
@@ -331,7 +337,8 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     const updated={...metadata,combat_scenario:{
       version:1,name:combatPresetName.trim().slice(0,120),
       conditions:combatConditions,buffs:combatBuffs.map(b=>({...b,label:b.label.slice(0,120)})),
-      damage:sanitizeDamageScenario(damageSettings),special_damage:sanitizeSpecialScenario(specialSettings),hit_profile:selectedHit,
+      damage:sanitizeDamageScenario(damageSettings),special_damage:sanitizeSpecialScenario(specialSettings),
+      mechanic_id:mechanicId,mechanic_settings:sanitizeMechanicSettings(mechanicSettings),hit_profile:selectedHit,
       team_id:selectedTeam,
       team_abilities:teamAbilities.map(a=>({casterId:a.casterId,skillId:a.skillId,level:a.level,enabled:a.enabled}))
     }};
@@ -593,6 +600,12 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
                   'Calculation unavailable: check the enabling effect, character level and inputs above.'}</p>}
                 <p className="studio-calculation-note">Uses character Break Effect and applicable enemy DEF, RES and vulnerability. Ordinary DMG% and CRIT do not increase standard Break instances. Manual coefficients are scenario assumptions, not automatically verified character abilities.</p>
               </div>
+              {gameData&&calculated&&combatResult&&
+                <MechanicsPanel characterId={calculated.character.id} stats={combatResult.stats}
+                  enemy={damageInput} skills={gameData.character_skills}
+                  traceLevels={character?.trace_levels} effects={teamEffects.damageEffects}
+                  mechanicId={mechanicId} onSelectMechanic={setMechanicId}
+                  settings={mechanicSettings} onSettings={setMechanicSettings}/>}
               <div className="studio-combat-sources">
                 <strong>Applied combat effects</strong>
                 {combatResult?.effects.length?combatResult.effects.map((effect,i)=><div key={i}>{effect.source}: {effect.stat} {effect.value>0?'+':''}{effect.value}</div>):<p>No scenario bonuses enabled. Combat and sheet stats match.</p>}
