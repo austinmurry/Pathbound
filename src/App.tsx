@@ -11,7 +11,7 @@ type GameAccount = { id: string; name: string; teams: Team[]; createdAt: string 
 type CloudAccount = { id: string; user_id: string; name: string; created_at: string };
 const TEAMS_KEY = 'pathbound-local-teams-v1';
 const readTeams = (): Record<string, Team[]> => { try { return JSON.parse(localStorage.getItem(TEAMS_KEY) || '{}'); } catch { return {}; } };
-type View = 'overview' | 'studio' | 'characters' | 'cones' | 'relics' | 'teams' | 'builds' | 'roadmap';
+type View = 'overview' | 'studio' | 'characters' | 'cones' | 'relics' | 'teams' | 'suggested' | 'builds' | 'roadmap';
 const STORE_KEY = 'pathbound-v2-prototype-v1';
 const makeId = () => crypto.randomUUID();
 const safeAccounts = (value: unknown): GameAccount[] => {
@@ -25,6 +25,7 @@ const navigation: {id: View; label: string; icon: typeof Orbit}[] = [
   {id:'cones',label:'Light Cones',icon:BookOpen},
   {id:'relics',label:'Relic Inventory',icon:SlidersHorizontal},
   {id:'teams',label:'Teams',icon:Users},
+  {id:'suggested',label:'Suggested Builds',icon:BookOpen},
   {id:'builds',label:'My Builds',icon:SlidersHorizontal},
   {id:'roadmap',label:'Roadmap',icon:Map},
 ];
@@ -183,7 +184,21 @@ export default function App() {
         {importOpen&&<div className="panel"><h3>Import account profiles</h3><p>Paste a PATHBOUND JSON backup. Imports create new cloud game accounts and never overwrite existing ones; team presets are saved locally until team syncing is available.</p><textarea rows={6} value={importText} onChange={e=>{setImportText(e.target.value);setPendingImport([]);}} placeholder='Paste exported Pathbound JSON here'/><div className="tool-row"><button className="ghost" onClick={stageImport}>Preview import</button>{pendingImport.length>0&&<button className="primary" disabled={busy} onClick={()=>void confirmImport()}>Confirm import of {pendingImport.length} account(s)</button>}</div>{pendingImport.length>0&&<p>Accounts to add: {pendingImport.map(a=>a.name).join(', ')}</p>}{importError&&<p className="error">{importError}</p>}</div>}
       </section>}
       {view==='studio'&&(active&&session?<BuildStudio key={active.id} userId={session.user.id} accountId={active.id} onManage={setView}/>:<div className="empty"><h3>No game account selected</h3><p>Your existing accounts will be imported in Phase 4. Build Studio will become your visual character and equipment workspace.</p></div>)}
-      {view!=='overview'&&view!=='studio'&&(active&&session?
+      {view==='suggested'&&<section className="panel">
+        <div className="section-title"><div><h2>Suggested Builds</h2><p>Personalized recommendations for characters in your selected game account.</p></div></div>
+        {!active?<div className="empty"><h3>Select a game account</h3><p>Suggested Builds will use the roster, relics and Light Cones owned by that account.</p></div>:<>
+          <p><b>Retained feature — recommendation engine in development.</b> This remains a dedicated destination, separate from My Builds and Build Studio. We are completing the Phase 6 character, Light Cone and combat calculations that will make its recommendations trustworthy.</p>
+          <div className="account-grid">
+            <article className="panel"><h3>Suggested equipment</h3><p>Recommend relic sets, main stats, substats and compatible Light Cones for your owned characters.</p></article>
+            <article className="panel"><h3>Account-aware recommendations</h3><p>Use only the characters, inventory, Eidolons, traces and teams in <b>{active.name}</b>.</p></article>
+            <article className="panel"><h3>Compare with My Builds</h3><p>Show changes against your saved builds, including stat and damage tradeoffs once validated.</p></article>
+          </div>
+          <div className="tool-row"><button className="primary" onClick={()=>setView('studio')}><Orbit size={16}/> Open Build Studio</button><button className="ghost" onClick={()=>setView('builds')}>View My Builds</button></div>
+          <p className="status">No automated recommendations are generated yet. PATHBOUND will not invent DPS rankings or silently omit unsupported combat effects.</p>
+        </>}
+      </section>}
+
+      {view!=='overview'&&view!=='studio'&&view!=='suggested'&&(active&&session?
         <DataManager key={active.id+'-'+view} userId={session.user.id} accountId={active.id}
           table={view==='characters'?'characters':view==='cones'?'light_cones':view==='relics'?'relics':
             view==='teams'?'teams':view==='builds'?'character_builds':'roadmap_tasks'}/>:
