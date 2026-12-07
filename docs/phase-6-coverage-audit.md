@@ -109,9 +109,7 @@ different metrics. The Coverage tab is an audit, not a DPS leaderboard.
 
 - The **Combat Lab** navigation entry was an empty placeholder;
   actual combat previews are within Build Studio.
-- **Suggested Builds** was a placeholder without working suggestions.
-  It is hidden until Phase 8 brings a functioning recommender; the
-  cloud-backed **My Builds** remains.
+- **Suggested Builds** is a required and retained permanent navigation destination, distinct from **My Builds** and **Build Studio**. Its account-aware recommendation engine remains in development for Phase 8. The earlier decision to hide it was reversed at the user's direction.
 - The in-Studio **Optimizer / Relic comparisons** expandable placeholder
   did not rank any relics; it is hidden until the real optimizer exists.
 - Old Phase 3/4 placeholder banner/footer text has been replaced.
