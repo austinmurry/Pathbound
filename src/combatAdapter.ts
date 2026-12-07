@@ -125,6 +125,7 @@ export type ActionPacket={
   defIgnoreBonus?:number;isFollowUp?:boolean;usingBanger?:boolean;
   pointsOverride?:number;preMitigatedInput?:number;
   elationAtkCoefficient?:number;minimumElation?:number;critRateOverride?:number;critDamageOverride?:number;
+  vulnerabilityBonus?:number;manualAllyProfile?:boolean;
   elationOverride?:number;critOverflowPoints?:number;critPerPoint?:number;critDamagePerOverflow?:number;
 };
 export type ActionDiagnostic={order:number;label:string;status:'invalid'|'unsupported';reason:string};
@@ -136,6 +137,7 @@ export function validateActionPacket(p:ActionPacket):string|null{
   if(!(['direct','dot'].includes(p.kind)?['ATK','HP','DEF'].includes(p.scalingStat):p.scalingStat==='none'))return 'Scaling stat does not match damage family.';
   if(p.defIgnoreBonus!==undefined&&!validAmount(p.defIgnoreBonus))return 'Invalid DEF ignore.';
   for(const v of [p.elationAtkCoefficient,p.minimumElation,p.critRateOverride,p.critDamageOverride,p.elationOverride,p.critOverflowPoints,p.critPerPoint,p.critDamagePerOverflow])if(v!==undefined&&(!finite(v)||v<0||v>100000))return 'Invalid action stat override.';
+  if(p.vulnerabilityBonus!==undefined&&!validAmount(p.vulnerabilityBonus))return 'Invalid vulnerability bonus.';
   if(p.pointsOverride!==undefined&&(!finite(p.pointsOverride)||p.pointsOverride<0||p.pointsOverride>100000))return 'Invalid Elation points override.';
   if(p.preMitigatedInput!==undefined&&(p.kind!=='detonation'||!finite(p.preMitigatedInput)||p.preMitigatedInput<0||p.preMitigatedInput>1e12))return 'Invalid pre-mitigated damage input.';
   if(p.order!==undefined&&!boundedInt(p.order,0,100000))return 'Invalid action order.';
@@ -178,8 +180,8 @@ export type ReplayStep=
   |{kind:'activate';definition:EffectDefinition;input:EffectInput}
   |{kind:'turn';event:'turn_start'|'turn_end';unitId:string}
   |{kind:'stats';unitId:string;stats:EffectInput['sourceStats']}
-  |{kind:'hit';packet:ActionPacket;attackerId:string;enemyId:string};
-export type ReplayHit={packet:ActionPacket;attackerId:string;enemyId:string;effects:EffectEvaluation[]};
+  |{kind:'hit';packet:ActionPacket;attackerId:string;enemyId:string;instantEligible?:boolean};
+export type ReplayHit={packet:ActionPacket;attackerId:string;enemyId:string;effects:EffectEvaluation[];instantEligible?:boolean};
 export type ReplayResult={hits:ReplayHit[];active:ActiveEffect[];diagnostics:string[]};
 /** Explicit event stream only. A hit never guesses or recursively fires a kit trigger.
  * Effects apply to the exact recipient; each packet is split into single hits.
@@ -205,7 +207,7 @@ export function replayActionEffects(steps:readonly ReplayStep[],initial:readonly
       const relevant=active.filter(a=>a.input.targetSide==='enemy'?a.input.targetUnitId===step.enemyId:a.input.targetUnitId===step.attackerId);
       const effects=readActiveEffects(relevant,stats);
       for(const effect of effects)if(effect.status==='invalid'||effect.status==='unsupported')diagnostics.push(effect.definition.label+': '+effect.reason);
-      hits.push({packet:{...step.packet,count:1},attackerId:step.attackerId,enemyId:step.enemyId,effects});
+      hits.push({packet:{...step.packet,count:1},attackerId:step.attackerId,enemyId:step.enemyId,effects,instantEligible:step.instantEligible});
     }
   }
   return {hits,active,diagnostics:[...new Set(diagnostics)]};

@@ -7,7 +7,7 @@
 import type {GameData} from './hsrStats';
 import type {DamageScenario} from './damagePreview';
 import type {Trigger} from './combatAdapter';
-export type MechanicId='pearlSkill'|'pearlRepellency'|'sw999EnhancedBasic'|'sw999Loot'|'waveflairFervor'|'sparxieUltimate'|
+export type MechanicId='tb8009Ultimate'|'tb8010Ultimate'|'pearlSkill'|'pearlRepellency'|'sw999EnhancedBasic'|'sw999Loot'|'waveflairFervor'|'sparxieUltimate'|
   'evanesciaUltimate'|'evanesciaFox'|'evanesciaElation'|
   'ahaUltimate'|'yaoGreatBoon'|'kafkaSkill'|'kafkaUltimate'|
   'blackSwanArcana'|'hysilensZone'|'evanesciaBasic'|'evanesciaSkill'|'evanesciaElationSkill'|'yaoBasic'|'yaoElationSkill'|'ahaBasic'|'ahaSkill'|'ahaElationSkill'|"sparxieBasic"|"sparxieEnhanced"|"sparxieElationSkill"|"pearlBasic"|"pearlWave"|"pearlNight"|"sw999Basic"|"sw999Skill"|"sw999EnhancedElation"|"waveflairBasic"|"waveflairSkill"|"waveflairUltimate"|"waveflairElationSkill"|"waveflairEnhancedElation"|"tb8009Basic"|"tb8009Skill"|"tb8009ElationSkill"|"tb8010Basic"|"tb8010Skill"|"tb8010ElationSkill";
@@ -249,6 +249,8 @@ const INDEXED_ACTIONS:readonly IndexedAction[]=[
 ];
 export const MECHANIC_TEMPLATES:readonly MechanicTemplate[]=[
   ...INDEXED_ACTIONS,
+  {id:'tb8009Ultimate',characterId:'8009',skillId:'800903',title:'Elation Trailblazer · targeted Ultimate',description:'Selected ally buff and explicit triggered Elation Skill.'},
+  {id:'tb8010Ultimate',characterId:'8010',skillId:'801003',title:'Elation Trailblazer · targeted Ultimate',description:'Selected ally buff and explicit triggered Elation Skill.'},
   {id:'pearlSkill',characterId:'1503',skillId:'150302',title:'Pearl · Skill healing',description:'Healing for each ally; lowest-HP ally receives another instance.'},
   {id:'pearlRepellency',characterId:'1503',skillId:'150304',title:'Pearl · Repellency',description:'Explicit incoming damage and Certified Banger resource scenario.'},
   {id:'sw999EnhancedBasic',characterId:'1506',skillId:'150608',title:'Silver Wolf LV.999 · Godmode enhanced Basic',description:'All random bounces assigned to inspected enemy; loot excluded.'},
@@ -274,6 +276,7 @@ export const MECHANIC_TEMPLATES:readonly MechanicTemplate[]=[
   {id:'hysilensZone',characterId:'1410',title:'Hysilens · Ultimate Zone DoT triggers',skillId:'141003',description:'One Physical DoT proc per eligible Zone trigger; limited by the skill trigger cap.'}
 ];
 export type MechanicSettings={
+  allyHasElation?:boolean;allySkillCoefficient?:number;allySkillHits?:number;allySkillLevel?:number;
   incomingDamage?:number;lowHp?:boolean;lootSword?:boolean;godmode?:boolean;archetypeElation?:number;
   farming?:number;allyElement?:MechanicEvent['element'];allyElation?:number;allyCritRate?:number;allyCritDamage?:number;hiddenMMR?:number;foxVulnerability?:boolean;
   certifiedBanger:boolean;
@@ -304,6 +307,7 @@ export type MechanicEvent=import('./combatAdapter').ActionPacket;
 export type MechanicSequence={
   title:string;events:MechanicEvent[];notes:string[];
   nextArcanaStacks?:number;
+  instantShare?:{coefficient:number;enemyCount:number};
   support?:{kind:'healing'|'repellency';coefficient:number;flat:number;repeat?:number;capacityPerPoint?:number;maxPoints?:number;lowHpReduction?:number};
   state?:{label:string;value:number}[];
 };
@@ -326,6 +330,9 @@ export function sanitizeMechanicSettings(value:unknown):MechanicSettings{
   result.farming=typeof v.farming==='number'&&valid(v.farming)?clamp(Math.floor(v.farming),0,20):0;
   result.hiddenMMR=typeof v.hiddenMMR==='number'&&valid(v.hiddenMMR)?clamp(v.hiddenMMR,0,300):0;
   result.foxVulnerability=v.foxVulnerability===true;
+  result.allyHasElation=v.allyHasElation===true;
+  if(typeof v.allySkillCoefficient==='number'&&valid(v.allySkillCoefficient))result.allySkillCoefficient=clamp(v.allySkillCoefficient,0,100000);
+  result.allySkillHits=typeof v.allySkillHits==='number'&&valid(v.allySkillHits)?clamp(Math.floor(v.allySkillHits),1,100):1;
   result.godmode=v.godmode===true;result.lowHp=v.lowHp===true;result.lootSword=v.lootSword===true;
   for(const k of ['incomingDamage','archetypeElation'] as const)if(typeof v[k]==='number'&&valid(v[k] as number))result[k]=clamp(v[k] as number,0,k==='incomingDamage'?1e9:10000);
   if(['Physical','Fire','Ice','Lightning','Wind','Quantum','Imaginary'].includes(String(v.allyElement)))result.allyElement=v.allyElement as MechanicEvent['element'];
@@ -415,6 +422,18 @@ export function buildMechanicSequence(input:{
       source:{characterId:'1505',formId:'1505',abilityId:'150504',actionId:template.id,level:talent.level}});
   };
   switch(template.id){
+    case 'tb8009Ultimate':
+    case 'tb8010Ultimate':{
+      if(![p[0],p[1],p[2],p[3],p[4],p[5]].every(valid)){out.notes.push('Ultimate parameters unavailable.');break;}
+      out.state=[{label:'Target CRIT DMG bonus (%)',value:p[0]*100},{label:'Buff duration (turns)',value:p[1]},{label:'Punchline gained',value:p[5]}];
+      if(!settings.allyHasElation){out.state.push({label:'Target action advance (%)',value:p[2]*100});break;}
+      out.state.push({label:'Target Certified Banger gained',value:p[3]},{label:'Triggered skill fixed Punchline',value:p[4]});
+      if(settings.allyElement&&settings.allyElation!==undefined&&settings.allyCritRate!==undefined&&settings.allyCritDamage!==undefined&&settings.allySkillCoefficient!==undefined){
+        add('Selected ally · triggered Elation Skill (manual coefficient)','elation',settings.allySkillCoefficient/100,settings.allyElement,'none',settings.allySkillHits??1,{pointsOverride:p[4],elationOverride:settings.allyElation,critRateOverride:settings.allyCritRate,critDamageOverride:settings.allyCritDamage+p[0]*100,manualAllyProfile:true});
+      }else out.notes.push('Supply ally element, Elation, CRIT stats and per-hit Elation Skill coefficient to calculate triggered damage. Ally profile and coefficient are manual; use pre-buff CRIT DMG.');
+      out.notes.push('Targeted buff and Crowd Control dispel; automatic ally kit selection, action scheduling and ascended innate trace not modeled.');
+      break;
+    }
     case 'pearlSkill':
       if([p[1],p[2]].every(valid))out.support={kind:'healing',coefficient:p[1]*100,flat:p[2],repeat:2};
       else out.notes.push('Healing coefficients unavailable.');
@@ -487,7 +506,7 @@ export function buildMechanicSequence(input:{
     case 'ahaElationSkill':
       add('Elation Skill · area','elation',p[0],'Quantum','none',1,{usingBanger:false});
       if((settings.instantDamage??0)>0)add('Instant · ally damage tally share','detonation',p[1]/(settings.enemyCount??1),'Quantum','none',1,{preMitigatedInput:settings.instantDamage});
-      else out.notes.push('Enter total non-True ally damage during this Instant to include the True DMG share; no automatic tally assumed.');
+      else {out.instantShare={coefficient:p[1]*100,enemyCount:settings.enemyCount??1};out.notes.push('Explicit replay can accumulate eligible preceding ally hits; otherwise enter total ally non-True damage.');}
       break;
     case 'evanesciaUltimate':
       add('Ultimate · area hit on inspected target','direct',p[0],'Physical','ATK');
@@ -504,8 +523,14 @@ export function buildMechanicSequence(input:{
     case 'evanesciaFox':
       if(!valid(p[2])||p[2]<=0)out.notes.push('Master Fox trigger threshold unavailable.');
       else if(settings.energyAccumulated<Number(p[2]))out.notes.push('Master Fox does not trigger until '+p[2]+' accumulated Energy.');
-      else {add('Master Fox · follow-up area hit','direct',p[0],'Physical','ATK',1,{isFollowUp:true});
-        if(settings.certifiedBanger)add('Master Fox · Talent Elation','elation',p[1],'Physical','none',1,{usingBanger:true,isFollowUp:true});}
+      else {
+        const trace=input.majorTraceParams?.['1505102'];
+        const vulnerability=trace&&valid(trace[0])&&valid(trace[1])?trace[0]*100:undefined;
+        const before=settings.foxVulnerability&&vulnerability!==undefined?{vulnerabilityBonus:vulnerability}:{};
+        add('Master Fox · follow-up area hit','direct',p[0],'Physical','ATK',1,{isFollowUp:true,...before});
+        if(settings.certifiedBanger)add('Master Fox · Talent Elation','elation',p[1],'Physical','none',1,{usingBanger:true,isFollowUp:true,...before});
+        if(vulnerability!==undefined){out.state=[{label:'Vulnerability applied (%)',value:vulnerability},{label:'Enemy turns',value:trace![1]}];out.notes.push('Vulnerability applied by this action; same-hit timing not independently validated. Checkbox represents vulnerability already active before this attack.');}
+      }
       break;
     case 'evanesciaElation':
       if(!settings.certifiedBanger)out.notes.push('Certified Banger is required for this additional Elation damage.');

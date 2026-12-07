@@ -177,3 +177,38 @@ test('Waveflair Fervor threshold uses fixed Punchline, independent of team point
  assert.equal(buildMechanicSequence(input).events.length,0);
  assert.deepEqual(buildMechanicSequence({...input,settings:{...input.settings,fervor:10}}).events.map(e=>[e.coefficient,e.count,e.pointsOverride]),[[60,1,20],[18,10,20]]);
 });
+
+test('Master Fox trace reports vulnerability and applies it only when explicitly pre-existing',()=>{
+ const settings={...DEFAULT_MECHANIC_SETTINGS,enableAbility:true,energyAccumulated:240};
+ const input={mechanicId:'evanesciaFox',characterId:'1505',skills,traceLevels:{'150504':10},settings,majorTraceParams:{'1505102':[.12,3]}};
+ const seq=buildMechanicSequence(input);
+ assert.equal(seq.events[0].vulnerabilityBonus,undefined);
+ assert.deepEqual(seq.state.map(x=>x.value),[12,3]);
+ assert.equal(buildMechanicSequence({...input,settings:{...settings,foxVulnerability:true}}).events[0].vulnerabilityBonus,12);
+ assert.equal(buildMechanicSequence({...input,settings:{...settings,energyAccumulated:239}}).events.length,0);
+});
+test('Trailblazer targeted Ultimate branches by ally path and applies fixed Punchline',()=>{
+ for(const id of ['8009','8010']){
+  const skill=id+'03';
+  const settings={...DEFAULT_MECHANIC_SETTINGS,enableAbility:true};
+  const input={mechanicId:'tb'+id+'Ultimate',characterId:id,skills:{[skill]:{params:[[.5,3,.5,10,20,5]]}},traceLevels:{[skill]:1},settings};
+  const basic=buildMechanicSequence(input);
+  assert.equal(basic.events.length,0);
+  assert.deepEqual(basic.state.map(x=>x.value),[50,3,5,50]);
+  const seq=buildMechanicSequence({...input,settings:{...settings,allyHasElation:true,allyElement:'Ice',allyElation:150,allyCritRate:80,allyCritDamage:100,allySkillCoefficient:60,allySkillHits:2}});
+  assert.deepEqual(seq.state.map(x=>x.value),[50,3,5,10,20]);
+  assert.equal(seq.events[0].pointsOverride,20);
+  assert.equal(seq.events[0].critDamageOverride,150);
+  assert.equal(seq.events[0].source.formId,id);
+ }
+});
+test('Instant replay sums only explicitly eligible non-True damage, not true damage or unrelated hits',()=>{
+ const settings={...DEFAULT_MECHANIC_SETTINGS,enableAbility:true,enemyCount:2};
+ const seq=buildMechanicSequence({mechanicId:'ahaElationSkill',characterId:'1511',skills:{'151120':{params:[[.6,.2]]}},traceLevels:{'151120':1},settings});
+ const hit={label:'ally hit',kind:'direct',coefficient:100,count:2,element:'Physical',scalingStat:'ATK',target:'inspected'};
+ const timeline=[{kind:'hit',packet:hit,attackerId:'ally',enemyId:'enemy',instantEligible:true},{kind:'hit',packet:{...hit,count:1},attackerId:'ally',enemyId:'enemy'},{kind:'hit',packet:{...hit,kind:'detonation',scalingStat:'none',preMitigatedInput:1000,count:1},attackerId:'ally',enemyId:'enemy',instantEligible:true}];
+ const result=evaluateMechanicSequence({sequence:seq,stats:[{stat:'ATK',value:2000}],enemy:scenario,settings,timeline});
+ assert.equal(result.instantTally,1800);
+ assert.equal(result.rows.at(-1).kind,'true');
+ assert.equal(result.rows.at(-1).average,180);
+});
