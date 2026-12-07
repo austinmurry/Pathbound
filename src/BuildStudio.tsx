@@ -15,7 +15,7 @@ import {calculateSpecialDamage,DEFAULT_SPECIAL_SCENARIO,sanitizeSpecialScenario,
 import {getTeamAbilities,calculateTeamEffects,readTeamAbilityState,resolveTeamMembers,unresolvedTeamMembers,type TeamAbility} from './teamBuffs';
 import {DEFAULT_MECHANIC_SETTINGS,sanitizeMechanicSettings,type MechanicSettings} from './mechanicSequences';
 import MechanicsPanel from './MechanicsPanel';
-import {TraceEditor,SubstatEditor} from './EditorFields';
+import {TraceEditor,SubstatEditor,BuildStatEditor} from './EditorFields';
 import {majorTraceParameters,majorTraceStatEffects,characterTalentStatEffects} from './hsrEffects';
 
 type Row = {id:string;[key:string]:unknown};
@@ -38,8 +38,7 @@ const statLines=(value:unknown):{stat:string;value:string}[]=>{
   if(isObject(value))return Object.entries(value).map(([stat,v])=>({stat,value:String(v)})).slice(0,30);
   return [];
 };
-const printLines=(v:unknown)=>statLines(v).map(s=>s.stat+': '+s.value).join('\n');
-const parseLines=(v:string)=>v.split('\n').map(s=>s.trim()).filter(Boolean).map(s=>{const i=s.indexOf(':');if(i<1)throw Error('Use one stat per line, for example SPD: 134');return {stat:s.slice(0,i).trim(),value:s.slice(i+1).trim()};});
+const parseBuildStats=(raw:string)=>{const rows:unknown=JSON.parse(raw||'[]');if(!Array.isArray(rows))throw Error('Saved stat format unavailable.');if(rows.some(r=>isObject(r)&&'stat' in r&&(!String(r.stat??'').trim()||!String(r.value??r.amount??'').trim())))throw Error('Choose a stat and enter its value, or remove the unfinished row.');return rows;};
 const val=(v:unknown)=>v==null||v===''?'—':String(v);
 
 export default function BuildStudio({accountId,userId,onManage}:{accountId:string;userId:string;onManage:(v:'characters'|'cones'|'relics'|'builds')=>void}){
@@ -242,7 +241,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     setError('');setModal('progress');
   };
   const openBuild=()=>{
-    setForm({name:build?.name||character?.name+' — Main Build',sheet_stats:printLines(build?.sheet_stats),target_stats:printLines(build?.target_stats),notes:build?.notes||''});
+    setForm({name:build?.name||character?.name+' — Main Build',sheet_stats:JSON.stringify(build?.sheet_stats??[]),target_stats:JSON.stringify(build?.target_stats??[]),notes:build?.notes||''});
     setError('');setModal('build');
   };
   const openEquipment=(slot:Modal)=>{
@@ -258,7 +257,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     const allowed=MAIN_STATS[chosen as keyof typeof MAIN_STATS];
     const oldSubs=readSubstats((item as Relic|null)?.substats);
     const state:Record<string,string>=isCone?{
-      name:(item as Cone|null)?.name||'',level:String(item?.level??''),superimposition:String((item as Cone|null)?.superimposition??1),
+      name:(item as Cone|null)?.name||'',game_light_cone_id:isObject(item?.source_metadata)&&typeof item.source_metadata.game_light_cone_id==='string'?item.source_metadata.game_light_cone_id:gameData?matchGameCone(gameData.light_cones,(item as Cone|null)?.name||'')?.id||'':'',level:String(item?.level??''),superimposition:String((item as Cone|null)?.superimposition??1),
       ascension:String(effectiveAscension(Number(item?.level),userAscension(isObject((item as Cone|null)?.source_metadata)?(item as Cone).source_metadata&&((item as Cone).source_metadata as Record<string,unknown>).ascension:null))??''),
     }:{
       set_name:(item as Relic|null)?.set_name||'',
@@ -302,7 +301,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
         failed=result.error;
       }else if(modal==='build'){
         const name=form.name?.trim();if(!name)throw Error('Build name is required');
-        const payload={name,character_id:selected,sheet_stats:parseLines(form.sheet_stats||''),target_stats:parseLines(form.target_stats||''),notes:form.notes||null};
+        const payload={name,character_id:selected,sheet_stats:parseBuildStats(form.sheet_stats||''),target_stats:parseBuildStats(form.target_stats||''),notes:form.notes||null};
         const result=build?await supabase.from('character_builds').update(payload).eq('id',build.id).eq('user_id',userId).eq('game_account_id',accountId):
           await supabase.from('character_builds').insert({...payload,user_id:userId,game_account_id:accountId});
         failed=result.error;
@@ -311,8 +310,8 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
         const previousRelic=relics.find(r=>r.id===editingItem);
         const selectedSet=gameData&&form.game_relic_set_id?gameData.relic_sets[form.game_relic_set_id]:null;
         const payload=isCone?{
-          name:form.name?.trim(),level:number('level',1,80),superimposition:number('superimposition',1,5),
-          source_metadata:{...(isObject(cones.find(c=>c.id===editingItem)?.source_metadata)?cones.find(c=>c.id===editingItem)?.source_metadata as Record<string,unknown>:{}),ascension:number('ascension',0,6,true)},
+          name:(gameData?.light_cones[form.game_light_cone_id]?.name||form.name)?.trim(),level:number('level',1,80),superimposition:number('superimposition',1,5),
+          source_metadata:{...(isObject(cones.find(c=>c.id===editingItem)?.source_metadata)?cones.find(c=>c.id===editingItem)?.source_metadata as Record<string,unknown>:{}),ascension:number('ascension',0,6,true),game_light_cone_id:form.game_light_cone_id||null},
         }:{
           set_name:selectedSet?.name||form.set_name?.trim(),slot:modal,level:number('level',0,15),rarity:number('rarity',2,5),
           source_metadata:relicSetMetadata(previousRelic?.source_metadata,form.game_relic_set_id||null),
@@ -724,7 +723,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
           </div>
           <div className="studio-drawer-actions"><button className="primary" disabled={busy} onClick={()=>void saveForm()}><Check size={16}/> Save character</button></div></>}
         {modal==='build'&&<><p>These are recorded sheet values and targets, not automatically calculated game stats. Enter one stat per line, for example <code>SPD: 134</code>.</p>
-          <div className="studio-form-grid">{field('name','Build name')}{field('sheet_stats','Current recorded stats','textarea')}{field('target_stats','Target stats','textarea')}{field('notes','Build notes','textarea')}</div>
+          <div className="studio-form-grid">{field('name','Build name')}{(['sheet_stats','target_stats'] as const).map(key=><div className="studio-form-field wide" key={key}><strong>{key==='sheet_stats'?'Current recorded stats':'Target stats'}</strong><BuildStatEditor label={key==='sheet_stats'?'Current stats':'Target stats'} value={form[key]??'[]'} onChange={value=>setForm(old=>({...old,[key]:value}))}/></div>)}{field('notes','Build notes','textarea')}</div>
           <div className="studio-drawer-actions"><button className="primary" disabled={busy} onClick={()=>void saveForm()}><Check size={16}/> Save build</button></div></>}
         {isEquipment&&<><div className="studio-drawer-mode">
             <button className={editMode==='choose'?'active':''} onClick={()=>{setEditMode('choose');setError('')}}><ArrowLeftRight size={14}/> Swap / equip</button>
@@ -743,7 +742,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
             <div className="studio-drawer-actions"><button className="primary" onClick={()=>editEquipment(null)}><Plus size={15}/> Create {modal==='cone'?'Light Cone':'relic'}</button>
               {!!current&&<button className="ghost" disabled={busy} onClick={()=>void assignGear(null)}>Unequip current</button>}</div>
           </>:<><p>{editingItem?'Update this inventory item.':'Create a new item and equip it to '+character.name+'.'} All changes are saved to Supabase.</p>
-            <div className="studio-form-grid">{modal==='cone'?<>{gameData?<label className="studio-form-field wide"><span>Light Cone (game catalogue)</span><select value={matchGameCone(gameData.light_cones,form.name)?.name||'__custom'} onChange={e=>setForm(old=>({...old,name:e.target.value==='__custom'?'':e.target.value}))}><option value="__custom">Other / custom cone</option>{Object.values(gameData.light_cones).sort((a,b)=>a.name.localeCompare(b.name)).map(x=><option key={x.id} value={x.name}>{x.name}</option>)}</select></label>:null}{field('name','Light Cone name')}{field('level','Level (1–80)','number')}{field('ascension','Ascension stage (0–6)','number')}{field('superimposition','Superimposition (1–5)','number')}</>:
+            <div className="studio-form-grid">{modal==='cone'?<>{gameData?<label className="studio-form-field wide"><span>Light Cone (game catalogue)</span><select value={form.game_light_cone_id||'__custom'} onChange={e=>setForm(old=>({...old,game_light_cone_id:e.target.value==='__custom'?'':e.target.value,name:e.target.value==='__custom'?old.name:gameData.light_cones[e.target.value]?.name||old.name}))}><option value="__custom">Other / custom cone</option>{Object.values(gameData.light_cones).sort((a,b)=>a.name.localeCompare(b.name)).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>:null}{(!gameData||!form.game_light_cone_id)&&field('name','Light Cone name')}{field('level','Level (1–80)','number')}{field('ascension','Ascension stage (0–6)','number')}{field('superimposition','Superimposition (1–5)','number')}</>:
               <>
                 <label className="studio-form-field wide"><span>{modal==='sphere'||modal==='rope'?'Planar ornament set':'Cavern relic set'} (catalogue ID)</span><select value={form.game_relic_set_id||'__manual'} onChange={e=>{const id=e.target.value==='__manual'?'':e.target.value;setForm(old=>({...old,game_relic_set_id:id,set_name:id?gameData?.relic_sets[id]?.name||old.set_name:old.set_name}));}}>
                   <option value="__manual">Manual entry / unlisted set</option>

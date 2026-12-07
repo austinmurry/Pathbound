@@ -1,6 +1,6 @@
 import {relicSetMetadata,readRelicSetId,relicSetsForSlot,MAIN_STATS,validateRelic,readSubstats,normalizeStat,type RelicSlot} from './relicRules';
 import {GAME_DATA_ROOT,effectiveAscension,legalAscension,type GameCharacter,type GameCone,type GameSet,type GameData} from './hsrStats';
-import {LinkedSelect,TraceEditor,SubstatEditor,parseEditorObject} from './EditorFields';
+import {LinkedSelect,TraceEditor,SubstatEditor,BuildStatEditor,parseEditorObject} from './EditorFields';
 import {mainStatValue} from './relicMainStats';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
@@ -29,7 +29,7 @@ const definitions: Record<TableName,Definition> = {
       {key:'path',label:'Path',kind:'select',options:paths},
       {key:'element',label:'Element',kind:'select',options:elements},
       {key:'trace_levels',label:'Character abilities and traces',kind:'json'},
-      {key:'progress',label:'Progress details (JSON object)',kind:'json'},
+      {key:'progress',label:'Progress details',kind:'json'},
       ...statFields,
     ],summary:i=>[i.path,i.element,i.level!=null?'Lv. '+i.level:'',i.eidolons!=null?'E'+i.eidolons:''].filter(Boolean).join(' · ')
   },
@@ -68,8 +68,8 @@ const definitions: Record<TableName,Definition> = {
       {key:'relic_set_summary',label:'Relic set summary'},
       {key:'planar_set_summary',label:'Planar set summary'},
       {key:'main_stats_summary',label:'Main stats summary',kind:'textarea'},
-      {key:'sheet_stats',label:'Current stats (JSON array)',kind:'json'},
-      {key:'target_stats',label:'Target stats (JSON array)',kind:'json'},
+      {key:'sheet_stats',label:'Current stats',kind:'json'},
+      {key:'target_stats',label:'Target stats',kind:'json'},
       ...statFields
     ],summary:i=>[i.status,i.role,i.light_cone_summary].filter(Boolean).join(' · ')
   },
@@ -81,7 +81,7 @@ const definitions: Record<TableName,Definition> = {
       {key:'status_label',label:'Status label'},
       {key:'description',label:'Description',kind:'textarea'},
       {key:'members',label:'Team members (owned roster)',kind:'members'},
-      {key:'configuration',label:'Additional team configuration (JSON object)',kind:'json'},
+      
       ...statFields
     ],summary:i=>[i.status,Array.isArray(i.members)?i.members.map((m:unknown)=>typeof m==='string'?m:typeof m==='object'&&m?String((m as Item).name||''):'').filter(Boolean).join(' · '):''].filter(Boolean).join(' | ')
   },
@@ -203,6 +203,7 @@ export default function DataManager({accountId,userId,table}:{accountId:string;u
           if(needsArray?!Array.isArray(parsed):(!parsed||typeof parsed!=='object'||Array.isArray(parsed))){
             setError(field.label+' must be a JSON '+(needsArray?'array':'object')+'.');return;
           }
+          if(['sheet_stats','target_stats'].includes(field.key)&&Array.isArray(parsed)&&parsed.some(r=>r&&typeof r==='object'&&('stat' in r)&&(!String(r.stat??'').trim()||!String(r.value??r.amount??'').trim()))){setError('Choose a stat and enter its value, or remove the unfinished row.');return;}
           payload[field.key]=parsed;
         }catch {setError(field.label+' must contain valid JSON.');return;}
       }else if(field.kind==='members'){
@@ -225,7 +226,7 @@ export default function DataManager({accountId,userId,table}:{accountId:string;u
       const selected=entries?.[editing.catalogueId];
       const meta={...(previous?.source_metadata??{})};
       if(selected){if(table==='characters'&&characters.some(c=>c.id!==editingId&&(String(c.source_metadata?.game_character_id??'')===selected.id||alias(c.name)===alias(displayCharacter(selected as GameCharacter))))){setError('This character is already in your roster.');return;}meta[key]=selected.id;payload.name=table==='characters'?displayCharacter(selected as GameCharacter):selected.name;if(table==='characters'){payload.path=selected.path;payload.element=(selected as GameCharacter).element;}}
-      else if(previous?.name!==payload.name||editing.catalogueId==='')delete meta[key];
+      else if(previous?.name!==payload.name||(catalogue&&editing.catalogueId===''))delete meta[key];
       payload.source_metadata=meta;
     }
     if(table==='characters'){
@@ -321,16 +322,17 @@ export default function DataManager({accountId,userId,table}:{accountId:string;u
             {owned?<small>Linked to owned roster</small>:candidate?<div className="tool-row"><small>Not linked to roster</small><button type="button" disabled={busy} onClick={()=>void addMissing(i,candidate.id)}>Add {displayCharacter(candidate)} to roster</button></div>:m.name?<small>Unlinked legacy name — choose a character to link.</small>:null}
           </div>;
         })}<button type="button" disabled={busy||(editing.members??[]).length>=8} onClick={()=>setEditing({...editing,members:[...(editing.members??[]),{name:''}]})}>Add team slot</button><small>Choosing an unowned character does not create a record. Use Add to roster to confirm. Save to cloud to save the team.</small></div>:
-        catalogue&&((table==='characters'||table==='light_cones')&&field.key==='name'||table==='relics'&&field.key==='set_name')?<><select aria-label="Game catalogue selection" value={editing.catalogueId??''} onChange={e=>{const id=e.target.value;const c=(table==='characters'?catalogue.characters:table==='light_cones'?catalogue.light_cones:catalogue.relic_sets)[id];setEditing({...editing,catalogueId:id,...(c?table==='characters'?{name:displayCharacter(c as GameCharacter),path:(c as GameCharacter).path,element:(c as GameCharacter).element}:table==='light_cones'?{name:c.name}:{set_name:c.name}:{})});}}><option value="">Manual / legacy entry</option>{(table==='relics'?relicSetsForSlot(catalogue.relic_sets,editing.slot):Object.values(table==='characters'?catalogue.characters:catalogue.light_cones)).map(c=><option key={c.id} value={c.id}>{table==='characters'?displayCharacter(c as GameCharacter):c.name}</option>)}</select><input value={editing[field.key]??''} readOnly={!!editing.catalogueId} onChange={e=>setEditing({...editing,[field.key]:e.target.value})}/></>:
+        catalogue&&((table==='characters'||table==='light_cones')&&field.key==='name'||table==='relics'&&field.key==='set_name')?<><select aria-label="Game catalogue selection" value={editing.catalogueId??''} onChange={e=>{const id=e.target.value;const c=(table==='characters'?catalogue.characters:table==='light_cones'?catalogue.light_cones:catalogue.relic_sets)[id];setEditing({...editing,catalogueId:id,...(c?table==='characters'?{name:displayCharacter(c as GameCharacter),path:(c as GameCharacter).path,element:(c as GameCharacter).element}:table==='light_cones'?{name:c.name}:{set_name:c.name}:{})});}}><option value="">Manual / legacy entry</option>{editing.catalogueId&&!(table==='characters'?catalogue.characters:table==='light_cones'?catalogue.light_cones:catalogue.relic_sets)[editing.catalogueId]&&<option value={editing.catalogueId}>Unavailable saved entry — {editing[field.key]}</option>}{(table==='relics'?relicSetsForSlot(catalogue.relic_sets,editing.slot):Object.values(table==='characters'?catalogue.characters:catalogue.light_cones)).map(c=><option key={c.id} value={c.id}>{table==='characters'?displayCharacter(c as GameCharacter):c.name}</option>)}</select>{!editing.catalogueId&&<input aria-label={'Manual '+field.label} value={editing[field.key]??''} onChange={e=>setEditing({...editing,[field.key]:e.target.value})}/>}</>:
         field.key==='trace_levels'?<TraceEditor character={catalogue?.characters[editing.catalogueId]??catalogMatch(editing.name)} skills={catalogue?.character_skills??{}} trees={catalogue?.character_skill_trees??{}} value={editing.trace_levels??'{}'} onChange={value=>setEditing(prev=>prev?{...prev,trace_levels:value}:prev)} ascension={effectiveAscension(Number(editing.level),parseEditorObject(editing.progress??'{}')?.ascension)}/>:
         field.key==='substats'?<SubstatEditor value={editing.substats??'[]'} main={editing.main_stat??''} onChange={value=>setEditing(prev=>prev?{...prev,substats:value}:prev)}/>:
-        field.key==='progress'?<><label>Ascension stage<select value={String(parseEditorObject(editing.progress??'{}')?.ascension??'')} onChange={e=>{const p=parseEditorObject(editing.progress??'{}');if(!p)return;const next={...p};if(e.target.value==='')delete next.ascension;else next.ascension=Number(e.target.value);setEditing({...editing,progress:JSON.stringify(next,null,2)});}}><option value="">Not recorded</option>{Array.from({length:7},(_,i)=><option key={i} value={i} disabled={!legalAscension(Number(editing.level),i)}>A{i}</option>)}</select></label><details><summary>Advanced progression data</summary><textarea value={editing.progress??'{}'} onChange={e=>setEditing({...editing,progress:e.target.value})}/></details></>:
+        field.key==='progress'?<><label>Ascension stage<select value={String(parseEditorObject(editing.progress??'{}')?.ascension??'')} onChange={e=>{const p=parseEditorObject(editing.progress??'{}');if(!p)return;const next={...p};if(e.target.value==='')delete next.ascension;else next.ascension=Number(e.target.value);setEditing({...editing,progress:JSON.stringify(next,null,2)});}}><option value="">Not recorded</option>{Array.from({length:7},(_,i)=><option key={i} value={i} disabled={!legalAscension(Number(editing.level),i)}>A{i}</option>)}</select></label></>:
+        (field.key==='sheet_stats'||field.key==='target_stats')?<BuildStatEditor label={field.label} value={editing[field.key]??'[]'} onChange={value=>setEditing(prev=>prev?{...prev,[field.key]:value}:prev)}/>:
         table==='relics'&&field.key==='main_stat'?<select value={editing.main_stat??''} onChange={e=>setEditing({...editing,main_stat:e.target.value})}><option value="">Choose main stat</option>{(MAIN_STATS[editing.slot as RelicSlot]??[]).map(v=><option key={v}>{v}</option>)}</select>:
         table==='relics'&&field.key==='main_stat_value'&&editing.catalogueId?<input readOnly value={mainStatValue(Number(editing.rarity),Number(editing.level),editing.main_stat)??''}/>:
         field.kind==='select'?<select value={editing[field.key]??''} onChange={e=>setEditing({...editing,[field.key]:e.target.value,...(table==='relics'&&field.key==='slot'?{catalogueId:'',main_stat:''}:{})})}>
           {!field.required&&<option value="">Not specified</option>}
           {field.options?.map(option=><option key={option} value={option}>{option.replace(/_/g,' ')}</option>)}
-        </select>:field.kind==='character'?<LinkedSelect label={field.label} value={editing[field.key]??''} options={characters.map(c=>({id:c.id,name:c.name}))} onChange={value=>setEditing({...editing,[field.key]:value})} placeholder="Not equipped / linked"/>:field.kind==='textarea'||field.kind==='json'?<textarea rows={field.kind==='json'?4:3} value={editing[field.key]??''} onChange={e=>setEditing({...editing,[field.key]:e.target.value})}/>:
+        </select>:field.kind==='character'?<LinkedSelect label={field.label} value={editing[field.key]??''} options={characters.map(c=>({id:c.id,name:c.name}))} onChange={value=>setEditing({...editing,[field.key]:value})} placeholder="Not equipped / linked"/>:field.kind==='json'?<small>Saved data is retained internally.</small>:field.kind==='textarea'?<textarea rows={3} value={editing[field.key]??''} onChange={e=>setEditing({...editing,[field.key]:e.target.value})}/>:
         <input type={field.kind==='number'?'number':'text'} value={editing[field.key]??''} onChange={e=>setEditing({...editing,[field.key]:e.target.value})}/>}
       </label>)}</div>
       {table==='character_builds'&&<div className="data-field"><h4>Linked build equipment</h4><p>Optional saved loadout references. These do not equip, move or duplicate inventory. Build Studio combat stats continue to use currently equipped items.</p>{['cone','head','hands','body','feet','sphere','rope'].map(slot=><label key={slot}>{slot==='cone'?'Light Cone':slot}<LinkedSelect label={'Build '+slot} value={editing.equipmentLinks?.[slot]??''} options={(slot==='cone'?references.light_cones??[]:(references.relics??[]).filter(r=>r.slot===slot)).map(r=>({id:r.id,name:slot==='cone'?r.name+' · S'+(r.superimposition??'?'):r.set_name+' · +'+(r.level??'?')+' · '+(r.main_stat??'')}))} onChange={id=>setEditing({...editing,equipmentLinks:{...editing.equipmentLinks,[slot]:id}})}/></label>)}</div>}
