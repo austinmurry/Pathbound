@@ -18,7 +18,7 @@ test('Evanescia ultimate includes area hit and five separately counted random hi
  const x=t('evanesciaUltimate','1505');
  assert.equal(x.events.length,2);
  assert.deepEqual(x.events.map(e=>[e.count,e.coefficient,e.kind]),[[1,160,'direct'],[5,120,'direct']]);
- assert.ok(x.notes.some(n=>n.includes('not guaranteed')));
+ assert.ok(x.notes.some(n=>n.includes('not a guaranteed outcome')));
 });
 test('Master Fox follow-up triggers only when accumulated Energy reaches 240',()=>{
  assert.equal(t('evanesciaFox','1505',{energyAccumulated:239}).events.length,0);
