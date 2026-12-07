@@ -88,3 +88,16 @@ test('missing indexed hit counts and caps do not create default damage',()=>{
  assert.equal(build('evanesciaFox','1505','150504',[1]).events.length,0);
  assert.equal(build('hysilensZone','1410','141003',[2,3,.25,.8]).events.length,0);
 });
+
+test('missing random hit counts are rejected for both multi-hit ultimates, but omitted counts still mean one hit',()=>{
+ const build=(id,c,skill,p)=>buildMechanicSequence({mechanicId:id,characterId:c,skills:{[skill]:{params:[p]}},traceLevels:{[skill]:1},settings:{...DEFAULT_MECHANIC_SETTINGS,enableAbility:true}});
+ for(const count of [undefined,null,0,NaN,1.5]){
+  const ev=build('evanesciaUltimate','1505','150503',[1.6,count,1.2]);
+  const aha=build('ahaUltimate','1511','151103',[8,2,count,.6]);
+  for(const seq of [ev,aha]){
+   assert.equal(seq.events.length,1);
+   assert.equal(seq.events[0].count,1);
+   assert.ok(seq.notes.some(n=>n.includes('invalid or missing coefficient/hit count')));
+  }
+ }
+});

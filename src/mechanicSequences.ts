@@ -89,7 +89,10 @@ export function buildMechanicSequence(input:{
   const p=skill.params,settings=sanitizeMechanicSettings(input.settings);
   const out:MechanicSequence={title:template.title,events:[],notes:['Using '+template.skillId+' at recorded Lv '+skill.level+'. '+template.description]};
   const trigger:Trigger=template.id==='blackSwanArcana'?'dot_tick':template.id==='evanesciaFox'?'follow_up':template.id==='yaoGreatBoon'||template.id==='hysilensZone'?'attack':template.id.endsWith('Ultimate')?'ultimate':'skill';
-  const add=(label:string,kind:MechanicEvent['kind'],param:number,element:MechanicEvent['element'],scaling:MechanicEvent['scalingStat'],count=1,other:Partial<MechanicEvent>={})=>{
+  const add=(label:string,kind:MechanicEvent['kind'],param:number,element:MechanicEvent['element'],scaling:MechanicEvent['scalingStat'],...args:[]|[count:number,other?:Partial<MechanicEvent>])=>{
+    // An omitted argument means a single hit; an explicitly supplied but missing indexed count is invalid.
+    const count=args.length===0?1:args[0];
+    const other=args[1]??{};
     if(!valid(param)||param<0||!Number.isInteger(count)||count<1){
       out.notes.push(label+': invalid or missing coefficient/hit count; instance unavailable.');return;
     }
