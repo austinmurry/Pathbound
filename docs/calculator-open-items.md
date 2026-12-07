@@ -1,0 +1,25 @@
+# PATHBOUND calculator open-items register
+
+Owner-approved 2026-12-07. This is the centralized resolution checklist, not a claim of verified game behavior. Closing a foundation milestone never closes its outstanding items. Each item needs an explicit disposition, evidence and acceptance tests before closure; carry forward newly discovered limitations with an ID, owner milestone and acceptance criteria. Unverifiable effects must remain explicitly unsupported, never silently guessed.
+
+## Elation resource integration backlog
+
+| ID | Open limitation | Resolution milestone | Acceptance criteria |
+|---|---|---|---|
+| EL-R01 | Global Skill Point ledger | 6D.1D.6 | One shared balance across eligible actions and refunds; enforce cap and affordability, test multi-unit sequences and reject double spending. |
+| EL-R02 | Sword reward damage | 6D.1D.6 | Sum actual mitigated Loot Box damage across targets; emit one True DMG reward to the explicitly resolved highest-HP enemy, with no second mitigation. Test heterogeneous enemies and unavailable target data. |
+| EL-R03 | Buff and Banger timing/expiry | 6D.1D.6 / 6D.1E | Verify clock, boundary, refresh and duration against reliable evidence; test before/during/after and independent recipients. Unknown timing must be labeled provisional. |
+| EL-R04 | Loot Box reward probabilities | 6D.1E | Find reliable evidence for each reward probability; validate distribution and expected values. If evidence unavailable, retain explicit outcome mode and document unsupported probability-weighted reward DPS. |
+| EL-R05 | Godmode lifecycle | 6D.1D.6 | Bind entry, enhanced basic count, exit, MMR clearing and probability resets to actual action events; test eligibility, invalid actions and expiration. |
+| EL-R06 | Failed automatic action rollback | 6D.1D.6 | Atomic or explicitly staged resource/action handling; rejected packets, missing profiles and action-budget truncation must not masquerade as complete execution. Test resource and effect consistency. |
+| EL-R07 | Team simulation integration | 6D.1D.6 / 6I | Use actual owned team profiles and ranked action builder; expose replay and actionable diagnostics in Build Studio, then reorganize without losing existing scenarios or data. |
+| EL-R08 | Remaining resource and secondary mechanics | 6D.1D.5–6 / 6D.1E | Audit Aha Instant/Ascended Path/Party Trick/Bliss, exact resource sampling, Fox regeneration, Waveflair retrigger and Pearl Repellency consumption; validate interactions or explicitly mark unavailable. |
+| EL-R09 | Elation level scaling and conditional modifiers | 6D.1E | Independently verify level bases and supported modifier routing, including inherited profiles and dynamic conversions; no silent estimates for unsupported levels or effects. |
+
+All entries above are **open** as of approval. Record closure commit, CI result and evidence here when resolved. Add new gaps from each mechanic-family audit using the same structure.
+
+## 6D.1 exit gate
+Before advancing to 6D.2, audit every released Elation playable form's E0 kit; resolve known E0 resource/team interactions or explicitly document verified evidence gaps; run independently derived damage and interaction regression tests; never silently produce a result for unsupported mechanics. Comprehensive Eidolon, Light Cone and relic coverage is assigned to 6E/6F/6G; final numerical regression to 6H. This gate does not claim those later phases are complete.
+
+## General project rule
+For every later mechanic family, maintain the same open-item register and acceptance criteria. A partial formula or a passing CI run alone is not proof of full kit parity.
