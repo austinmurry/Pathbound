@@ -235,3 +235,13 @@ test('Resource transitions are unit-specific, bounded and nonrecursive',async()=
  assert.equal(transitionResources(units,{kind:'silverWolfPunchline',unitId:'sw',amount:1,cap:300,threshold:60}).signals[0].kind,'ultimateReady');
  assert.ok(transitionResources(units,{kind:'ahaWishpower',unitId:'ev',amount:1,cap:18,threshold:8}).warning);
 });
+
+test('team roster linking handles aliases, explicit IDs and missing or ambiguous legacy names',async()=>{
+ const {resolveTeamMembers,unresolvedTeamMembers}=await import(url('teamBuffs',{combatAdapter:adapter}));
+ const roster=[{id:'ev',name:'Evanescia'},{id:'aha',name:'Aeon ★ Aha'},{id:'yao',name:'Yao Guang'}];
+ const raw=['Evanescia','Aha',{id:'yao',name:'Old label'},'Huohuo'];
+ assert.deepEqual(resolveTeamMembers(raw,roster).map(x=>x.id),['ev','aha','yao']);
+ assert.deepEqual(unresolvedTeamMembers(raw,roster),['Huohuo']);
+ assert.equal(resolveTeamMembers(['Aha'],[...roster,{id:'duplicate',name:'Aha'}]).length,0);
+ assert.equal(resolveTeamMembers([{id:'missing',name:'Yao Guang'}],roster).length,0);
+});

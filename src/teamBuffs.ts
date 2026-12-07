@@ -6,7 +6,7 @@ import type {DamageEffect} from './damagePreview';
 export type TeamMember={id:string;name:string;trace_levels?:unknown;gameCharacterId?:string|null};
 export type TeamAbility={id:string;casterId:string;casterName:string;skillId:string;label:string;level:number;enabled:boolean;needsCasterSheet:boolean};
 export type TeamResult={effects:CombatEffect[];damageEffects:DamageEffect[];otherEffects:{source:string;description:string}[];warnings:string[]};
-const canon=(v:string)=>v.toLowerCase().replace(/[^a-z0-9]/g,'');
+const canon=(v:string)=>{const n=v.toLowerCase().replace(/[^a-z0-9]/g,'');return n==='aha'?'aeonaha':n;};
 export const TEAM_ABILITIES=[
   {characterId:'1217',skillId:'121703',label:'Huohuo · Ultimate ATK buff',type:'huohuo_ult',needsCasterSheet:false},
   {characterId:'1309',skillId:'130904',label:'Robin · Talent CRIT DMG buff',type:'robin_talent',needsCasterSheet:false},
@@ -98,7 +98,14 @@ export function resolveTeamMembers(raw:unknown,characters:TeamMember[]):TeamMemb
   if(!Array.isArray(raw))return [];
   return raw.slice(0,8).flatMap(item=>{
     const text=typeof item==='string'?item:(item&&typeof item==='object'&&!Array.isArray(item)?String((item as Record<string,unknown>).id||(item as Record<string,unknown>).name||''):'');
-    const c=characters.find(x=>x.id===text||canon(x.name)===canon(text));
+    const exact=characters.find(x=>x.id===text);
+    const matches=characters.filter(x=>canon(x.name)===canon(text));
+    const c=exact??(matches.length===1?matches[0]:undefined);
     return c?[c]:[];
   }).filter((x,i,items)=>items.findIndex(y=>y.id===x.id)===i);
+}
+
+export function unresolvedTeamMembers(raw:unknown,characters:TeamMember[]):string[]{
+ if(!Array.isArray(raw))return [];
+ return raw.slice(0,8).filter(m=>resolveTeamMembers([m],characters).length===0).map(m=>typeof m==='string'?m:m&&typeof m==='object'?String(m.name??m.id??'Unknown member'):'Unknown member');
 }

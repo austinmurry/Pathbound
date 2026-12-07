@@ -12,7 +12,7 @@ import {COMBAT_RULES,type RuleCondition} from './effectRules';
 import {calculateDirectDamage,DEFAULT_DAMAGE_SCENARIO,sanitizeDamageScenario,type DamageScenario} from './damagePreview';
 import {HIT_PROFILES,resolveHitProfile} from './hitProfiles';
 import {calculateSpecialDamage,DEFAULT_SPECIAL_SCENARIO,sanitizeSpecialScenario,BREAK_LEVEL_MULTIPLIERS,type SpecialDamageScenario,type SpecialDamageKind} from './specialDamage';
-import {getTeamAbilities,calculateTeamEffects,readTeamAbilityState,resolveTeamMembers,type TeamAbility} from './teamBuffs';
+import {getTeamAbilities,calculateTeamEffects,readTeamAbilityState,resolveTeamMembers,unresolvedTeamMembers,type TeamAbility} from './teamBuffs';
 import {DEFAULT_MECHANIC_SETTINGS,sanitizeMechanicSettings,type MechanicSettings} from './mechanicSequences';
 import MechanicsPanel from './MechanicsPanel';
 import {majorTraceParameters,majorTraceStatEffects,characterTalentStatEffects} from './hsrEffects';
@@ -145,6 +145,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const computedSheet=calculated?.stats||[];
   const currentTeam=teams.find(t=>t.id===selectedTeam);
   const teamMembers=resolveTeamMembers(currentTeam?.members,characters);
+  const missingTeamMembers=unresolvedTeamMembers(currentTeam?.members,characters);
   const teamAbilities=gameData?getTeamAbilities(teamMembers.map(c=>{const owned=characters.find(x=>x.id===c.id);const meta=isObject(owned?.source_metadata)?owned.source_metadata:{};return {...c,trace_levels:owned?.trace_levels,gameCharacterId:typeof meta.game_character_id==='string'?meta.game_character_id:null};}),gameData,
     Object.entries(abilitySelections).map(([id,chosen])=>({id,casterId:id.split(':')[0],casterName:'',skillId:id.split(':')[1],label:'',needsCasterSheet:false,...chosen}))):[];
   const casterStats:Record<string,{ATK?:number;Elation?:number}>={};
@@ -542,6 +543,8 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
                     {teams.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
                   </select>
                 </label>
+                {currentTeam&&<p>Linked roster members: {teamMembers.map(m=>m.name).join(' · ')||'None'}</p>}
+                {missingTeamMembers.length>0&&<p className="studio-warning">Not linked to owned characters: {missingTeamMembers.join(', ')}. Open Teams and add or link these members to enable their supported buffs.</p>}
                 {!teams.length&&<p>Create a team in the Teams tab to link actual teammates and their builds.</p>}
                 {currentTeam&&!teamMembers.some(m=>m.id===selected)&&<p className="studio-warning">The selected character isn't in this team. Add them to the team before applying team buffs.</p>}
                 {currentTeam&&teamMembers.some(m=>m.id===selected)&&<>

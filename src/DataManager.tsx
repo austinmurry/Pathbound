@@ -1,8 +1,14 @@
-import {relicSetMetadata,readRelicSetId} from './relicRules';
+import {relicSetMetadata,readRelicSetId,relicSetsForSlot,MAIN_STATS,validateRelic,readSubstats,normalizeStat,type RelicSlot} from './relicRules';
+import {GAME_DATA_ROOT,type GameCharacter,type GameCone,type GameSet} from './hsrStats';
+import {mainStatValue} from './relicMainStats';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { supabase } from './supabase';
 
+const canonical=(x:unknown)=>String(x??'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const alias=(x:unknown)=>canonical(x)==='aha'?'aeonaha':canonical(x);
+const displayCharacter=(c:GameCharacter)=>c.name.includes('{')?'Trailblazer ('+c.path+' · '+c.element+') ['+c.id+']':c.name;
+type Catalogue={characters:Record<string,GameCharacter>;light_cones:Record<string,GameCone>;relic_sets:Record<string,GameSet>};
 type TableName = 'characters'|'light_cones'|'relics'|'character_builds'|'teams'|'roadmap_tasks';
 type Item = Record<string, any>;
 type Field = { key: string; label: string; kind?: 'number'|'select'|'textarea'|'json'|'character'|'members'; options?: string[]; required?: boolean };
@@ -73,7 +79,7 @@ const definitions: Record<TableName,Definition> = {
       {key:'status',label:'Status',kind:'select',options:statuses},
       {key:'status_label',label:'Status label'},
       {key:'description',label:'Description',kind:'textarea'},
-      {key:'members',label:'Team members (one name per line)',kind:'members'},
+      {key:'members',label:'Team members (owned roster)',kind:'members'},
       {key:'configuration',label:'Additional team configuration (JSON object)',kind:'json'},
       ...statFields
     ],summary:i=>[i.status,Array.isArray(i.members)?i.members.map((m:unknown)=>typeof m==='string'?m:typeof m==='object'&&m?String((m as Item).name||''):'').filter(Boolean).join(' · '):''].filter(Boolean).join(' | ')
@@ -103,7 +109,7 @@ function makeEditable(input:Item, fields:Field[]):Item {
   for(const f of fields) {
     const v=input[f.key];
     edit[f.key]=f.kind==='json'?JSON.stringify(v??(f.key==='substats'||f.key==='sheet_stats'||f.key==='target_stats'?[]:{}),null,2)
-      :f.kind==='members'?(Array.isArray(v)?v.map((m:unknown)=>typeof m==='string'?m:typeof m==='object'&&m?String((m as Item).name||''):'').join('\n'):'')
+      :f.kind==='members'?(Array.isArray(v)?v.map((m:unknown)=>typeof m==='string'?{name:m}:m&&typeof m==='object'?{...(m as Item)}:{name:''}):[])
       :v??'';
   }
   return edit;
@@ -113,6 +119,8 @@ export default function DataManager({accountId,userId,table}:{accountId:string;u
   const config=definitions[table];
   const [rows,setRows]=useState<Item[]>([]);
   const [characters,setCharacters]=useState<Item[]>([]);
+  const [catalogue,setCatalogue]=useState<Catalogue|null>(null);
+  const [catalogueError,setCatalogueError]=useState('');
   const [busy,setBusy]=useState(false);
   const [loading,setLoading]=useState(true);
   const [message,setMessage]=useState('');
@@ -127,7 +135,7 @@ export default function DataManager({accountId,userId,table}:{accountId:string;u
     const client=supabase;
     const [result,owned]=await Promise.all([
       client.from(table).select('*').eq('game_account_id',accountId).eq('user_id',userId).order('created_at',{ascending:false}),
-      client.from('characters').select('id,name').eq('game_account_id',accountId).eq('user_id',userId).order('name')
+      client.from('characters').select('id,name,source_metadata,path,element').eq('game_account_id',accountId).eq('user_id',userId).order('name')
     ]);
     if(result.error)setError(result.error.message);
     else setRows(result.data??[]);
@@ -136,10 +144,41 @@ export default function DataManager({accountId,userId,table}:{accountId:string;u
   },[accountId,userId,table]);
 
   useEffect(()=>{setEditing(null);setEditingId(null);setFilter('');void reload();},[reload]);
+  useEffect(()=>{
+    let cancelled=false;
+    if(!['characters','light_cones','relics','teams','character_builds'].includes(table))return;
+    Promise.all(['characters','light_cones','relic_sets'].map(async key=>{
+      const response=await fetch(GAME_DATA_ROOT+key+'.json');
+      if(!response.ok)throw Error('Catalogue unavailable');
+      const data=await response.json();if(!data||typeof data!=='object'||Array.isArray(data)||!Object.keys(data).length)throw Error('Invalid catalogue');
+      return data;
+    })).then(([characters,light_cones,relic_sets])=>{if(!cancelled){setCatalogue({characters,light_cones,relic_sets});setCatalogueError('');}}).catch(()=>{if(!cancelled)setCatalogueError('Game catalogue unavailable. Existing saved records remain editable.');});
+    return ()=>{cancelled=true;};
+  },[table]);
+  const findOwned=(m:Item)=>{
+    if(m.id)return characters.find(c=>c.id===m.id);
+    const matches=characters.filter(c=>alias(c.name)===alias(m.name));
+    return matches.length===1?matches[0]:undefined;
+  };
+  const catalogMatch=(name:string)=>{
+    const matches=Object.values(catalogue?.characters??{}).filter(c=>alias(c.name)===alias(name)||displayCharacter(c)===name);
+    return matches.length===1?matches[0]:undefined;
+  };
+  const addMissing=async(index:number,gameId:string)=>{
+    if(!supabase||!editing||busy||!catalogue?.characters[gameId])return;
+    const c=catalogue.characters[gameId];
+    const existing=characters.find(x=>String(x.source_metadata?.game_character_id??'')===gameId)||findOwned({name:displayCharacter(c)});
+    const link=(row:Item)=>setEditing(prev=>prev?{...prev,members:prev.members.map((m:Item,i:number)=>i===index?{...m,id:row.id,name:row.name}:m)}:prev);
+    if(existing){link(existing);return;}
+    setBusy(true);setError('');
+    const result=await supabase.from('characters').insert({user_id:userId,game_account_id:accountId,name:displayCharacter(c),level:1,eidolons:0,path:c.path,element:c.element,trace_levels:{},progress:{ascension:0},source_metadata:{game_character_id:c.id}}).select('id,name,source_metadata,path,element').single();
+    if(result.error)setError(result.error.message);else if(result.data){setCharacters(prev=>[...prev,result.data]);link(result.data);}
+    setBusy(false);
+  };
   const visible=useMemo(()=>rows.filter(i=>JSON.stringify(i).toLowerCase().includes(filter.toLowerCase())),[rows,filter]);
 
   const openNew=()=>{setError('');setEditingId(null);setEditing(makeEditable(newValue(table),config.fields));};
-  const openEdit=(row:Item)=>{setError('');setEditingId(row.id);setEditing(makeEditable(row,config.fields));};
+  const openEdit=(row:Item)=>{setError('');setEditingId(row.id);setEditing({...makeEditable(row,config.fields),catalogueId:String(row.source_metadata?.game_character_id??row.source_metadata?.game_light_cone_id??readRelicSetId(row)??'')});};
 
   const save=async()=>{
     if(!supabase||!editing||busy)return;
@@ -158,7 +197,10 @@ export default function DataManager({accountId,userId,table}:{accountId:string;u
           payload[field.key]=parsed;
         }catch {setError(field.label+' must contain valid JSON.');return;}
       }else if(field.kind==='members'){
-        payload[field.key]=String(value??'').split('\n').map(x=>x.trim()).filter(Boolean);
+        if(!Array.isArray(value)){setError('Invalid team members.');return;}
+        payload[field.key]=value.filter(m=>m.id||m.name).map(m=>{const c=findOwned(m);return c?{...m,id:c.id,name:c.name}:m;});
+        const ids=payload[field.key].map((m:Item)=>m.id).filter(Boolean);
+        if(new Set(ids).size!==ids.length){setError('A character cannot occupy two team slots.');return;}
       }else if(field.kind==='number'){
         payload[field.key]=value===''||value==null?null:Number(value);
         if(payload[field.key]!==null&&!Number.isFinite(payload[field.key])){setError(field.label+' must be a number.');return;}
@@ -166,11 +208,21 @@ export default function DataManager({accountId,userId,table}:{accountId:string;u
         payload[field.key]=String(value??'').trim()||null;
       }
     }
+    const previous=rows.find(r=>r.id===editingId);
+    if(table==='characters'||table==='light_cones'){
+      const key=table==='characters'?'game_character_id':'game_light_cone_id';
+      const entries=table==='characters'?catalogue?.characters:catalogue?.light_cones;
+      const selected=entries?.[editing.catalogueId];
+      const meta={...(previous?.source_metadata??{})};
+      if(selected){if(table==='characters'&&characters.some(c=>c.id!==editingId&&(String(c.source_metadata?.game_character_id??'')===selected.id||alias(c.name)===alias(displayCharacter(selected as GameCharacter))))){setError('This character is already in your roster.');return;}meta[key]=selected.id;payload.name=table==='characters'?displayCharacter(selected as GameCharacter):selected.name;if(table==='characters'){payload.path=selected.path;payload.element=(selected as GameCharacter).element;}}
+      else if(previous?.name!==payload.name||editing.catalogueId==='')delete meta[key];
+      payload.source_metadata=meta;
+    }
     if(table==='relics'){
-      const previous=rows.find(r=>r.id===editingId);
-      // This generic text editor has no pinned catalogue. Preserve the ID only
-      // when the name is unchanged; a changed name is resolved by Build Studio.
-      const id=previous&&previous.set_name===payload.set_name?readRelicSetId(previous):null;
+      const selected=catalogue?.relic_sets[editing.catalogueId];
+      if(selected){if(!relicSetsForSlot(catalogue!.relic_sets,payload.slot).some(x=>x.id===selected.id)){setError('Choose a relic set compatible with this slot.');return;}payload.set_name=selected.name;}
+      const id=selected?.id??(previous&&previous.set_name===payload.set_name?readRelicSetId(previous):null);
+      if(selected){const main=normalizeStat(payload.main_stat);try{validateRelic(payload.slot as RelicSlot,main,readSubstats(payload.substats));}catch(e){setError(e instanceof Error?e.message:'Invalid relic');return;}const amount=mainStatValue(Number(payload.rarity),Number(payload.level),main);if(amount===null){setError('Invalid relic rarity, level or main stat.');return;}payload.main_stat_value=amount;}
       payload.source_metadata=relicSetMetadata(previous?.source_metadata,id);
     }
     setBusy(true);
@@ -213,16 +265,21 @@ export default function DataManager({accountId,userId,table}:{accountId:string;u
     </div>
     {error&&<div className="alert error" role="alert">{error}<button className="ghost" onClick={()=>setError('')}>Dismiss</button></div>}
     {message&&<div className="notice" role="status"><Check size={15}/>{message}<button onClick={()=>setMessage('')} aria-label="Dismiss"><X size={14}/></button></div>}
+    {catalogueError&&<p className="studio-warning">{catalogueError}</p>}
     {editing&&<div className="panel data-form">
       <div className="section-title"><h3>{editingId?'Edit':'Add'} {config.singular}</h3><button className="ghost" disabled={busy} onClick={()=>setEditing(null)}><X size={16}/> Cancel</button></div>
       <div className="field-grid">{config.fields.map(field=><label key={field.key} className={'data-field '+(field.kind==='textarea'||field.kind==='json'||field.kind==='members'?'wide':'')}>
         <span>{field.label}{field.required?' *':''}</span>
-        {field.kind==='select'?<select value={editing[field.key]??''} onChange={e=>setEditing({...editing,[field.key]:e.target.value})}>
+        {field.kind==='members'?<div className="data-field">{(editing.members??[]).map((m:Item,i:number)=>{const owned=findOwned(m),candidate=catalogMatch(m.name);return <div key={i} className="tool-row"><select aria-label={'Team member '+(i+1)} value={owned?.id??''} onChange={e=>{const c=characters.find(x=>x.id===e.target.value);setEditing({...editing,members:editing.members.map((old:Item,j:number)=>i===j?c?{id:c.id,name:c.name}:{name:''}:old)});}}><option value="">{m.name?'Unlinked: '+m.name:'Choose owned character'}</option>{characters.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>{!owned&&candidate&&<button type="button" disabled={busy} onClick={()=>void addMissing(i,candidate.id)}>Add {m.name} to roster</button>}{!owned&&!candidate&&<select aria-label="Add missing character from catalogue" value="" onChange={e=>{if(e.target.value)void addMissing(i,e.target.value);}}><option value="">Add from catalogue</option>{Object.values(catalogue?.characters??{}).map(c=><option key={c.id} value={c.id}>{displayCharacter(c)}</option>)}</select>}<button type="button" onClick={()=>setEditing({...editing,members:editing.members.filter((_:Item,j:number)=>j!==i)})}>Remove</button></div>;})}<button type="button" disabled={busy||(editing.members??[]).length>=8} onClick={()=>setEditing({...editing,members:[...(editing.members??[]),{name:''}]})}>Add team slot</button><small>Unlinked legacy names are preserved until you choose an owned character.</small></div>:
+        catalogue&&((table==='characters'||table==='light_cones')&&field.key==='name'||table==='relics'&&field.key==='set_name')?<><select aria-label="Game catalogue selection" value={editing.catalogueId??''} onChange={e=>{const id=e.target.value;const c=(table==='characters'?catalogue.characters:table==='light_cones'?catalogue.light_cones:catalogue.relic_sets)[id];setEditing({...editing,catalogueId:id,...(c?table==='characters'?{name:displayCharacter(c as GameCharacter),path:(c as GameCharacter).path,element:(c as GameCharacter).element}:table==='light_cones'?{name:c.name}:{set_name:c.name}:{})});}}><option value="">Manual / legacy entry</option>{(table==='relics'?relicSetsForSlot(catalogue.relic_sets,editing.slot):Object.values(table==='characters'?catalogue.characters:catalogue.light_cones)).map(c=><option key={c.id} value={c.id}>{table==='characters'?displayCharacter(c as GameCharacter):c.name}</option>)}</select><input value={editing[field.key]??''} readOnly={!!editing.catalogueId} onChange={e=>setEditing({...editing,[field.key]:e.target.value})}/></>:
+        table==='relics'&&field.key==='main_stat'?<select value={editing.main_stat??''} onChange={e=>setEditing({...editing,main_stat:e.target.value})}><option value="">Choose main stat</option>{(MAIN_STATS[editing.slot as RelicSlot]??[]).map(v=><option key={v}>{v}</option>)}</select>:
+        table==='relics'&&field.key==='main_stat_value'&&editing.catalogueId?<input readOnly value={mainStatValue(Number(editing.rarity),Number(editing.level),editing.main_stat)??''}/>:
+        field.kind==='select'?<select value={editing[field.key]??''} onChange={e=>setEditing({...editing,[field.key]:e.target.value,...(table==='relics'&&field.key==='slot'?{catalogueId:'',main_stat:''}:{})})}>
           {!field.required&&<option value="">Not specified</option>}
           {field.options?.map(option=><option key={option} value={option}>{option.replace(/_/g,' ')}</option>)}
         </select>:field.kind==='character'?<select value={editing[field.key]??''} onChange={e=>setEditing({...editing,[field.key]:e.target.value})}>
           <option value="">Not equipped / linked</option>{characters.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>:field.kind==='textarea'||field.kind==='json'||field.kind==='members'?<textarea rows={field.kind==='json'?4:3} value={editing[field.key]??''} onChange={e=>setEditing({...editing,[field.key]:e.target.value})}/>:
+        </select>:field.kind==='textarea'||field.kind==='json'?<textarea rows={field.kind==='json'?4:3} value={editing[field.key]??''} onChange={e=>setEditing({...editing,[field.key]:e.target.value})}/>:
         <input type={field.kind==='number'?'number':'text'} value={editing[field.key]??''} onChange={e=>setEditing({...editing,[field.key]:e.target.value})}/>}
       </label>)}</div>
       <div className="tool-row"><button className="primary" disabled={busy} onClick={()=>void save()}><Check size={16}/>{busy?'Saving…':'Save to cloud'}</button></div>
