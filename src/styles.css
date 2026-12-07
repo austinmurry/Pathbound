@@ -373,3 +373,12 @@
 .studio-mechanic-results>p{font-size:11px;color:#b8c7e4}
 .studio-mechanic-elation{display:flex;align-items:center;flex-wrap:wrap;gap:5px;font-size:11px;padding:10px;border:1px solid #666097;background:#302b4c;border-radius:7px;margin:7px 0}
 @media(max-width:540px){.studio-mechanic-fields{grid-template-columns:1fr}.studio-mechanic-engine{padding:10px}}
+
+/* Phase 6 measured coverage matrix; no fictitious completion percentage */
+.catalogue-coverage-matrix{margin:14px 0;border:1px solid #536183;border-radius:9px;background:#18223c;padding:12px}
+.catalogue-coverage-matrix summary{font-size:12px;color:#e8e1fb;cursor:pointer;font-weight:600}
+.catalogue-coverage-matrix-scroll{max-height:420px;overflow:auto;margin-top:11px;border:1px solid #465375;border-radius:8px}
+.catalogue-coverage-matrix table{width:100%;border-collapse:collapse;text-align:left;font-size:11px;min-width:480px}
+.catalogue-coverage-matrix th{position:sticky;top:0;background:#2a3755;color:#eef0ff;padding:10px;z-index:1}
+.catalogue-coverage-matrix td{padding:9px 10px;border-bottom:1px solid #ffffff17;color:#c8d5e9}
+.catalogue-coverage-matrix td small{display:block;color:#99aaca;font-size:9px}
