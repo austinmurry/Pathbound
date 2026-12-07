@@ -6,6 +6,7 @@ import {mainStatValue, mainStatText} from './relicMainStats';
 import {GAME_DATA_ROOT, GAME_ART_ROOT, calculateSheet, effectiveAscension, legalAscension, matchGameCone, sheetStatText, userAscension, type GameData} from './hsrStats';
 import {isStatTrace,unlockedTraceIds,type TraceTreeNode} from './hsrEffects';
 import HsrCatalogue from './HsrCatalogue';
+import {validateGameData} from './gameDataIntegrity';
 import {calculateCombat,COMBAT_STATS,DEFAULT_CONDITIONS,sanitizeScenario,type CombatBuff,type CombatConditions,type CombatStat} from './combatStats';
 import {COMBAT_RULES,type RuleCondition} from './effectRules';
 import {calculateDirectDamage,DEFAULT_DAMAGE_SCENARIO,sanitizeDamageScenario,type DamageScenario} from './damagePreview';
@@ -95,6 +96,8 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     Promise.all([read('characters'),read('character_promotions'),read('light_cones'),read('light_cone_promotions'),read('relic_sets'),read('character_skill_trees'),read('light_cone_ranks'),read('character_skills'),read('character_ranks')])
       .then(([characters,character_promotions,light_cones,light_cone_promotions,relic_sets,character_skill_trees,light_cone_ranks,character_skills,character_ranks])=>{
         const data:GameData={characters,character_promotions,light_cones,light_cone_promotions,relic_sets,character_skill_trees,light_cone_ranks,character_skills,character_ranks};
+        const integrity=validateGameData(data);
+        if(!integrity.safeToUse)throw Error('Pinned HSR catalogue failed reference-integrity checks: '+integrity.errors.slice(0,3).map(e=>e.message+' ('+e.id+')').join('; '));
         setGameData(data);setCatalogue(Object.values(data.characters));
         setRelicSets(Object.values(data.relic_sets).map(x=>x.name).filter(Boolean).sort());
         setGameDataError('');
