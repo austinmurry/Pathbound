@@ -24,7 +24,7 @@ export function evaluateMechanicSequence(input:{
   settings:MechanicSettings;effects?:DamageEffect[];additionalElation?:number;
   timeline?:readonly ReplayStep[];initialEffects?:readonly ActiveEffect[];
   baseStats?:DamageStat[];
-  attackerProfiles?:Readonly<Record<string,{stats:DamageStat[];baseStats?:DamageStat[];level:number;additionalElation?:number}>>;
+  attackerProfiles?:Readonly<Record<string,{stats:DamageStat[];baseStats?:DamageStat[];level:number;additionalElation?:number;damageEffects?:DamageEffect[]}>>;
   enemyProfiles?:Readonly<Record<string,DamageScenario>>;
 }):SequenceResult{
   const {sequence,stats,enemy,settings,effects=[]}=input;
@@ -33,21 +33,21 @@ export function evaluateMechanicSequence(input:{
   const prepared=prepareActionPackets(input.timeline?[]:sequence.events);
   const replay=input.timeline?replayActionEffects(input.timeline,input.initialEffects):null;
   if(replay)notes.push(...replay.diagnostics);
-  const packets=replay?replay.hits.map(hit=>({event:hit.packet,active:hit.effects,attackerId:hit.attackerId,enemyId:hit.enemyId,instantEligible:hit.instantEligible})):prepared.packets.map(event=>({event,active:[],attackerId:undefined,enemyId:undefined,instantEligible:false}));
+  const packets=replay?replay.hits.map(hit=>({event:hit.packet,active:hit.effects,attackerId:hit.attackerId,enemyId:hit.enemyId,instantEligible:hit.instantEligible})):prepared.packets.map(event=>({event,active:[],attackerId:event.attackerUnitId,enemyId:undefined,instantEligible:false}));
   let instantTally=0;
   const diagnostics=[...prepared.diagnostics];
   for(const d of diagnostics)notes.push(d.label+': '+d.reason);
   for(const {event,active,attackerId,enemyId,instantEligible} of packets){
     const attacker=attackerId?input.attackerProfiles?.[attackerId]:undefined;
     const selectedEnemyProfile=enemyId?input.enemyProfiles?.[enemyId]:undefined;
-    if((attackerId&&input.attackerProfiles&&!attacker)||(enemyId&&input.enemyProfiles&&!selectedEnemyProfile)){
+    if((attackerId&&!attacker&&(event.attackerUnitId!==undefined||input.attackerProfiles!==undefined))||(enemyId&&input.enemyProfiles&&!selectedEnemyProfile)){
       const reason='Explicit replay profile missing for attacker or enemy.';
       diagnostics.push({order:event.order??0,label:event.label,status:'invalid',reason});notes.push(event.label+': '+reason);continue;
     }
     const actorStats=attacker?.stats??stats;
     const actorBase=attacker?attacker.baseStats:input.baseStats;
     const enemyProfile=selectedEnemyProfile??enemy;
-    const modifiers:DamageEffect[]=event.manualAllyProfile?effects.filter(e=>e.target==='enemy'):[...effects];
+    const modifiers:DamageEffect[]=attacker?[...effects.filter(e=>e.target==='enemy'),...(attacker.damageEffects??[]).filter(e=>e.target==='self')]:event.manualAllyProfile?effects.filter(e=>e.target==='enemy'):[...effects];
     // Caller-supplied scenario modifiers remain global; per-unit effects are routed below.
     const amounts=new Map<string,number>();
     for(const effect of active){
@@ -63,8 +63,9 @@ export function evaluateMechanicSequence(input:{
       if(percent&&base===undefined)notes.push('Base '+s.stat+' is unavailable; percentage lifecycle buff excluded.');
       return {...s,value:s.value+flat+(base===undefined?0:base*percent/100)};
     });
-    if(event.minimumElation!==undefined||event.critRateOverride!==undefined||event.critDamageOverride!==undefined||event.elationOverride!==undefined||event.critOverflowPoints!==undefined){
+    if(event.useCasterElationFloor||event.minimumElation!==undefined||event.critRateOverride!==undefined||event.critDamageOverride!==undefined||event.elationOverride!==undefined||event.critOverflowPoints!==undefined){
       const byStat=new Map(hitStats.map(s=>[s.stat,s.value]));
+      if(event.useCasterElationFloor)byStat.set('Elation',Math.max(byStat.get('Elation')??0,stats.find(s=>s.stat==='Elation')?.value??0));
       if(event.minimumElation!==undefined)byStat.set('Elation',Math.max(byStat.get('Elation')??0,event.minimumElation));
       if(event.critRateOverride!==undefined)byStat.set('CRIT Rate',event.critRateOverride);
       if(event.critDamageOverride!==undefined)byStat.set('CRIT DMG',event.critDamageOverride);

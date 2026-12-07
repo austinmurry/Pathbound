@@ -125,7 +125,7 @@ export type ActionPacket={
   defIgnoreBonus?:number;isFollowUp?:boolean;usingBanger?:boolean;
   pointsOverride?:number;preMitigatedInput?:number;
   elationAtkCoefficient?:number;minimumElation?:number;critRateOverride?:number;critDamageOverride?:number;
-  vulnerabilityBonus?:number;manualAllyProfile?:boolean;
+  vulnerabilityBonus?:number;manualAllyProfile?:boolean;attackerUnitId?:string;useCasterElationFloor?:boolean;
   elationOverride?:number;critOverflowPoints?:number;critPerPoint?:number;critDamagePerOverflow?:number;
 };
 export type ActionDiagnostic={order:number;label:string;status:'invalid'|'unsupported';reason:string};
@@ -140,6 +140,7 @@ export function validateActionPacket(p:ActionPacket):string|null{
   if(p.vulnerabilityBonus!==undefined&&!validAmount(p.vulnerabilityBonus))return 'Invalid vulnerability bonus.';
   if(p.pointsOverride!==undefined&&(!finite(p.pointsOverride)||p.pointsOverride<0||p.pointsOverride>100000))return 'Invalid Elation points override.';
   if(p.preMitigatedInput!==undefined&&(p.kind!=='detonation'||!finite(p.preMitigatedInput)||p.preMitigatedInput<0||p.preMitigatedInput>1e12))return 'Invalid pre-mitigated damage input.';
+  if(p.attackerUnitId!==undefined&&(typeof p.attackerUnitId!=='string'||!p.attackerUnitId||p.attackerUnitId.length>128))return 'Invalid attacker identity.';
   if(p.order!==undefined&&!boundedInt(p.order,0,100000))return 'Invalid action order.';
   if(p.source&&(!p.source.characterId||!p.source.formId||!p.source.abilityId||!p.source.actionId||!boundedInt(p.source.level,1,100)))return 'Invalid action source.';
   return null;

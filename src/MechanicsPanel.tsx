@@ -2,7 +2,7 @@ import {useMemo} from 'react';
 import {Sparkles,Sword} from 'lucide-react';
 import type {DamageScenario,DamageStat,DamageEffect} from './damagePreview';
 import type {GameData} from './hsrStats';
-import {getMechanicTemplates,buildMechanicSequence,type MechanicSettings,type MechanicId} from './mechanicSequences';
+import {getMechanicTemplates,buildMechanicSequence,type MechanicSettings,type MechanicId,type TeammateProfile} from './mechanicSequences';
 import {evaluateMechanicSequence} from './mechanicSimulator';
 import {punchlineMultiplier} from './elationDamage';
 
@@ -16,6 +16,8 @@ type Props={
   effects:DamageEffect[];
   mechanicId:string;
   onSelectMechanic:(id:string)=>void;
+  teammateProfiles?:Readonly<Record<string,TeammateProfile>>;
+  teammateChoices?:{id:string;name:string}[];
   settings:MechanicSettings;
   onSettings:(next:MechanicSettings)=>void;
 };
@@ -26,8 +28,8 @@ export default function MechanicsPanel(props:Props){
   const chosen=available.some(x=>x.id===mechanicId)?mechanicId:'';
   const set=<K extends keyof MechanicSettings>(key:K,value:MechanicSettings[K])=>onSettings({...settings,[key]:value});
   const sequence=useMemo(()=>chosen?buildMechanicSequence({
-    mechanicId:chosen,characterId,traceLevels,skills,settings,majorTraceParams:props.majorTraceParams
-  }):null,[chosen,characterId,traceLevels,skills,settings,props.majorTraceParams]);
+    mechanicId:chosen,characterId,traceLevels,skills,settings,majorTraceParams:props.majorTraceParams,teammateProfiles:props.teammateProfiles
+  }):null,[chosen,characterId,traceLevels,skills,settings,props.majorTraceParams,props.teammateProfiles]);
   // Combat stats already include the character Talent conversion. Do not add it twice.
   const additionalElation=0;
   const result=useMemo(()=>{
@@ -35,8 +37,10 @@ export default function MechanicsPanel(props:Props){
     const lv=Number((traceLevels as Record<string,unknown>|undefined)?.['150220']);
     const vulnerability=chosen==='yaoElationSkill'?skills['150220']?.params?.[lv-1]?.[2]:undefined;
     const actionEffects=typeof vulnerability==='number'&&Number.isFinite(vulnerability)&&!effects.some(e=>e.kind==='vulnerability'&&e.source.includes('Let Thy Fortune Burst in Flames'))?[...effects,{kind:'vulnerability' as const,value:vulnerability*100,source:'Woe’s Whisper',target:'enemy' as const}]:effects;
-    return evaluateMechanicSequence({sequence,stats,enemy,settings,effects:actionEffects,additionalElation});
-  },[sequence,stats,enemy,settings,effects,additionalElation,chosen,skills,traceLevels]);
+    return evaluateMechanicSequence({sequence,stats,enemy,settings,effects:actionEffects,additionalElation,attackerProfiles:props.teammateProfiles});
+  },[sequence,stats,enemy,settings,effects,additionalElation,chosen,skills,traceLevels,props.teammateProfiles]);
+  const automaticAlly=['yaoGreatBoon','tb8009Ultimate','tb8010Ultimate'].includes(chosen);
+  const ally=settings.allyUnitId?props.teammateProfiles?.[settings.allyUnitId]:undefined;
   const usesBanger=['ahaUltimate','ahaBasic','ahaSkill','evanesciaUltimate','evanesciaElation','evanesciaSkill','evanesciaFox','yaoGreatBoon','pearlNight','sw999Basic','sw999Skill','waveflairSkill','waveflairUltimate','tb8009Skill','tb8010Skill','sparxieEnhanced','sparxieUltimate','sw999EnhancedBasic','sw999Loot'].includes(chosen);
   const hasElation=usesBanger||['tb8009Ultimate','tb8010Ultimate'].includes(chosen)||chosen.endsWith('ElationSkill')||['sw999EnhancedElation','waveflairEnhancedElation'].includes(chosen);
   const elationMultiplier=punchlineMultiplier(usesBanger?settings.certifiedBangerPoints:settings.punchline);
@@ -63,10 +67,12 @@ export default function MechanicsPanel(props:Props){
           <input type="checkbox" checked={settings.certifiedBanger} onChange={e=>set('certifiedBanger',e.target.checked)}/>
           Certified Banger active
         </label>}
-        {['yaoGreatBoon','ahaSkill','tb8009Ultimate','tb8010Ultimate'].includes(chosen)&&<label>Triggering ally / Emanator element<select value={settings.allyElement??''} onChange={e=>set('allyElement',(e.target.value||undefined) as MechanicSettings['allyElement'])}><option value="">Unspecified</option>{['Physical','Fire','Ice','Lightning','Wind','Quantum','Imaginary'].map(x=><option key={x}>{x}</option>)}</select></label>}
-        {['yaoGreatBoon','tb8009Ultimate','tb8010Ultimate'].includes(chosen)&&<>{(['allyElation','allyCritRate','allyCritDamage'] as const).map((k,i)=><label key={k}>{['Ally Elation (%)','Ally CRIT Rate (%)','Ally CRIT DMG (%)'][i]}<input type="number" min="0" placeholder="Use Yao Guang" value={settings[k]??''} onChange={e=>set(k,e.target.value===''?undefined:Number(e.target.value))}/></label>)}</>}
+        {automaticAlly&&<label>Teammate profile<select value={settings.allyUnitId??''} onChange={e=>set('allyUnitId',e.target.value||undefined)}><option value="">Manual scenario</option>{settings.allyUnitId&&!props.teammateChoices?.some(m=>m.id===settings.allyUnitId)&&<option value={settings.allyUnitId}>Previously selected teammate (unavailable)</option>}{props.teammateChoices?.map(m=><option key={m.id} value={m.id}>{m.name}{props.teammateProfiles?.[m.id]?'':' — incomplete build'}</option>)}</select></label>}
+        {automaticAlly&&settings.allyUnitId&&<p>{ally?`${ally.name} · Lv ${ally.level} · ${ally.element} · Elation ${ally.stats.find(s=>s.stat==='Elation')?.value.toFixed(1)??'unavailable'}% · CRIT Rate ${ally.stats.find(s=>s.stat==='CRIT Rate')?.value.toFixed(1)??'unavailable'}% · CRIT DMG ${ally.stats.find(s=>s.stat==='CRIT DMG')?.value.toFixed(1)??'unavailable'}%`:'Profile unavailable: verify the selected team, roster link and progression.'}</p>}
+        {(!automaticAlly||!settings.allyUnitId)&&['yaoGreatBoon','ahaSkill','tb8009Ultimate','tb8010Ultimate'].includes(chosen)&&<label>Triggering ally / Emanator element<select value={settings.allyElement??''} onChange={e=>set('allyElement',(e.target.value||undefined) as MechanicSettings['allyElement'])}><option value="">Unspecified</option>{['Physical','Fire','Ice','Lightning','Wind','Quantum','Imaginary'].map(x=><option key={x}>{x}</option>)}</select></label>}
+        {!settings.allyUnitId&&['yaoGreatBoon','tb8009Ultimate','tb8010Ultimate'].includes(chosen)&&<>{(['allyElation','allyCritRate','allyCritDamage'] as const).map((k,i)=><label key={k}>{['Ally Elation (%)','Ally CRIT Rate (%)','Ally CRIT DMG (%)'][i]}<input type="number" min="0" placeholder="Use Yao Guang" value={settings[k]??''} onChange={e=>set(k,e.target.value===''?undefined:Number(e.target.value))}/></label>)}</>}
         {chosen==='evanesciaFox'&&props.majorTraceParams?.['1505102']&&<label className="studio-damage-broken"><input type="checkbox" checked={settings.foxVulnerability??false} onChange={e=>set('foxVulnerability',e.target.checked)}/> Master Fox vulnerability already active</label>}
-        {['tb8009Ultimate','tb8010Ultimate'].includes(chosen)&&<><label className="studio-damage-broken"><input type="checkbox" checked={settings.allyHasElation??false} onChange={e=>set('allyHasElation',e.target.checked)}/> Selected ally has Elation Skill</label>{settings.allyHasElation&&<><label>Ally skill coefficient per hit (%)<input type="number" min="0" value={settings.allySkillCoefficient??''} onChange={e=>set('allySkillCoefficient',e.target.value===''?undefined:Number(e.target.value))}/></label><label>Hits assigned to inspected enemy<input type="number" min="1" max="100" value={settings.allySkillHits??1} onChange={e=>set('allySkillHits',Number(e.target.value))}/></label></>}</>}
+        {!settings.allyUnitId&&['tb8009Ultimate','tb8010Ultimate'].includes(chosen)&&<><label className="studio-damage-broken"><input type="checkbox" checked={settings.allyHasElation??false} onChange={e=>set('allyHasElation',e.target.checked)}/> Selected ally has Elation Skill</label>{settings.allyHasElation&&<><label>Ally skill coefficient per hit (%)<input type="number" min="0" value={settings.allySkillCoefficient??''} onChange={e=>set('allySkillCoefficient',e.target.value===''?undefined:Number(e.target.value))}/></label><label>Hits assigned to inspected enemy<input type="number" min="1" max="100" value={settings.allySkillHits??1} onChange={e=>set('allySkillHits',Number(e.target.value))}/></label></>}</>}
         {chosen==='sparxieEnhanced'&&<label>Engagement Farming instances<input type="number" min="0" max="20" value={settings.farming??0} onChange={e=>set('farming',Number(e.target.value))}/></label>}
         {chosen==='yaoGreatBoon'&&<label className="studio-damage-broken">
           <input type="checkbox" checked={settings.skillPointSpent} onChange={e=>set('skillPointSpent',e.target.checked)}/>

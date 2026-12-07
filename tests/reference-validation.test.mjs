@@ -245,3 +245,26 @@ test('team roster linking handles aliases, explicit IDs and missing or ambiguous
  assert.equal(resolveTeamMembers(['Aha'],[...roster,{id:'duplicate',name:'Aha'}]).length,0);
  assert.equal(resolveTeamMembers([{id:'missing',name:'Yao Guang'}],roster).length,0);
 });
+
+test('automatic ally profiles preserve identity, actual level and own modifiers; missing profile fails closed',()=>{
+ const settings={...DEFAULT_MECHANIC_SETTINGS,enableAbility:true,certifiedBanger:true,certifiedBangerPoints:20,allyUnitId:'ally'};
+ const profile={id:'ally',name:'Ally',characterId:'1505',element:'Physical',path:'Elation',level:80,stats:[{stat:'Elation',value:100},{stat:'CRIT Rate',value:80},{stat:'CRIT DMG',value:150}],baseStats:[],traceLevels:{},majorTraceParams:{},damageEffects:[],settings};
+ const input={mechanicId:'yaoGreatBoon',characterId:'1502',skills:{'150204':{params:[[.2]]}},traceLevels:{'150204':1},settings,teammateProfiles:{ally:profile}};
+ const seq=buildMechanicSequence(input);
+ assert.equal(seq.events[0].attackerUnitId,'ally');
+ assert.equal(seq.events[0].useCasterElationFloor,true);
+ const args={sequence:seq,stats:[{stat:'Elation',value:200},{stat:'CRIT Rate',value:0},{stat:'CRIT DMG',value:0}],enemy:scenario,settings,attackerProfiles:{ally:profile}};
+ const res=evaluateMechanicSequence(args);
+ assert.equal(res.rows.length,1);
+ assert.ok(res.inspectedTotal>0);
+ assert.equal(evaluateMechanicSequence({...args,attackerProfiles:{}}).rows.length,0);
+ assert.equal(buildMechanicSequence({...input,teammateProfiles:{}}).events.length,0);
+ assert.equal(evaluateMechanicSequence({...args,attackerProfiles:{ally:{...profile,level:70}}}).rows.length,0);
+});
+test('Trailblazer automatic trigger uses ally recorded multi-hit skill, fixed points, and targeted CRIT DMG once',()=>{
+ const settings={...DEFAULT_MECHANIC_SETTINGS,enableAbility:true,allyUnitId:'yao'};
+ const profile={id:'yao',name:'Yao',characterId:'1502',element:'Physical',path:'Elation',level:80,stats:[{stat:'Elation',value:200},{stat:'CRIT Rate',value:80},{stat:'CRIT DMG',value:120}],baseStats:[],traceLevels:{'150220':1},majorTraceParams:{},damageEffects:[],settings};
+ const seq=buildMechanicSequence({mechanicId:'tb8009Ultimate',characterId:'8009',skills:{'800903':{params:[[.5,3,.5,10,20,5]]},'150220':{params:[[1,.5,.16,3,5,.1]]}},traceLevels:{'800903':1},settings,teammateProfiles:{yao:profile}});
+ assert.deepEqual(seq.events.map(e=>e.count),[1,5]);
+ assert.ok(seq.events.every(e=>e.attackerUnitId==='yao'&&e.pointsOverride===20&&e.critDamageOverride===170&&e.source.characterId==='1502'));
+});

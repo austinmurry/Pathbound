@@ -276,7 +276,7 @@ export const MECHANIC_TEMPLATES:readonly MechanicTemplate[]=[
   {id:'hysilensZone',characterId:'1410',title:'Hysilens · Ultimate Zone DoT triggers',skillId:'141003',description:'One Physical DoT proc per eligible Zone trigger; limited by the skill trigger cap.'}
 ];
 export type MechanicSettings={
-  allyHasElation?:boolean;allySkillCoefficient?:number;allySkillHits?:number;allySkillLevel?:number;
+  allyUnitId?:string;allyHasElation?:boolean;allySkillCoefficient?:number;allySkillHits?:number;allySkillLevel?:number;
   incomingDamage?:number;lowHp?:boolean;lootSword?:boolean;godmode?:boolean;archetypeElation?:number;
   farming?:number;allyElement?:MechanicEvent['element'];allyElation?:number;allyCritRate?:number;allyCritDamage?:number;hiddenMMR?:number;foxVulnerability?:boolean;
   certifiedBanger:boolean;
@@ -304,6 +304,7 @@ export const DEFAULT_MECHANIC_SETTINGS:MechanicSettings={
   enemyCount:1,fervor:0,maxEnergy:0,instantDamage:0,enableAbility:false
 };
 export type MechanicEvent=import('./combatAdapter').ActionPacket;
+export type TeammateProfile={id:string;name:string;characterId:string;element:MechanicEvent['element'];path:string;level:number;stats:import('./damagePreview').DamageStat[];baseStats:import('./damagePreview').DamageStat[];traceLevels:unknown;majorTraceParams:Readonly<Record<string,readonly number[]>>;damageEffects:import('./damagePreview').DamageEffect[];settings:MechanicSettings;};
 export type MechanicSequence={
   title:string;events:MechanicEvent[];notes:string[];
   nextArcanaStacks?:number;
@@ -330,6 +331,7 @@ export function sanitizeMechanicSettings(value:unknown):MechanicSettings{
   result.farming=typeof v.farming==='number'&&valid(v.farming)?clamp(Math.floor(v.farming),0,20):0;
   result.hiddenMMR=typeof v.hiddenMMR==='number'&&valid(v.hiddenMMR)?clamp(v.hiddenMMR,0,300):0;
   result.foxVulnerability=v.foxVulnerability===true;
+  if(typeof v.allyUnitId==='string'&&v.allyUnitId.length<=128)result.allyUnitId=v.allyUnitId;
   result.allyHasElation=v.allyHasElation===true;
   if(typeof v.allySkillCoefficient==='number'&&valid(v.allySkillCoefficient))result.allySkillCoefficient=clamp(v.allySkillCoefficient,0,100000);
   result.allySkillHits=typeof v.allySkillHits==='number'&&valid(v.allySkillHits)?clamp(Math.floor(v.allySkillHits),1,100):1;
@@ -355,6 +357,7 @@ export function buildMechanicSequence(input:{
   mechanicId:string;characterId:string;traceLevels:unknown;
   skills:GameData['character_skills'];settings:MechanicSettings;
   majorTraceParams?:Readonly<Record<string,readonly number[]>>;
+  teammateProfiles?:Readonly<Record<string,TeammateProfile>>;
 }):MechanicSequence|null{
   const template=MECHANIC_TEMPLATES.find(x=>x.id===input.mechanicId&&x.characterId===input.characterId);
   if(!template)return null;
@@ -426,12 +429,23 @@ export function buildMechanicSequence(input:{
     case 'tb8010Ultimate':{
       if(![p[0],p[1],p[2],p[3],p[4],p[5]].every(valid)){out.notes.push('Ultimate parameters unavailable.');break;}
       out.state=[{label:'Target CRIT DMG bonus (%)',value:p[0]*100},{label:'Buff duration (turns)',value:p[1]},{label:'Punchline gained',value:p[5]}];
-      if(!settings.allyHasElation){out.state.push({label:'Target action advance (%)',value:p[2]*100});break;}
+      const ally=settings.allyUnitId?input.teammateProfiles?.[settings.allyUnitId]:undefined;
+      if(settings.allyUnitId&&!ally){out.notes.push('Selected teammate profile is unavailable; no triggered action calculated.');break;}
+      if(ally?ally.path.toLowerCase()!=='elation':!settings.allyHasElation){out.state.push({label:'Target action advance (%)',value:p[2]*100});break;}
       out.state.push({label:'Target Certified Banger gained',value:p[3]},{label:'Triggered skill fixed Punchline',value:p[4]});
-      if(settings.allyElement&&settings.allyElation!==undefined&&settings.allyCritRate!==undefined&&settings.allyCritDamage!==undefined&&settings.allySkillCoefficient!==undefined){
+      if(ally){
+        const ids:Record<string,MechanicId>={'1501':'sparxieElationSkill','1502':'yaoElationSkill','1505':'evanesciaElationSkill','1513':'waveflairElationSkill','8009':'tb8009ElationSkill','8010':'tb8010ElationSkill','1511':'ahaElationSkill'};
+        const id=ids[ally.characterId];
+        if(!id){out.notes.push('Automatic triggered Elation Skill unavailable for '+ally.name+'; no manual coefficient substituted.');break;}
+        const nested=buildMechanicSequence({mechanicId:id,characterId:ally.characterId,traceLevels:ally.traceLevels,skills:input.skills,settings:{...ally.settings,enableAbility:true,punchline:p[4],enemyCount:settings.enemyCount,instantDamage:0},majorTraceParams:ally.majorTraceParams});
+        const cd=ally.stats.find(x=>x.stat==='CRIT DMG')?.value;
+        if(!nested||cd===undefined||!Number.isFinite(cd)){out.notes.push('Missing ally action or CRIT DMG; damage unavailable.');break;}
+        for(const event of nested.events.filter(e=>e.kind==='elation'))out.events.push({...event,label:ally.name+' · '+event.label,order:out.events.length,attackerUnitId:ally.id,pointsOverride:p[4],critDamageOverride:cd+p[0]*100});
+        out.notes.push(...nested.notes,'Triggered skill uses '+ally.name+'’s own recorded action and pre-Ultimate stats. Aha Instant tally and other subsequent triggers excluded.');
+      }else if(settings.allyElement&&settings.allyElation!==undefined&&settings.allyCritRate!==undefined&&settings.allyCritDamage!==undefined&&settings.allySkillCoefficient!==undefined){
         add('Selected ally · triggered Elation Skill (manual coefficient)','elation',settings.allySkillCoefficient/100,settings.allyElement,'none',settings.allySkillHits??1,{pointsOverride:p[4],elationOverride:settings.allyElation,critRateOverride:settings.allyCritRate,critDamageOverride:settings.allyCritDamage+p[0]*100,manualAllyProfile:true});
       }else out.notes.push('Supply ally element, Elation, CRIT stats and per-hit Elation Skill coefficient to calculate triggered damage. Ally profile and coefficient are manual; use pre-buff CRIT DMG.');
-      out.notes.push('Targeted buff and Crowd Control dispel; automatic ally kit selection, action scheduling and ascended innate trace not modeled.');
+      out.notes.push('Targeted buff and Crowd Control dispel; action scheduling and ascended innate trace not modeled.');
       break;
     }
     case 'pearlSkill':
@@ -541,11 +555,14 @@ export function buildMechanicSequence(input:{
       add('Ultimate · random-target Elation hits (all on inspected target)','elation',p[3],'Quantum','none',p[2],{usingBanger:true});
       out.notes.push('Uses Aha’s own Certified Banger points; random hits are not guaranteed to strike the inspected enemy.');
       break;
-    case 'yaoGreatBoon':
+    case 'yaoGreatBoon':{
+      const ally=settings.allyUnitId?input.teammateProfiles?.[settings.allyUnitId]:undefined;
+      if(settings.allyUnitId&&!ally){out.notes.push('Selected teammate profile is unavailable; Great Boon damage excluded.');break;}
       if(!settings.certifiedBanger)out.notes.push('Great Boon requires Yao Guang to hold Certified Banger.');
+      else if(ally)add('Great Boon · '+ally.name+' attack','elation',p[0],ally.element,'none',settings.skillPointSpent?2:1,{usingBanger:true,attackerUnitId:ally.id,useCasterElationFloor:true});
       else add('Great Boon · extra Elation after ally attack','elation',p[0],settings.allyElement??'Physical','none',settings.skillPointSpent?2:1,{usingBanger:true,minimumElation:settings.allyElation,critRateOverride:settings.allyCritRate,critDamageOverride:settings.allyCritDamage});
-      out.notes.push('One boon per normal ally attack; SP-consuming attack adds one. Enter the triggering ally element, Elation and CRIT stats; Elation uses the higher of the ally and Yao Guang. Unspecified values use Yao Guang’s profile. Other attacker-specific modifiers are not inherited. It does not recursively trigger itself.');
-      break;
+      out.notes.push('One boon per normal ally attack; SP-consuming attack adds one. Automatic mode uses the selected ally profile and Yao Guang’s Elation floor; manual mode retains explicit legacy overrides. It does not recursively trigger itself.');
+      break;}
     case 'kafkaSkill':
       add('Skill · direct Lightning hit','direct',p[0],'Lightning','ATK');
       if(settings.adjacentTargets>0)add('Skill · adjacent Lightning hit','direct',p[2],'Lightning','ATK',Math.min(2,settings.adjacentTargets),{target:'adjacent'});
