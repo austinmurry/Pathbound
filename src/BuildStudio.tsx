@@ -56,7 +56,6 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const [editMode,setEditMode]=useState<'choose'|'edit'|'new'>('choose');
   const [editingItem,setEditingItem]=useState<string>('');
   const [form,setForm]=useState<Record<string,string>>({});
-  const [optimizer,setOptimizer]=useState(false);
   const [combatVisible,setCombatVisible]=useState(false);
   const [combatConditions,setCombatConditions]=useState<CombatConditions>(DEFAULT_CONDITIONS);
   const [combatBuffs,setCombatBuffs]=useState<CombatBuff[]>([]);
@@ -415,7 +414,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     <div className="studio-roster-strip" aria-label="Character roster">
       {visible.map(c=>{
         const meta=catalogue.find(m=>simplify(m.name)===simplify(c.name));
-        return <button key={c.id} className={'studio-roster-chip '+(selected===c.id?'active':'')} onClick={()=>{setSelected(c.id);setModal(null);setOptimizer(false);}}>
+        return <button key={c.id} className={'studio-roster-chip '+(selected===c.id?'active':'')} onClick={()=>{setSelected(c.id);setModal(null);}}>
           {meta?.icon?<img src={GAME_ART_ROOT+meta.icon} alt=""/>:<span className="studio-roster-fallback">{c.name.slice(0,1)}</span>}
           <span>{c.name}</span>
         </button>;
@@ -659,11 +658,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
           <div className="studio-card-header"><span><Target size={14}/> BUILD TARGETS</span><button onClick={openBuild}><Pencil size={14}/> Edit</button></div>
           {targets.length?<div className="studio-stat-list">{targets.map((s,i)=><div key={i}><span>{s.stat}</span><strong>{s.value}</strong></div>)}</div>:<p className="studio-help">No stat targets recorded.</p>}
         </div>
-        <button className="studio-opt-toggle" onClick={()=>setOptimizer(v=>!v)}><Target size={17}/>{optimizer?'Hide optimizer panel':'Optimizer / Relic comparisons'}<ChevronDown size={17}/></button>
-        {optimizer&&<div className="studio-panel studio-optimizer"><div className="studio-card-header"><span>OPTIMIZATION LAB</span><span className="studio-honest-tag">In development</span></div>
-          <p>Inventory: {relics.length} relics · {targets.length} recorded target stats. This workspace will support constraints, set bonuses, transparent scoring and candidate comparison.</p>
-          <p>Rankings and simulated DPS will remain unavailable until the HSR stat calculation engine is verified.</p>
-        </div>}
+
       </div>
       <div className="studio-right">
         <div className="studio-relic-title"><span><Gem size={17}/> EQUIPPED RELICS</span><small>Click to edit or swap</small></div>
