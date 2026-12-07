@@ -23,7 +23,7 @@ Phase 6 is under way: the private Supabase-backed account, team, equipment, and 
 - 6A: Fribbels feasibility and license audit (documented).
 - 6B: Stable IDs for all character forms and a measured reference/effect-coverage baseline (initial work implemented); catalogue freshness still to validate.
 - 6C–6H: Shared combat adapter; complete characters, Eidolons, Light Cones, relic effects and numerical cross-validation (not complete).
-- The former empty Combat Lab and Suggested Builds navigation destinations and the inert optimizer teaser are hidden until useful implementations exist. Actual cloud-backed management screens and saved data are retained.
+- The obsolete empty Combat Lab destination and the inert optimizer teaser are hidden. Suggested Builds remains a permanent, separate tab from My Builds and Build Studio; its recommendation engine is a required Phase 8 feature, currently labeled in development. Actual cloud-backed management screens and saved data are retained.
 
 ## Tech plan
 
