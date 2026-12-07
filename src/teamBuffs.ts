@@ -4,7 +4,7 @@ import type {GameData} from './hsrStats';
 import type {DamageEffect} from './damagePreview';
 
 export type TeamMember={id:string;name:string;trace_levels?:unknown;gameCharacterId?:string|null;ascension?:number|null};
-export type TeamAbility={id:string;casterId:string;casterName:string;skillId:string;label:string;level:number;enabled:boolean;needsCasterSheet:boolean;majorTrace?:boolean;automatic?:boolean;activePoints?:number;targetUnitId?:string;variant?:'hearty'|'irrepressible'};
+export type TeamAbility={id:string;casterId:string;casterName:string;skillId:string;label:string;level:number;enabled:boolean;needsCasterSheet:boolean;majorTrace?:boolean;automatic?:boolean;activePoints?:number;ascendedRank?:1|2;ascendedEffect?:'sparxie_def'|'wave_speed';targetUnitId?:string;variant?:'hearty'|'irrepressible'};
 export type TeamResult={effects:CombatEffect[];damageEffects:DamageEffect[];otherEffects:{source:string;description:string}[];warnings:string[]};
 const canon=(v:string)=>{const n=v.toLowerCase().replace(/[^a-z0-9]/g,'');return n==='aha'?'aeonaha':n;};
 export const TEAM_ABILITIES=[
@@ -26,7 +26,7 @@ export const TEAM_TRACES=[
  {characterId:'1513',skillId:'1513103',label:'Waveflair · CRIT DMG after teammate attack',type:'wave_crit',automatic:false},
  {characterId:'1503',skillId:'1503102',label:'Pearl · Effect RES while holding Certified Banger',type:'pearl_res',automatic:false}
 ] as const;
-type TeamTraceContext={punchline?:number;completeRoster?:boolean};
+type TeamTraceContext={punchline?:number;completeRoster?:boolean;ascendedRank?:1|2|null};
 function resolveMemberCharacter(member:TeamMember,data:GameData){
  const matches=Object.values(data.characters).filter(c=>canon(c.name)===canon(member.name));
  return member.gameCharacterId?data.characters[member.gameCharacterId]:matches.length===1?matches[0]:undefined;
@@ -57,8 +57,17 @@ export function getTeamAbilities(members:TeamMember[],data:GameData,saved:TeamAb
       found.push({
         id:member.id+':'+def.skillId,casterId:member.id,casterName:member.name,
         skillId:def.skillId,label:def.label,level:old?.level&&Number.isInteger(old.level)&&old.level>=1&&old.level<=max?old.level:recordedLevel(member.trace_levels,def.skillId,def.label,max),
-        enabled:old?.enabled===true,needsCasterSheet:def.needsCasterSheet,targetUnitId:members.some(m=>m.id===old?.targetUnitId)?old?.targetUnitId:undefined,variant:old?.variant
+        enabled:old?.enabled===true,ascendedRank:def.type==='tb_ult'?context.ascendedRank??undefined:undefined,needsCasterSheet:def.needsCasterSheet,targetUnitId:members.some(m=>m.id===old?.targetUnitId)?old?.targetUnitId:undefined,variant:old?.variant
       });
+    }
+    if(context.ascendedRank&&context.completeRoster){
+      const rank=context.ascendedRank;
+      const add=(skillId:string,label:string,ascendedEffect:'sparxie_def'|'wave_speed')=>{
+        if(data.character_skills[skillId]?.params?.[rank-1])found.push({id:member.id+':'+skillId,casterId:member.id,casterName:member.name,skillId,label,level:rank,enabled:true,needsCasterSheet:false,automatic:true,ascendedRank:rank,ascendedEffect});
+      };
+      if(char.id==='1501')add('150129','Sparxie · Ascended team DEF ignore','sparxie_def');
+      const otherElation=members.filter(m=>m.id!==member.id&&resolveMemberCharacter(m,data)?.path?.toLowerCase()==='elation');
+      if(char.id==='1513'&&otherElation.length===1&&resolveMemberCharacter(otherElation[0],data)?.id==='1511'&&char.skill_trees?.includes('1513102')&&traceUnlocked(member,'1513102',data))add('151329','Waveflair · Ascended team SPD','wave_speed');
     }
     for(const def of TEAM_TRACES){
       if(def.characterId!==char.id||!char.skill_trees?.includes(def.skillId)||!traceUnlocked(member,def.skillId,data))continue;
@@ -81,6 +90,14 @@ export function calculateTeamEffects(args:{
     const key=JSON.stringify([ability.casterId,ability.skillId]);
     if(seen.has(key)){warnings.push(ability.label+': duplicate active ability excluded.');continue;}
     seen.add(key);
+    if(ability.ascendedEffect){
+      const p=data.character_skills[ability.skillId]?.params?.[ability.ascendedRank===2?1:0];
+      const value=ability.ascendedEffect==='sparxie_def'?p?.[0]:p?.[1];
+      if(typeof value!=='number'||!Number.isFinite(value)||value<0){warnings.push(ability.label+': invalid Ascended coefficient.');continue;}
+      if(ability.ascendedEffect==='sparxie_def')damageEffects.push({kind:'defIgnore',value:value*100,source:ability.label,target:'self'});
+      else effects.push({stat:'SPD%',value:value*100,source:ability.label});
+      continue;
+    }
     const trace=TEAM_TRACES.find(x=>x.skillId===ability.skillId);
     if(trace){
       const p=data.character_skill_trees?.[trace.skillId]?.params?.[0];
@@ -108,7 +125,7 @@ export function calculateTeamEffects(args:{
     const source=ability.casterName+' · '+skill.name+' Lv '+ability.level;
     let formula:Formula;let channel:Channel;let recipient:Recipient='allies';
     if(def.type==='tb_ult'&&!ability.targetUnitId){warnings.push(source+': select the designated ally.');continue;}
-    if(def.type==='tb_ult'&&ability.targetUnitId!==targetId)continue;
+    if(def.type==='tb_ult'&&ability.targetUnitId!==targetId&&!ability.ascendedRank)continue;
     if(def.type==='tb_tech'&&!ability.variant){warnings.push(source+': select the actual Technique outcome.');continue;}
     switch(def.type){
       case 'huohuo_ult': formula={kind:'coefficient',index:1,multiplier:100};channel={kind:'stat',stat:'ATK%'};recipient='other_allies';break;
@@ -118,7 +135,11 @@ export function calculateTeamEffects(args:{
       case 'yao_ult': formula={kind:'coefficient',index:1,multiplier:100};channel={kind:'damage',stat:'resPen'};break;
       case 'yao_woe': formula={kind:'coefficient',index:2,multiplier:100};channel={kind:'damage',stat:'vulnerability'};break;
       case 'aha_talent': formula={kind:'coefficient',index:8,multiplier:100};channel={kind:'stat',stat:'CRIT DMG'};break;
-      case 'tb_ult': formula={kind:'coefficient',index:0,multiplier:100};channel={kind:'stat',stat:'CRIT DMG'};break;
+      case 'tb_ult': {
+        const extra=ability.ascendedRank?data.character_skills[def.characterId+'29']?.params?.[ability.ascendedRank-1]?.[0]:0;
+        if(typeof extra!=='number'||!Number.isFinite(extra)){warnings.push(source+': Ascended coefficient unavailable.');continue;}
+        formula={kind:'constant',value:(params[0]+extra)*100};channel={kind:'stat',stat:'CRIT DMG'};break;
+      }
       case 'tb_tech': formula={kind:'coefficient',index:ability.variant==='hearty'?0:2,multiplier:100};channel={kind:'stat',stat:'Elation'};break;
     }
     const stats=casterStats[ability.casterId];
@@ -133,7 +154,7 @@ export function calculateTeamEffects(args:{
     if(channel.kind==='stat')effects.push({stat:channel.stat,value:result.value,source});
     else{
       damageEffects.push({kind:channel.stat,value:result.value,source,target:channel.stat==='vulnerability'?'enemy':'self'});
-      otherEffects.push({source,description:(channel.stat==='vulnerability'?'Enemy vulnerability':'All-Type RES PEN')+' +'+result.value.toFixed(1)+'% (damage preview, not sheet stats)'});
+      otherEffects.push({source,description:(channel.stat==='vulnerability'?'Enemy vulnerability':channel.stat==='defIgnore'?'DEF ignore':'All-Type RES PEN')+' +'+result.value.toFixed(1)+'% (damage preview, not sheet stats)'});
     }
   }
   return {effects,damageEffects,otherEffects,warnings};

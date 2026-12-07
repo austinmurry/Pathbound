@@ -466,12 +466,14 @@ export function buildMechanicSequence(input:{
     case 'tb8009Ultimate':
     case 'tb8010Ultimate':{
       if(![p[0],p[1],p[2],p[3],p[4],p[5]].every(valid)){out.notes.push('Ultimate parameters unavailable.');break;}
-      out.state=[{label:'Target CRIT DMG bonus (%)',value:p[0]*100},{label:'Buff duration (turns)',value:p[1]},{label:'Punchline gained',value:p[5]}];
+      const teamCrit=p[0]+(ap&&valid(ap[0])?ap[0]:0);
+      out.state=[{label:ap?'Team CRIT DMG bonus (%)':'Target CRIT DMG bonus (%)',value:teamCrit*100},{label:'Buff duration (turns)',value:p[1]},{label:'Punchline gained',value:p[5]}];
       const ally=settings.allyUnitId?input.teammateProfiles?.[settings.allyUnitId]:undefined;
       if(settings.allyUnitId&&!ally){out.notes.push('Selected teammate profile is unavailable; no triggered action calculated.');break;}
       if(ally?ally.path.toLowerCase()!=='elation':!settings.allyHasElation){out.state.push({label:'Target action advance (%)',value:p[2]*100});break;}
       out.state.push({label:'Target Certified Banger gained',value:p[3]},{label:'Triggered skill fixed Punchline',value:p[4]});
       if(ally){
+        if(ap&&ally.characterId==='1511'){out.notes.push('Ascended Trailblazer → Aha special sequence requires highest Party Trick and subsequent True DMG resolution; damage withheld until integrated.');break;}
         const ids:Record<string,MechanicId>={'1501':'sparxieElationSkill','1502':'yaoElationSkill','1505':'evanesciaElationSkill','1513':'waveflairElationSkill','8009':'tb8009ElationSkill','8010':'tb8010ElationSkill','1511':'ahaElationSkill'};
         const id=ally.characterId==='1506'?(settings.allySkillVariant==='enhanced'?'sw999EnhancedElation':'sw999ElationSkill'):ally.characterId==='1513'&&settings.allySkillVariant==='enhanced'?'waveflairEnhancedElation':ids[ally.characterId];
         if(ally.characterId==='1503'){out.notes.push('Pearl grants a next-attack effect, not immediate damage. Evaluate Pearl’s Next-attack Elation separately.');break;}
@@ -481,13 +483,13 @@ export function buildMechanicSequence(input:{
         if(!nested||cd===undefined||!Number.isFinite(cd)){out.notes.push('Missing ally action or CRIT DMG; damage unavailable.');break;}
         const woe=ally.characterId==='1502'?lookupSkillLevel(ally.traceLevels,'150220',input.skills)?.params[2]:undefined;
         const woeActive=input.activeEnemyEffects?.some(e=>e.kind==='vulnerability'&&e.source.includes('Let Thy Fortune Burst in Flames'))??false;
-        for(const event of nested.events.filter(e=>e.kind==='elation'))out.events.push({...event,label:ally.name+' · '+event.label,order:out.events.length,attackerUnitId:ally.id,pointsOverride:p[4],critDamageOverride:cd+p[0]*100,...(woe!==undefined&&!woeActive?{vulnerabilityBonus:woe*100}:{})});
+        for(const event of nested.events.filter(e=>e.kind==='elation'))out.events.push({...event,label:ally.name+' · '+event.label,order:out.events.length,attackerUnitId:ally.id,pointsOverride:p[4],critDamageOverride:cd+teamCrit*100,...(woe!==undefined&&!woeActive?{vulnerabilityBonus:woe*100}:{})});
         if(nested.state)out.state.push(...nested.state);
         out.notes.push(...nested.notes,'Triggered skill uses '+ally.name+'’s own recorded action and pre-Ultimate stats. Aha Instant tally and other subsequent triggers excluded.');
       }else if(settings.allyElement&&settings.allyElation!==undefined&&settings.allyCritRate!==undefined&&settings.allyCritDamage!==undefined&&settings.allySkillCoefficient!==undefined){
-        add('Selected ally · triggered Elation Skill (manual coefficient)','elation',settings.allySkillCoefficient/100,settings.allyElement,'none',settings.allySkillHits??1,{pointsOverride:p[4],elationOverride:settings.allyElation,critRateOverride:settings.allyCritRate,critDamageOverride:settings.allyCritDamage+p[0]*100,manualAllyProfile:true});
+        add('Selected ally · triggered Elation Skill (manual coefficient)','elation',settings.allySkillCoefficient/100,settings.allyElement,'none',settings.allySkillHits??1,{pointsOverride:p[4],elationOverride:settings.allyElation,critRateOverride:settings.allyCritRate,critDamageOverride:settings.allyCritDamage+teamCrit*100,manualAllyProfile:true});
       }else out.notes.push('Supply ally element, Elation, CRIT stats and per-hit Elation Skill coefficient to calculate triggered damage. Ally profile and coefficient are manual; use pre-buff CRIT DMG.');
-      out.notes.push('Targeted buff and Crowd Control dispel; action scheduling and ascended innate trace not modeled.');
+      out.notes.push(ap?'Team CRIT DMG buff and targeted Crowd Control dispel; special Aha sequence and scheduling not yet modeled.':'Targeted buff and Crowd Control dispel; action scheduling not modeled.');
       break;
     }
     case 'sw999ElationSkill':

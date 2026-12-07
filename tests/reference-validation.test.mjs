@@ -484,3 +484,21 @@ test('Aha E2 automatically selects enhanced Faces coefficients; stale trace rank
  const args={mechanicId:'yaoGreatBoon',characterId:'1502',skills:{'150204':{params:[[.2]]},'150229':{params:[[.2,12,0,10],[.4,30,0,10]]}},traceLevels:{'150204':1,'150229':2},settings:{...DEFAULT_MECHANIC_SETTINGS,enableAbility:true,certifiedBanger:true,ascendedPath:true}};
  for(const [rank,coefficient] of [[null,20],[1,24],[2,28]])assert.equal(buildMechanicSequence({...args,ascendedRank:rank}).events[0].coefficient,coefficient);
 });
+
+test('Ascended team effects use derived rank and exact Waveflair composition',async()=>{
+ const {getTeamAbilities,calculateTeamEffects}=await import(url('teamBuffs',{combatAdapter:adapter}));
+ const data={characters:{'1511':{id:'1511',name:'Aha',path:'Elation'},'1513':{id:'1513',name:'Wave',path:'Elation',skill_trees:['1513102']},'1501':{id:'1501',name:'Sparxie',path:'Elation'},'8009':{id:'8009',name:'TB',path:'Elation'}},character_skills:{'150129':{name:'Hat Trick',params:[[.15,10,1,8,.5],[.2,10,1,12,1.2]]},'151329':{name:'Monte',params:[[0,.15,1,1],[0,.25,2,2]]},'800903':{name:'Ultimate',params:[[.5,3,.5,10,20,5]]},'800929':{name:'Plot Armor',params:[[.2,2,.2],[.3,3,.2]]}},character_skill_trees:{'1513102':{levels:[{promotion:4}],params:[[.8,2,25,1,.2]]}}};
+ const a={id:'a',name:'Aha',gameCharacterId:'1511'},w={id:'w',name:'Wave',gameCharacterId:'1513',ascension:6,trace_levels:{'1513102':true}},s={id:'s',name:'Sparxie',gameCharacterId:'1501'},tb={id:'t',name:'TB',gameCharacterId:'8009',trace_levels:{'800903':1}};
+ const context={ascendedRank:2,completeRoster:true};
+ const wave=getTeamAbilities([a,w],data,[],context);
+ assert.equal(calculateTeamEffects({targetId:'a',abilities:wave,data,casterStats:{}}).effects.find(x=>x.stat==='SPD%').value,25);
+ assert.ok(!getTeamAbilities([a,w,s],data,[],context).some(x=>x.ascendedEffect==='wave_speed'));
+ assert.ok(!getTeamAbilities([a,w],data,[],{...context,completeRoster:false}).some(x=>x.ascendedEffect));
+ const saved=[{casterId:'t',skillId:'800903',level:1,enabled:true,targetUnitId:'a'}];
+ const asc=getTeamAbilities([a,s,tb],data,saved,context);
+ const result=calculateTeamEffects({targetId:'s',abilities:asc,data,casterStats:{}});
+ assert.equal(result.damageEffects.find(x=>x.kind==='defIgnore').value,20);
+ assert.equal(result.effects.find(x=>x.stat==='CRIT DMG').value,80);
+ const base=calculateTeamEffects({targetId:'s',abilities:getTeamAbilities([a,s,tb],data,saved,{}),data,casterStats:{}});
+ assert.equal(base.effects.length,0);assert.equal(base.damageEffects.length,0);
+});
