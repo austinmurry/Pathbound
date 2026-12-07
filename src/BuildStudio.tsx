@@ -15,14 +15,14 @@ import {calculateSpecialDamage,DEFAULT_SPECIAL_SCENARIO,sanitizeSpecialScenario,
 import {getTeamAbilities,calculateTeamEffects,readTeamAbilityState,resolveTeamMembers,unresolvedTeamMembers,type TeamAbility} from './teamBuffs';
 import {DEFAULT_MECHANIC_SETTINGS,sanitizeMechanicSettings,type MechanicSettings} from './mechanicSequences';
 import MechanicsPanel from './MechanicsPanel';
-import {TraceEditor,SubstatEditor,BuildStatEditor} from './EditorFields';
+import {TraceEditor,SubstatEditor,BuildStatEditor,LinkedSelect} from './EditorFields';
 import {majorTraceParameters,majorTraceStatEffects,characterTalentStatEffects} from './hsrEffects';
 
 type Row = {id:string;[key:string]:unknown};
 type Character = Row & {name:string;level?:number|null;eidolons?:number|null;path?:string|null;element?:string|null;trace_levels?:unknown;progress?:unknown;source_metadata?:unknown};
 type Cone = Row & {name:string;level?:number|null;superimposition?:number|null;equipped_character_id?:string|null;source_metadata?:unknown};
 type Relic = Row & {set_name:string;source_metadata?:unknown;slot:string;level?:number|null;rarity?:number|null;main_stat?:string|null;main_stat_value?:number|null;substats?:unknown;equipped_character_id?:string|null};
-type Build = Row & {name:string;character_id?:string|null;sheet_stats?:unknown;target_stats?:unknown;status?:string|null;notes?:string|null;source_metadata?:unknown};
+type Build = Row & {name:string;character_id?:string|null;sheet_stats?:unknown;target_stats?:unknown;status?:string|null;role?:string|null;light_cone_summary?:string|null;relic_set_summary?:string|null;planar_set_summary?:string|null;main_stats_summary?:string|null;notes?:string|null;source_metadata?:unknown};
 type TeamRow = Row & {name:string;members?:unknown};
 type CatalogueCharacter = {id:string;name:string;icon?:string;portrait?:string;element?:string;path?:string;skills?:string[];ranks?:string[]};
 type Modal = 'progress'|'build'|'cone'|'head'|'hands'|'body'|'feet'|'sphere'|'rope'|null;
@@ -41,11 +41,13 @@ const statLines=(value:unknown):{stat:string;value:string}[]=>{
 const parseBuildStats=(raw:string)=>{const rows:unknown=JSON.parse(raw||'[]');if(!Array.isArray(rows))throw Error('Saved stat format unavailable.');if(rows.some(r=>isObject(r)&&'stat' in r&&(!String(r.stat??'').trim()||!String(r.value??r.amount??'').trim())))throw Error('Choose a stat and enter its value, or remove the unfinished row.');return rows;};
 const val=(v:unknown)=>v==null||v===''?'—':String(v);
 
-export default function BuildStudio({accountId,userId,onManage}:{accountId:string;userId:string;onManage:(v:'characters'|'cones'|'relics'|'builds')=>void}){
+export default function BuildStudio({accountId,userId,onManage}:{accountId:string;userId:string;onManage:(v:'characters'|'cones'|'relics')=>void}){
   const [characters,setCharacters]=useState<Character[]>([]);
   const [cones,setCones]=useState<Cone[]>([]);
   const [relics,setRelics]=useState<Relic[]>([]);
   const [builds,setBuilds]=useState<Build[]>([]);
+  const [selectedBuildId,setSelectedBuildId]=useState('');
+  const [editingBuildId,setEditingBuildId]=useState<string|null>(null);
   const [teams,setTeams]=useState<TeamRow[]>([]);
   const [catalogue,setCatalogue]=useState<CatalogueCharacter[]>([]);
   const [gameData,setGameData]=useState<GameData|null>(null);
@@ -114,7 +116,13 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const visible=useMemo(()=>characters.filter(c=>c.name.toLowerCase().includes(query.toLowerCase())),[characters,query]);
   const cone=cones.find(c=>c.equipped_character_id===selected);
   const equipped=(slot:string)=>relics.find(r=>r.equipped_character_id===selected&&r.slot===slot);
-  const build=builds.find(b=>b.character_id===selected);
+  const characterBuilds=builds.filter(b=>b.character_id===selected).sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
+  const unlinkedBuilds=builds.filter(b=>!b.character_id||!characters.some(c=>c.id===b.character_id));
+  const build=characterBuilds.find(b=>b.id===selectedBuildId)??characterBuilds[0];
+  const [unlinkedChoice,setUnlinkedChoice]=useState('');
+  const buildSource=isObject(build?.source_metadata)?build.source_metadata:{};
+  const buildLinks=isObject(buildSource.equipment_links)?buildSource.equipment_links:{};
+  const equipmentOptions=(slot:string)=>slot==='cone'?cones.map(c=>({id:c.id,name:c.name+' · S'+val(c.superimposition)})):relics.filter(r=>r.slot===slot).map(r=>({id:r.id,name:r.set_name+' · +'+val(r.level)+' · '+val(r.main_stat)}));
   const stats=statLines(build?.sheet_stats);
   const targets=statLines(build?.target_stats);
   const storedScenario=isObject(build?.source_metadata)?build.source_metadata.combat_scenario:undefined;
@@ -240,9 +248,38 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     setForm({level:String(character.level??''),eidolons:String(character.eidolons??''),ascension:String(charAscension??''),trace_levels:JSON.stringify(character.trace_levels??{},null,2)});
     setError('');setModal('progress');
   };
-  const openBuild=()=>{
-    setForm({name:build?.name||character?.name+' — Main Build',sheet_stats:JSON.stringify(build?.sheet_stats??[]),target_stats:JSON.stringify(build?.target_stats??[]),notes:build?.notes||''});
+  const openBuildEditor=(entry?:Build)=>{
+    const meta=isObject(entry?.source_metadata)?entry.source_metadata:{};
+    const links=isObject(meta.equipment_links)?meta.equipment_links:{};
+    setEditingBuildId(entry?.id??null);
+    setForm({name:entry?.name||character?.name+' — '+(characterBuilds.length?'New Build':'Main Build'),status:entry?.status||'in_progress',role:entry?.role||'',light_cone_summary:entry?.light_cone_summary||'',relic_set_summary:entry?.relic_set_summary||'',planar_set_summary:entry?.planar_set_summary||'',main_stats_summary:entry?.main_stats_summary||'',sheet_stats:JSON.stringify(entry?.sheet_stats??[]),target_stats:JSON.stringify(entry?.target_stats??[]),notes:entry?.notes||'',...Object.fromEntries(['cone',...SLOTS].map(slot=>['link_'+slot,typeof links[slot]==='string'?links[slot]:'']))});
     setError('');setModal('build');
+  };
+  const openBuild=()=>openBuildEditor(build);
+  const duplicateBuild=async()=>{
+    if(!supabase||!build||busy)return;
+    setBusy(true);setError('');setNotice('');
+    try{
+      const result=await supabase.from('character_builds').insert({user_id:userId,game_account_id:accountId,character_id:selected,name:build.name.slice(0,153)+' (copy)',status:build.status||'in_progress',role:build.role??null,light_cone_summary:build.light_cone_summary??null,relic_set_summary:build.relic_set_summary??null,planar_set_summary:build.planar_set_summary??null,main_stats_summary:build.main_stats_summary??null,sheet_stats:build.sheet_stats??[],target_stats:build.target_stats??[],notes:build.notes??null,source_metadata:build.source_metadata??{}}).select('id').single();
+      if(result.error)throw Error(result.error.message);
+      await reload();setSelectedBuildId(result.data.id);setNotice('Build duplicated. No equipment was moved or copied.');
+    }catch(e){setError(e instanceof Error?e.message:'Duplicate failed');}finally{setBusy(false);}
+  };
+  const linkUnassignedBuild=async()=>{
+    if(!supabase||!character||busy||!unlinkedBuilds.some(b=>b.id===unlinkedChoice))return;
+    setBusy(true);setError('');
+    try{const result=await supabase.from('character_builds').update({character_id:selected}).eq('id',unlinkedChoice).eq('user_id',userId).eq('game_account_id',accountId);
+      if(result.error)throw Error(result.error.message);
+      await reload();setSelectedBuildId(unlinkedChoice);setUnlinkedChoice('');setNotice('Existing build linked to '+character.name+'.');
+    }catch(e){setError(e instanceof Error?e.message:'Unable to link build');}finally{setBusy(false);}
+  };
+  const deleteBuild=async()=>{
+    if(!supabase||!build||busy||!window.confirm('Permanently delete '+build.name+'? Equipment and character records will remain.'))return;
+    setBusy(true);setError('');
+    try{const result=await supabase.from('character_builds').delete().eq('id',build.id).eq('user_id',userId).eq('game_account_id',accountId);
+      if(result.error)throw Error(result.error.message);
+      await reload();setSelectedBuildId('');setNotice('Saved build deleted. Inventory unchanged.');
+    }catch(e){setError(e instanceof Error?e.message:'Delete failed');}finally{setBusy(false);}
   };
   const openEquipment=(slot:Modal)=>{
     setModal(slot);setEditMode('choose');setEditingItem('');setError('');
@@ -301,10 +338,15 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
         failed=result.error;
       }else if(modal==='build'){
         const name=form.name?.trim();if(!name)throw Error('Build name is required');
-        const payload={name,character_id:selected,sheet_stats:parseBuildStats(form.sheet_stats||''),target_stats:parseBuildStats(form.target_stats||''),notes:form.notes||null};
-        const result=build?await supabase.from('character_builds').update(payload).eq('id',build.id).eq('user_id',userId).eq('game_account_id',accountId):
-          await supabase.from('character_builds').insert({...payload,user_id:userId,game_account_id:accountId});
-        failed=result.error;
+        const entry=editingBuildId?characterBuilds.find(b=>b.id===editingBuildId):undefined;
+        if(editingBuildId&&!entry)throw Error('The build is no longer available for this character.');
+        const meta=isObject(entry?.source_metadata)?entry.source_metadata:{};
+        const previous=isObject(meta.equipment_links)?meta.equipment_links:{};
+        const links={...previous};
+        for(const slot of ['cone',...SLOTS]){const id=form['link_'+slot]||'';if(id&&id!==previous[slot]&&!equipmentOptions(slot).some(o=>o.id===id))throw Error('Invalid equipment link for '+slot);links[slot]=id;}
+        const payload={name,character_id:selected,status:form.status||'in_progress',role:form.role||null,light_cone_summary:form.light_cone_summary||null,relic_set_summary:form.relic_set_summary||null,planar_set_summary:form.planar_set_summary||null,main_stats_summary:form.main_stats_summary||null,sheet_stats:parseBuildStats(form.sheet_stats||''),target_stats:parseBuildStats(form.target_stats||''),notes:form.notes||null,source_metadata:{...meta,equipment_links:links}};
+        const result=await (entry?supabase.from('character_builds').update(payload).eq('id',entry.id).eq('user_id',userId).eq('game_account_id',accountId):supabase.from('character_builds').insert({...payload,user_id:userId,game_account_id:accountId})).select('id').single();
+        failed=result.error;if(result.data)setSelectedBuildId(result.data.id);
       }else if(editMode!=='choose'){
         const isCone=modal==='cone';
         const previousRelic=relics.find(r=>r.id===editingItem);
@@ -356,14 +398,14 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
       team_id:selectedTeam,
       team_abilities:teamAbilities.map(a=>({casterId:a.casterId,skillId:a.skillId,level:a.level,enabled:a.enabled}))
     }};
-    const result=build?await supabase.from('character_builds').update({source_metadata:updated})
+    const result=await (build?supabase.from('character_builds').update({source_metadata:updated})
       .eq('id',build.id).eq('user_id',userId).eq('game_account_id',accountId):
-      await supabase.from('character_builds').insert({
+      supabase.from('character_builds').insert({
         user_id:userId,game_account_id:accountId,character_id:selected,
         name:character.name+' — Main Build',source_metadata:updated
-      });
+      })).select('id').single();
     if(result.error)setError(result.error.message);
-    else {await reload();setCombatSavedNotice('Combat preset saved to your private cloud build.');}
+    else {await reload();if(result.data)setSelectedBuildId(result.data.id);setCombatSavedNotice('Combat preset saved to your private cloud build.');}
     setBusy(false);
   };
   const addCatalogueCharacter=async(id:string)=>{
@@ -444,7 +486,16 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
       {!loading&&!characters.length&&<span className="studio-help">No characters in this account yet. Your original roster will be imported during Phase 4.</span>}
     </div>
     {!character?<div className="studio-welcome"><Users size={35}/><h3>{loading?'Loading character data…':'Select a character to begin'}</h3><p>The legacy dashboard migration will populate your character roster in Phase 4. Your existing cloud records are preserved.</p></div>:
-    <div className="studio-three">
+    <><div className="studio-panel">
+      <div className="studio-card-header"><span><Target size={16}/> SAVED BUILDS</span><span>{characterBuilds.length} saved</span></div>
+      <div className="tool-row"><LinkedSelect label="Selected build" value={build?.id??''} options={characterBuilds.map(b=>({id:b.id,name:b.name}))} placeholder="No saved build" onChange={id=>{if(id)setSelectedBuildId(id);}}/>
+      <button disabled={busy} onClick={()=>openBuildEditor()}><Plus size={14}/> New build</button>
+      {build&&<><button disabled={busy} onClick={openBuild}><Pencil size={14}/> Edit / rename</button><button disabled={busy} onClick={()=>void duplicateBuild()}>Duplicate</button><button disabled={busy} onClick={()=>void deleteBuild()}>Delete build</button></>}</div>
+      {build&&<><p>{build.status?.replace(/_/g,' ')||'in progress'}{build.role?' · '+build.role:''}</p>{build.notes&&<p>{build.notes}</p>}
+      {Object.entries(buildLinks).filter(([,id])=>id).map(([slot,id])=><p key={slot}>{slot==='cone'?'Light Cone':SLOT_NAMES[slot]??slot}: {equipmentOptions(slot).find(o=>o.id===id)?.name??'Unavailable saved equipment'}</p>)}</>}
+      <small>Saved builds have independent targets, notes, equipment references and combat presets. Calculations and equipment cards still use the character's currently equipped inventory.</small>
+      {unlinkedBuilds.length>0&&<div className="tool-row"><LinkedSelect label="Unassigned saved build" value={unlinkedChoice} options={unlinkedBuilds.map(b=>({id:b.id,name:b.name}))} onChange={setUnlinkedChoice} placeholder="Choose unassigned saved build"/><button disabled={busy||!unlinkedChoice} onClick={()=>void linkUnassignedBuild()}>Link to {character.name}</button></div>}
+    </div><div className="studio-three">
       <div className="studio-left">
         <div className="studio-art-panel">
           {portrait?<img className="studio-character-art" src={portrait} alt={character.name+' artwork'}/>:<div className="studio-art-fallback"><Sparkles size={62}/><span>{character.name}</span></div>}
@@ -701,7 +752,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
         </div>
         <p className="studio-score-note"><ShieldCheck size={13}/> Relic scores are intentionally hidden until stat-weight scoring is validated.</p>
       </div>
-    </div>}
+    </div></>}
     {modal&&character&&<div className="studio-overlay" onClick={()=>!busy&&setModal(null)}>
       <div className="studio-drawer studio-edit-drawer" role="dialog" aria-modal="true" aria-label="Build Studio editor" onClick={e=>e.stopPropagation()}>
         <div className="studio-drawer-top"><div><span className="studio-eyebrow">EDIT WITHOUT LEAVING BUILD STUDIO</span><h3>{modal==='progress'?'Character progression':modal==='build'?'Build and stat values':modal==='cone'?'Light Cone':SLOT_NAMES[modal]}</h3></div><button className="ghost" disabled={busy} onClick={()=>setModal(null)}><X size={16}/> Close</button></div>
@@ -722,8 +773,8 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
             })}
           </div>
           <div className="studio-drawer-actions"><button className="primary" disabled={busy} onClick={()=>void saveForm()}><Check size={16}/> Save character</button></div></>}
-        {modal==='build'&&<><p>These are recorded sheet values and targets, not automatically calculated game stats. Enter one stat per line, for example <code>SPD: 134</code>.</p>
-          <div className="studio-form-grid">{field('name','Build name')}{(['sheet_stats','target_stats'] as const).map(key=><div className="studio-form-field wide" key={key}><strong>{key==='sheet_stats'?'Current recorded stats':'Target stats'}</strong><BuildStatEditor label={key==='sheet_stats'?'Current stats':'Target stats'} value={form[key]??'[]'} onChange={value=>setForm(old=>({...old,[key]:value}))}/></div>)}{field('notes','Build notes','textarea')}</div>
+        {modal==='build'&&<><p>Edit the saved build's details, goals and recorded values. Equipment references do not change equipped items or calculated combat stats.</p>
+          <div className="studio-form-grid">{field('name','Build name')}{field('status','Build status','select',['in_progress','finished','planned',...(form.status&&!['in_progress','finished','planned'].includes(form.status)?[form.status]:[])])}{field('role','Role / purpose')}{field('light_cone_summary','Light Cone summary')}{field('relic_set_summary','Relic set summary')}{field('planar_set_summary','Planar set summary')}{field('main_stats_summary','Main stat summary','textarea')}{(['sheet_stats','target_stats'] as const).map(key=><div className="studio-form-field wide" key={key}><strong>{key==='sheet_stats'?'Current recorded stats':'Target stats'}</strong><BuildStatEditor label={key==='sheet_stats'?'Current stats':'Target stats'} value={form[key]??'[]'} onChange={value=>setForm(old=>({...old,[key]:value}))}/></div>)}{field('notes','Build notes','textarea')}{['cone',...SLOTS].map(slot=><label className="studio-form-field" key={slot}><span>{slot==='cone'?'Light Cone':SLOT_NAMES[slot]} reference</span><LinkedSelect label={'Build '+slot} value={form['link_'+slot]||''} options={equipmentOptions(slot)} onChange={id=>setForm(old=>({...old,['link_'+slot]:id}))}/></label>)}</div>
           <div className="studio-drawer-actions"><button className="primary" disabled={busy} onClick={()=>void saveForm()}><Check size={16}/> Save build</button></div></>}
         {isEquipment&&<><div className="studio-drawer-mode">
             <button className={editMode==='choose'?'active':''} onClick={()=>{setEditMode('choose');setError('')}}><ArrowLeftRight size={14}/> Swap / equip</button>

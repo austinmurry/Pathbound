@@ -11,7 +11,7 @@ type GameAccount = { id: string; name: string; teams: Team[]; createdAt: string 
 type CloudAccount = { id: string; user_id: string; name: string; created_at: string };
 const TEAMS_KEY = 'pathbound-local-teams-v1';
 const readTeams = (): Record<string, Team[]> => { try { return JSON.parse(localStorage.getItem(TEAMS_KEY) || '{}'); } catch { return {}; } };
-type View = 'overview' | 'studio' | 'characters' | 'cones' | 'relics' | 'teams' | 'suggested' | 'builds' | 'roadmap';
+type View = 'overview' | 'studio' | 'characters' | 'cones' | 'relics' | 'teams' | 'suggested' | 'roadmap';
 const STORE_KEY = 'pathbound-v2-prototype-v1';
 const makeId = () => crypto.randomUUID();
 const safeAccounts = (value: unknown): GameAccount[] => {
@@ -26,7 +26,6 @@ const navigation: {id: View; label: string; icon: typeof Orbit}[] = [
   {id:'relics',label:'Relic Inventory',icon:SlidersHorizontal},
   {id:'teams',label:'Teams',icon:Users},
   {id:'suggested',label:'Suggested Builds',icon:BookOpen},
-  {id:'builds',label:'My Builds',icon:SlidersHorizontal},
   {id:'roadmap',label:'Roadmap',icon:Map},
 ];
 export default function App() {
@@ -187,13 +186,13 @@ export default function App() {
       {view==='suggested'&&<section className="panel">
         <div className="section-title"><div><h2>Suggested Builds</h2><p>Personalized recommendations for characters in your selected game account.</p></div></div>
         {!active?<div className="empty"><h3>Select a game account</h3><p>Suggested Builds will use the roster, relics and Light Cones owned by that account.</p></div>:<>
-          <p><b>Retained feature — recommendation engine in development.</b> This remains a dedicated destination, separate from My Builds and Build Studio. We are completing the Phase 6 character, Light Cone and combat calculations that will make its recommendations trustworthy.</p>
+          <p><b>Retained feature — recommendation engine in development.</b> This remains a dedicated destination, separate from Build Studio's saved builds. We are completing the Phase 6 character, Light Cone and combat calculations that will make its recommendations trustworthy.</p>
           <div className="account-grid">
             <article className="panel"><h3>Suggested equipment</h3><p>Recommend relic sets, main stats, substats and compatible Light Cones for your owned characters.</p></article>
             <article className="panel"><h3>Account-aware recommendations</h3><p>Use only the characters, inventory, Eidolons, traces and teams in <b>{active.name}</b>.</p></article>
-            <article className="panel"><h3>Compare with My Builds</h3><p>Show changes against your saved builds, including stat and damage tradeoffs once validated.</p></article>
+            <article className="panel"><h3>Compare with saved builds</h3><p>Show changes against your saved builds, including stat and damage tradeoffs once validated.</p></article>
           </div>
-          <div className="tool-row"><button className="primary" onClick={()=>setView('studio')}><Orbit size={16}/> Open Build Studio</button><button className="ghost" onClick={()=>setView('builds')}>View My Builds</button></div>
+          <div className="tool-row"><button className="primary" onClick={()=>setView('studio')}><Orbit size={16}/> Open Build Studio</button></div>
           <p className="status">No automated recommendations are generated yet. PATHBOUND will not invent DPS rankings or silently omit unsupported combat effects.</p>
         </>}
       </section>}
@@ -201,7 +200,7 @@ export default function App() {
       {view!=='overview'&&view!=='studio'&&view!=='suggested'&&(active&&session?
         <DataManager key={active.id+'-'+view} userId={session.user.id} accountId={active.id}
           table={view==='characters'?'characters':view==='cones'?'light_cones':view==='relics'?'relics':
-            view==='teams'?'teams':view==='builds'?'character_builds':'roadmap_tasks'}/>:
+            view==='teams'?'teams':'roadmap_tasks'}/>:
         <div className="empty"><h3>No game account selected</h3><p>Existing HSR accounts will be added through the private HTML migration in Phase 4.</p></div>)}
       <footer>PATHBOUND · Phase 6 full-roster calculation development · Not affiliated with HoYoverse</footer>
     </main>
