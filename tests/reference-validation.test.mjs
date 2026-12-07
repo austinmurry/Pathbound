@@ -502,3 +502,28 @@ test('Ascended team effects use derived rank and exact Waveflair composition',as
  const base=calculateTeamEffects({targetId:'s',abilities:getTeamAbilities([a,s,tb],data,saved,{}),data,casterStats:{}});
  assert.equal(base.effects.length,0);assert.equal(base.damageEffects.length,0);
 });
+
+test('Ascended Waveflair follow-up classification requires eligible trace context',()=>{
+ const args={mechanicId:'waveflairElationSkill',characterId:'1513',ascendedRank:1,traceLevels:{'151320':1},skills:{'151320':{params:[[.6,10,.18]]},'151329':{params:[[0,.15,1,1]]}},settings:{...DEFAULT_MECHANIC_SETTINGS,enableAbility:true,ascendedPath:true}};
+ const yes=buildMechanicSequence({...args,waveflairAscendedTrace:true});
+ assert.ok(yes.events.length>0);assert.ok(yes.events.every(e=>e.isFollowUp&&e.trigger==='follow_up'));
+ assert.ok(buildMechanicSequence(args).events.every(e=>!e.isFollowUp));
+});
+test('Pearl Ascended retention samples explicit extra-turn gains',()=>{
+ const args={mechanicId:'pearlElationSkill',characterId:'1503',ascendedRank:2,traceLevels:{'150320':1},skills:{'150320':{params:[[.1,.15,.2,.4]]},'150329':{params:[[75,.1,.1],[75,.2,.2]]}},settings:{...DEFAULT_MECHANIC_SETTINGS,enableAbility:true,ascendedPath:true,pearlExtraBanger:50,pearlExtraPunchline:20}};
+ const seq=buildMechanicSequence(args);
+ assert.equal(seq.state.find(x=>x.label==='Party Trick cap').value,75);
+ assert.equal(seq.state.find(x=>x.label==='Retained extra-turn Certified Banger').value,10);
+ assert.equal(seq.state.find(x=>x.label==='Retained extra-turn Punchline').value,4);
+});
+test('Ascended Trailblazer Aha sequence uses highest Party Trick, enhanced multiplier and explicit True DMG share',()=>{
+ const settings={...DEFAULT_MECHANIC_SETTINGS,enableAbility:true,ascendedPath:true,allyUnitId:'a',highestPartyTrick:100,tbTotalDamage:30000,enemyCount:3};
+ const skills={'800903':{params:[[.5,3,.5,10,20,5]]},'800920':{params:[[8,.1,.3]]},'800929':{params:[[.2,2,.2]]},'151120':{params:[[.6,.2]]},'151129':{params:[[.1,.3,.12]]}};
+ const args={mechanicId:'tb8009Ultimate',characterId:'8009',ascendedRank:1,traceLevels:{'800903':1,'800920':1},skills,settings,teammateProfiles:{a:{id:'a',name:'Aha',characterId:'1511',path:'Elation',element:'Quantum',stats:[{stat:'CRIT DMG',value:100}],traceLevels:{'151120':1},settings:DEFAULT_MECHANIC_SETTINGS,majorTraceParams:{},damageEffects:[],baseStats:[],level:80}}};
+ const seq=buildMechanicSequence(args);
+ assert.equal(seq.events[0].coefficient,30);assert.equal(seq.events[0].pointsOverride,100);assert.equal(seq.events[0].critDamageBonus,70);
+ assert.equal(seq.events.find(e=>e.attackerUnitId==='a').critDamageOverride,170);
+ const share=seq.events.find(e=>e.preMitigatedInput!==undefined);
+ assert.equal(share.preMitigatedInput,30000);assert.ok(Math.abs(share.coefficient-20/3)<.01);
+ assert.ok(!buildMechanicSequence({...args,settings:{...settings,tbTotalDamage:undefined}}).events.some(e=>e.preMitigatedInput!==undefined));
+});

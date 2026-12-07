@@ -632,7 +632,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
                 <p className="studio-calculation-note">Uses character Break Effect and applicable enemy DEF, RES and vulnerability. Ordinary DMG% and CRIT do not increase standard Break instances. Manual coefficients are scenario assumptions, not automatically verified character abilities.</p>
               </div>
               {gameData&&calculated&&combatResult&&
-                <MechanicsPanel ascendedRank={ascendedRank} characterId={calculated.character.id} stats={combatResult.stats}
+                <MechanicsPanel waveflairAscendedTrace={teamAbilities.some(a=>a.casterId===selected&&a.ascendedEffect==='wave_speed')} ascendedRank={ascendedRank} characterId={calculated.character.id} stats={combatResult.stats}
                   enemy={damageInput} skills={gameData.character_skills}
                   traceLevels={character?.trace_levels} majorTraceParams={majorParams} effects={teamEffects.damageEffects}
                   mechanicId={mechanicId} onSelectMechanic={setMechanicId}

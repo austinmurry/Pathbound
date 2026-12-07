@@ -11,6 +11,7 @@ import {evaluateLootSequence,expectedLootProcs,type LootReward} from './lootSequ
 type Props={
   characterId:string;
   ascendedRank?:1|2|null;
+  waveflairAscendedTrace?:boolean;
   stats:DamageStat[];
   enemy:DamageScenario;
   skills:GameData['character_skills'];
@@ -48,10 +49,10 @@ export default function MechanicsPanel(props:Props){
     const action=boundary.actions[0];
     const next=boundary.units[0]?.resources;
     const actionSettings={...settings,enableAbility:true,energyAccumulated:action?.energyAccumulated??settings.energyAccumulated,fervor:action?.fervor??settings.fervor,certifiedBanger:settings.certifiedBanger,certifiedBangerPoints:action?.certifiedBangerPoints??settings.certifiedBangerPoints};
-    const sequence=action?buildMechanicSequence({mechanicId:action.mechanicId,characterId,traceLevels,skills,settings:actionSettings,ascendedRank:props.ascendedRank,majorTraceParams:props.majorTraceParams}):null;
+    const sequence=action?buildMechanicSequence({mechanicId:action.mechanicId,characterId,traceLevels,skills,settings:actionSettings,ascendedRank:props.ascendedRank,waveflairAscendedTrace:props.waveflairAscendedTrace,majorTraceParams:props.majorTraceParams}):null;
     const damage=sequence?evaluateMechanicSequence({sequence,stats,enemy,settings:actionSettings,effects}):null;
     return {boundary,next,damage,threshold:event.threshold};
-  },[characterId,traceLevels,skills,settings,resourceGain,resourceBefore,resourceEnergy,resourceCap,props.ascendedRank,props.majorTraceParams,stats,enemy,effects]);
+  },[characterId,traceLevels,skills,settings,resourceGain,resourceBefore,resourceEnergy,resourceCap,props.ascendedRank,props.waveflairAscendedTrace,props.majorTraceParams,stats,enemy,effects]);
   const [lootAttempts,setLootAttempts]=useState(3);
   const [lootRoll,setLootRoll]=useState(0.1);
   const [lootReward,setLootReward]=useState<LootReward>('bean');
@@ -66,8 +67,8 @@ export default function MechanicsPanel(props:Props){
   const chosen=available.some(x=>x.id===mechanicId)?mechanicId:'';
   const set=<K extends keyof MechanicSettings>(key:K,value:MechanicSettings[K])=>onSettings({...settings,[key]:value});
   const sequence=useMemo(()=>chosen?buildMechanicSequence({
-    mechanicId:chosen,characterId,traceLevels,skills,settings,majorTraceParams:props.majorTraceParams,teammateProfiles:props.teammateProfiles,elationTeamCount:props.elationTeamCount,activeEnemyEffects:effects
-  }):null,[chosen,characterId,traceLevels,skills,settings,props.ascendedRank,props.majorTraceParams,props.teammateProfiles,props.elationTeamCount,effects]);
+    mechanicId:chosen,characterId,traceLevels,skills,settings,ascendedRank:props.ascendedRank,waveflairAscendedTrace:props.waveflairAscendedTrace,majorTraceParams:props.majorTraceParams,teammateProfiles:props.teammateProfiles,elationTeamCount:props.elationTeamCount,activeEnemyEffects:effects
+  }):null,[chosen,characterId,traceLevels,skills,settings,props.ascendedRank,props.waveflairAscendedTrace,props.majorTraceParams,props.teammateProfiles,props.elationTeamCount,effects]);
   // Combat stats already include the character Talent conversion. Do not add it twice.
   const additionalElation=0;
   const result=useMemo(()=>{
@@ -106,6 +107,8 @@ export default function MechanicsPanel(props:Props){
       <div className="studio-mechanic-fields">
         {['1501','1502','1503','1505','1506','1511','1513','8009','8010'].includes(characterId)&&<><label className="studio-damage-broken"><input type="checkbox" checked={!!settings.ascendedPath&&!!props.ascendedRank} disabled={!props.ascendedRank} onChange={e=>set('ascendedPath',e.target.checked)}/> Faces of Elation / Ascended Path already active (scenario)</label>
         {<p>{props.ascendedRank?'Automatically uses linked Aha '+(props.ascendedRank===2?'E2–E6 enhanced coefficients':'E0–E1 base coefficients'):'Select a linked team containing Aha with recorded Eidolons. Ascended modifiers unavailable.'} Supported action modifiers only; resource and team effects are not yet automatic.</p>}
+        {settings.ascendedPath&&props.ascendedRank&&chosen==='pearlElationSkill'&&<>{(['pearlExtraBanger','pearlExtraPunchline'] as const).map((k,i)=><label key={k}>{['Certified Banger gained at extra-turn start','Punchline gained at extra-turn start'][i]}<input type="number" min="0" value={settings[k]??''} onChange={e=>set(k,e.target.value===''?undefined:Number(e.target.value))}/></label>)}</>}
+        {settings.ascendedPath&&props.ascendedRank&&['tb8009Ultimate','tb8010Ultimate'].includes(chosen)&&props.teammateProfiles?.[settings.allyUnitId??'']?.characterId==='1511'&&<><label>Highest ally Party Trick<input type="number" min="0" value={settings.highestPartyTrick??''} onChange={e=>set('highestPartyTrick',e.target.value===''?undefined:Number(e.target.value))}/></label><label>Actual preceding Trailblazer total damage across all enemies<input type="number" min="0" value={settings.tbTotalDamage??''} onChange={e=>set('tbTotalDamage',e.target.value===''?undefined:Number(e.target.value))}/></label><label>Enemies on field<input type="number" min="1" max="5" value={settings.enemyCount??1} onChange={e=>set('enemyCount',Number(e.target.value))}/></label></>}
         {settings.ascendedPath&&chosen==='evanesciaUltimate'&&<label className="studio-damage-broken"><input type="checkbox" checked={settings.ascendedUltimateReady??false} onChange={e=>set('ascendedUltimateReady',e.target.checked)}/> Next Ultimate enhancement already earned from Party Trick</label>}</>}
 
         <label className="studio-damage-broken">

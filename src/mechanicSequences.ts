@@ -286,7 +286,7 @@ export function resolveAscendedRank(members:readonly {characterId:string;eidolon
  return Number.isInteger(e)&&e>=0&&e<=6?(e>=2?2:1):null;
 }
 export type MechanicSettings={
-  ascendedPath?:boolean;ascendedUltimateReady?:boolean;partyTrick?:number;bliss?:number;
+  ascendedPath?:boolean;ascendedUltimateReady?:boolean;partyTrick?:number;bliss?:number;highestPartyTrick?:number;pearlExtraBanger?:number;pearlExtraPunchline?:number;tbTotalDamage?:number;
   allyUnitId?:string;allySkillVariant?:'regular'|'enhanced';allyHasElation?:boolean;allySkillCoefficient?:number;allySkillHits?:number;allySkillLevel?:number;
   incomingDamage?:number;lowHp?:boolean;lootSword?:boolean;godmode?:boolean;archetypeElation?:number;
   farming?:number;allyElement?:MechanicEvent['element'];allyElation?:number;allyCritRate?:number;allyCritDamage?:number;hiddenMMR?:number;foxVulnerability?:boolean;
@@ -342,7 +342,7 @@ export function sanitizeMechanicSettings(value:unknown):MechanicSettings{
   result.farming=typeof v.farming==='number'&&valid(v.farming)?clamp(Math.floor(v.farming),0,20):0;
   result.hiddenMMR=typeof v.hiddenMMR==='number'&&valid(v.hiddenMMR)?clamp(v.hiddenMMR,0,v.ascendedPath===true?1059:300):0;
   result.ascendedPath=v.ascendedPath===true;result.ascendedUltimateReady=v.ascendedUltimateReady===true;
-  for(const k of ['partyTrick','bliss'] as const)if(typeof v[k]==='number'&&valid(v[k] as number))result[k]=clamp(v[k] as number,0,100000);
+  for(const k of ['partyTrick','bliss','highestPartyTrick','pearlExtraBanger','pearlExtraPunchline','tbTotalDamage'] as const)if(typeof v[k]==='number'&&valid(v[k] as number))result[k]=clamp(v[k] as number,0,k==='tbTotalDamage'?1e12:100000);
   result.foxVulnerability=v.foxVulnerability===true;
   if(typeof v.allyUnitId==='string'&&v.allyUnitId.length<=128)result.allyUnitId=v.allyUnitId;
   result.allySkillVariant=v.allySkillVariant==='enhanced'?'enhanced':'regular';
@@ -373,6 +373,7 @@ export function buildMechanicSequence(input:{
   majorTraceParams?:Readonly<Record<string,readonly number[]>>;
   teammateProfiles?:Readonly<Record<string,TeammateProfile>>;
   elationTeamCount?:number;
+  waveflairAscendedTrace?:boolean;
   activeEnemyEffects?:readonly import('./damagePreview').DamageEffect[];
   ascendedRank?:1|2|null;
 }):MechanicSequence|null{
@@ -394,6 +395,8 @@ export function buildMechanicSequence(input:{
     const nonTrue=out.events.filter(e=>e.kind!=='detonation');
     const scale=(mult:number)=>{if(valid(mult)&&mult>=0)for(const e of nonTrue)e.coefficient=Math.round(e.coefficient*(1+mult)*10000)/10000;};
     const ignore=(fraction:number)=>{if(valid(fraction)&&fraction>=0)for(const e of nonTrue)e.defIgnoreBonus=(e.defIgnoreBonus??0)+fraction*100;};
+    if(id==='1513'&&input.waveflairAscendedTrace&&['waveflairElationSkill','waveflairEnhancedElation','waveflairFervor'].includes(template.id))for(const e of nonTrue){e.isFollowUp=true;e.trigger='follow_up';}
+    if(id==='1503'&&template.id==='pearlElationSkill'){out.state=[...(out.state??[]),{label:'Party Trick cap',value:ap[0]}];if(settings.pearlExtraBanger!==undefined&&settings.pearlExtraPunchline!==undefined&&[ap[1],ap[2]].every(valid))out.state.push({label:'Retained extra-turn Certified Banger',value:settings.pearlExtraBanger*ap[1]},{label:'Retained extra-turn Punchline',value:settings.pearlExtraPunchline*ap[2]});out.notes.push('Retention preview uses explicitly supplied extra-turn starting gains, not current holdings; no rounding or automatic ledger mutation inferred.');}
     if(id==='1501'&&template.id==='sparxieElationSkill')scale(ap[4]);
     if(id==='1502'&&template.id==='yaoGreatBoon')scale(ap[0]);
     if(id==='1505'){ignore(ap[1]);if(template.id==='evanesciaUltimate'&&settings.ascendedUltimateReady)scale(ap[0]);}
@@ -473,7 +476,20 @@ export function buildMechanicSequence(input:{
       if(ally?ally.path.toLowerCase()!=='elation':!settings.allyHasElation){out.state.push({label:'Target action advance (%)',value:p[2]*100});break;}
       out.state.push({label:'Target Certified Banger gained',value:p[3]},{label:'Triggered skill fixed Punchline',value:p[4]});
       if(ally){
-        if(ap&&ally.characterId==='1511'){out.notes.push('Ascended Trailblazer → Aha special sequence requires highest Party Trick and subsequent True DMG resolution; damage withheld until integrated.');break;}
+        if(ap&&ally.characterId==='1511'){
+          const ownId=template.characterId==='8009'?'tb8009ElationSkill':'tb8010ElationSkill';
+          if(settings.highestPartyTrick===undefined||![ap[1],ap[2]].every(valid)){out.notes.push('Enter highest ally Party Trick to preview the special Trailblazer → Aha sequence.');break;}
+          const own=buildMechanicSequence({mechanicId:ownId,characterId:template.characterId,traceLevels:input.traceLevels,skills:input.skills,settings:{...settings,enableAbility:true,punchline:settings.highestPartyTrick},ascendedRank:input.ascendedRank});
+          const aha=buildMechanicSequence({mechanicId:'ahaElationSkill',characterId:'1511',traceLevels:ally.traceLevels,skills:input.skills,settings:{...ally.settings,ascendedPath:true,enableAbility:true,punchline:p[4],instantDamage:0,enemyCount:settings.enemyCount},ascendedRank:input.ascendedRank});
+          const cd=ally.stats.find(x=>x.stat==='CRIT DMG')?.value;
+          if(!own?.events.length||!aha?.events.length||cd===undefined||!valid(cd)){out.notes.push('Recorded Trailblazer/Aha Elation Skill and ally CRIT DMG required.');break;}
+          for(const e of own.events.filter(e=>e.kind==='elation'))out.events.push({...e,label:'Trailblazer · '+e.label,coefficient:e.coefficient*(1+ap[1]),pointsOverride:settings.highestPartyTrick,critDamageBonus:teamCrit*100,order:out.events.length});
+          for(const e of aha.events.filter(e=>e.kind==='elation'))out.events.push({...e,label:ally.name+' · '+e.label,attackerUnitId:ally.id,pointsOverride:p[4],critDamageOverride:cd+teamCrit*100,order:out.events.length});
+          if(settings.tbTotalDamage!==undefined)add('Aha · special True DMG share','detonation',ap[2]/(settings.enemyCount??1),'Quantum','none',1,{preMitigatedInput:settings.tbTotalDamage});
+          else out.notes.push('Enter actual total preceding Trailblazer skill damage across enemies for the special True DMG share; not inferred from inspected-target random hits.');
+          out.notes.push('Special sequence uses explicit highest Party Trick and fixed Aha Punchline; Trailblazer baseline CRIT DMG must exclude this Ultimate buff. Instant scheduling and all-enemy damage still separate.');
+          break;
+        }
         const ids:Record<string,MechanicId>={'1501':'sparxieElationSkill','1502':'yaoElationSkill','1505':'evanesciaElationSkill','1513':'waveflairElationSkill','8009':'tb8009ElationSkill','8010':'tb8010ElationSkill','1511':'ahaElationSkill'};
         const id=ally.characterId==='1506'?(settings.allySkillVariant==='enhanced'?'sw999EnhancedElation':'sw999ElationSkill'):ally.characterId==='1513'&&settings.allySkillVariant==='enhanced'?'waveflairEnhancedElation':ids[ally.characterId];
         if(ally.characterId==='1503'){out.notes.push('Pearl grants a next-attack effect, not immediate damage. Evaluate Pearl’s Next-attack Elation separately.');break;}
