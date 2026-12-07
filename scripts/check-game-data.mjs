@@ -62,18 +62,33 @@ const main=async()=>{
     commit('Mar-7th/StarRailRes','master'),
     commit('DimbreathBot/TurnBasedGameData','main')
   ]);
+  const [rawAvatars,rawCones]=await Promise.all([
+    fetchJson('https://raw.githubusercontent.com/DimbreathBot/TurnBasedGameData/'+raw.sha+'/ExcelOutput/AvatarConfig.json'),
+    fetchJson('https://raw.githubusercontent.com/DimbreathBot/TurnBasedGameData/'+raw.sha+'/ExcelOutput/EquipmentConfig.json')
+  ]);
   const old=await load(pinned),pinAudit=inspect(old);
   const updated=indexed.sha===pinned?old:await load(indexed.sha);
   const newAudit=inspect(updated);
   const diff=Object.fromEntries(['characters','light_cones','relic_sets'].map(k=>[k,differences(old,updated,k)]));
+  const avatarIds=new Set(Object.values(rawAvatars).filter(x=>x.Release!==false).map(x=>String(x.AvatarID)));
+  const coneIds=new Set(Object.values(rawCones).filter(x=>x.Release!==false).map(x=>String(x.EquipmentID)));
+  const indexedCharacterIds=new Set(Object.keys(updated.characters));
+  const indexedConeIds=new Set(Object.keys(updated.light_cones));
+  const rawComparison={
+    characterIdsInRawNotIndexed:[...avatarIds].filter(x=>!indexedCharacterIds.has(x)),
+    characterIdsInIndexedNotRaw:[...indexedCharacterIds].filter(x=>!avatarIds.has(x)),
+    coneIdsInRawNotIndexed:[...coneIds].filter(x=>!indexedConeIds.has(x)),
+    coneIdsInIndexedNotRaw:[...indexedConeIds].filter(x=>!coneIds.has(x)),
+    rawCharacters:avatarIds.size,rawCones:coneIds.size
+  };
   const report={
     checkedAt:new Date().toISOString(),
     indexedSource:{repository:'Mar-7th/StarRailRes',pinned,latest:indexed.sha,lastCommit:indexed.date},
     upstreamRaw:{repository:'DimbreathBot/TurnBasedGameData',latest:raw.sha,lastCommit:raw.date,compatible:false},
-    pinned:pinAudit,latestIndexed:newAudit,diff,
+    pinned:pinAudit,latestIndexed:newAudit,diff,rawComparison,
     upgradeCandidate:indexed.sha!==pinned&&newAudit.issues.length===0,
     notes:[
-      'Raw release data is a different schema; a newer raw-data commit does not imply the indexed catalogue is compatible.',
+      'Raw release data is a different schema; compare IDs first. In the December 1 source, Saber, Archer, Rin Tohsaka and Gilgamesh appear only in the indexed source and must be retained.',
       'Manual review and pinned-version change are required; this audit never mutates Pathbound source or private data.',
       'The newest indexed data may include unreleased/placeholder characters; source entries are not automatically treated as playable.'
     ]
@@ -94,6 +109,13 @@ const main=async()=>{
     '', '## Character / equipment ID deltas','',
     ...Object.entries(diff).map(([k,v])=>'- '+k+': +'+v.added.length+' / -'+v.removed.length+' / changed '+v.changed.length+
       (v.added.length?' (new IDs: '+v.added.slice(0,20).join(', ')+')':'')),
+    '', '## Raw release-data ID reconciliation','',
+    '- Raw character IDs (Release != false): '+rawComparison.rawCharacters,
+    '- Raw Light Cone IDs (Release != false): '+rawComparison.rawCones,
+    '- Character IDs in newest raw source but not indexed: '+(rawComparison.characterIdsInRawNotIndexed.join(', ')||'none'),
+    '- Character IDs in indexed but not raw source: '+(rawComparison.characterIdsInIndexedNotRaw.join(', ')||'none')+' (collaboration characters may exist only in the indexed source)',
+    '- Light Cone IDs in newest raw source but not indexed: '+(rawComparison.coneIdsInRawNotIndexed.join(', ')||'none'),
+    '- Light Cone IDs in indexed but not raw source: '+(rawComparison.coneIdsInIndexedNotRaw.join(', ')||'none'),
     '', '## Release policy','',
     ...report.notes.map(x=>'- '+x)
   ];
