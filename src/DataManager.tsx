@@ -168,7 +168,7 @@ export default function DataManager({accountId,userId,table}:{accountId:string;u
     if(!supabase||!editing||busy||!catalogue?.characters[gameId])return;
     const c=catalogue.characters[gameId];
     const existing=characters.find(x=>String(x.source_metadata?.game_character_id??'')===gameId)||findOwned({name:displayCharacter(c)});
-    const link=(row:Item)=>setEditing(prev=>prev?{...prev,members:prev.members.map((m:Item,i:number)=>i===index?{...m,id:row.id,name:row.name}:m)}:prev);
+    const link=(row:Item)=>setEditing(prev=>prev?{...prev,members:prev.members.map((m:Item,i:number)=>i===index?{...m,pendingGameId:undefined,id:row.id,name:row.name}:m)}:prev);
     if(existing){link(existing);return;}
     setBusy(true);setError('');
     const result=await supabase.from('characters').insert({user_id:userId,game_account_id:accountId,name:displayCharacter(c),level:1,eidolons:0,path:c.path,element:c.element,trace_levels:{},progress:{ascension:0},source_metadata:{game_character_id:c.id}}).select('id,name,source_metadata,path,element').single();
@@ -198,7 +198,8 @@ export default function DataManager({accountId,userId,table}:{accountId:string;u
         }catch {setError(field.label+' must contain valid JSON.');return;}
       }else if(field.kind==='members'){
         if(!Array.isArray(value)){setError('Invalid team members.');return;}
-        payload[field.key]=value.filter(m=>m.id||m.name).map(m=>{const c=findOwned(m);return c?{...m,id:c.id,name:c.name}:m;});
+        if(value.some(m=>m.pendingGameId&&!findOwned(m))){setError('Confirm Add to roster for newly selected characters, or remove those slots before saving.');return;}
+        payload[field.key]=value.filter(m=>m.id||m.name).map(m=>{const {pendingGameId,...stored}=m;const c=findOwned(m);return c?{...stored,id:c.id,name:c.name}:stored;});
         const ids=payload[field.key].map((m:Item)=>m.id).filter(Boolean);
         if(new Set(ids).size!==ids.length){setError('A character cannot occupy two team slots.');return;}
       }else if(field.kind==='number'){
@@ -270,7 +271,26 @@ export default function DataManager({accountId,userId,table}:{accountId:string;u
       <div className="section-title"><h3>{editingId?'Edit':'Add'} {config.singular}</h3><button className="ghost" disabled={busy} onClick={()=>setEditing(null)}><X size={16}/> Cancel</button></div>
       <div className="field-grid">{config.fields.map(field=><label key={field.key} className={'data-field '+(field.kind==='textarea'||field.kind==='json'||field.kind==='members'?'wide':'')}>
         <span>{field.label}{field.required?' *':''}</span>
-        {field.kind==='members'?<div className="data-field">{(editing.members??[]).map((m:Item,i:number)=>{const owned=findOwned(m),candidate=catalogMatch(m.name);return <div key={i} className="tool-row"><select aria-label={'Team member '+(i+1)} value={owned?.id??''} onChange={e=>{const c=characters.find(x=>x.id===e.target.value);setEditing({...editing,members:editing.members.map((old:Item,j:number)=>i===j?c?{id:c.id,name:c.name}:{name:''}:old)});}}><option value="">{m.name?'Unlinked: '+m.name:'Choose owned character'}</option>{characters.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>{!owned&&candidate&&<button type="button" disabled={busy} onClick={()=>void addMissing(i,candidate.id)}>Add {m.name} to roster</button>}{!owned&&!candidate&&<select aria-label="Add missing character from catalogue" value="" onChange={e=>{if(e.target.value)void addMissing(i,e.target.value);}}><option value="">Add from catalogue</option>{Object.values(catalogue?.characters??{}).map(c=><option key={c.id} value={c.id}>{displayCharacter(c)}</option>)}</select>}<button type="button" onClick={()=>setEditing({...editing,members:editing.members.filter((_:Item,j:number)=>j!==i)})}>Remove</button></div>;})}<button type="button" disabled={busy||(editing.members??[]).length>=8} onClick={()=>setEditing({...editing,members:[...(editing.members??[]),{name:''}]})}>Add team slot</button><small>Unlinked legacy names are preserved until you choose an owned character.</small></div>:
+        {field.kind==='members'?<div className="data-field">{(editing.members??[]).map((m:Item,i:number)=>{
+          const owned=findOwned(m),candidate=catalogue?.characters[m.pendingGameId]??catalogMatch(m.name);
+          const choices=Object.values(catalogue?.characters??{}).filter(c=>!characters.some(x=>String(x.source_metadata?.game_character_id??'')===c.id||alias(x.name)===alias(displayCharacter(c)))).sort((a,b)=>displayCharacter(a).localeCompare(displayCharacter(b)));
+          const selected=owned?'owned:'+owned.id:candidate?'catalogue:'+candidate.id:'';
+          const update=(next:Item)=>setEditing(prev=>prev?{...prev,members:prev.members.map((old:Item,j:number)=>i===j?next:old)}:prev);
+          return <div key={i} className="data-field">
+            <div className="tool-row"><select aria-label={'Team member '+(i+1)} disabled={busy} value={selected} onChange={e=>{
+              const value=e.target.value;
+              if(value.startsWith('owned:')){const c=characters.find(x=>x.id===value.slice(6));if(c)update({id:c.id,name:c.name});}
+              else if(value.startsWith('catalogue:')){const c=catalogue?.characters[value.slice(10)];if(c)update({name:displayCharacter(c),pendingGameId:c.id});}
+              else update({name:''});
+            }}>
+              <option value="">{m.name?'Unlinked: '+m.name:'Choose character'}</option>
+              <optgroup label="Owned characters">{characters.map(c=><option key={c.id} value={'owned:'+c.id}>{c.name} (owned)</option>)}</optgroup>
+              <optgroup label="Not in roster">{choices.map(c=><option key={c.id} value={'catalogue:'+c.id}>{displayCharacter(c)} (not owned)</option>)}
+              {candidate&&!owned&&!choices.some(c=>c.id===candidate.id)&&<option value={'catalogue:'+candidate.id}>{displayCharacter(candidate)} (link required)</option>}</optgroup>
+            </select><button type="button" disabled={busy} onClick={()=>setEditing({...editing,members:editing.members.filter((_:Item,j:number)=>j!==i)})}>Remove</button></div>
+            {owned?<small>Linked to owned roster</small>:candidate?<div className="tool-row"><small>Not linked to roster</small><button type="button" disabled={busy} onClick={()=>void addMissing(i,candidate.id)}>Add {displayCharacter(candidate)} to roster</button></div>:m.name?<small>Unlinked legacy name — choose a character to link.</small>:null}
+          </div>;
+        })}<button type="button" disabled={busy||(editing.members??[]).length>=8} onClick={()=>setEditing({...editing,members:[...(editing.members??[]),{name:''}]})}>Add team slot</button><small>Choosing an unowned character does not create a record. Use Add to roster to confirm. Save to cloud to save the team.</small></div>:
         catalogue&&((table==='characters'||table==='light_cones')&&field.key==='name'||table==='relics'&&field.key==='set_name')?<><select aria-label="Game catalogue selection" value={editing.catalogueId??''} onChange={e=>{const id=e.target.value;const c=(table==='characters'?catalogue.characters:table==='light_cones'?catalogue.light_cones:catalogue.relic_sets)[id];setEditing({...editing,catalogueId:id,...(c?table==='characters'?{name:displayCharacter(c as GameCharacter),path:(c as GameCharacter).path,element:(c as GameCharacter).element}:table==='light_cones'?{name:c.name}:{set_name:c.name}:{})});}}><option value="">Manual / legacy entry</option>{(table==='relics'?relicSetsForSlot(catalogue.relic_sets,editing.slot):Object.values(table==='characters'?catalogue.characters:catalogue.light_cones)).map(c=><option key={c.id} value={c.id}>{table==='characters'?displayCharacter(c as GameCharacter):c.name}</option>)}</select><input value={editing[field.key]??''} readOnly={!!editing.catalogueId} onChange={e=>setEditing({...editing,[field.key]:e.target.value})}/></>:
         table==='relics'&&field.key==='main_stat'?<select value={editing.main_stat??''} onChange={e=>setEditing({...editing,main_stat:e.target.value})}><option value="">Choose main stat</option>{(MAIN_STATS[editing.slot as RelicSlot]??[]).map(v=><option key={v}>{v}</option>)}</select>:
         table==='relics'&&field.key==='main_stat_value'&&editing.catalogueId?<input readOnly value={mainStatValue(Number(editing.rarity),Number(editing.level),editing.main_stat)??''}/>:
