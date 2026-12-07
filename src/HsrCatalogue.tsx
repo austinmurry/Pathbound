@@ -3,6 +3,7 @@ import {BookOpen,Search,X,ShieldAlert,CheckCircle2} from 'lucide-react';
 import {GAME_ART_ROOT,GAME_DATA_VERSION,type GameData} from './hsrStats';
 import {propertyEffects,isStatTrace} from './hsrEffects';
 import {TEAM_ABILITIES} from './teamBuffs';
+import {MECHANIC_TEMPLATES} from './mechanicSequences';
 import {COVERAGE_LABEL,skillCoverage,eidolonCoverage,traceCoverage,lightConeCoverage} from './hsrCoverage';
 
 type Props={data:GameData;onClose:()=>void;onAddCharacter?:(id:string)=>void;onAddCone?:(id:string)=>void;ownedCharacterNames?:string[];busy?:boolean};
@@ -29,7 +30,9 @@ function rate(data:GameData){
     missingTraces:allTrees.filter(id=>!data.character_skill_trees[id]).length,
     missingCones:cones.filter(c=>!data.light_cone_ranks[c.id]).length,
     automaticTeammates:new Set(TEAM_ABILITIES.map(x=>x.characterId)).size,
-    mappedTeammateAbilities:TEAM_ABILITIES.length
+    mappedTeammateAbilities:TEAM_ABILITIES.length,
+    mappedSequenceActions:MECHANIC_TEMPLATES.length,
+    sequenceCharacters:new Set(MECHANIC_TEMPLATES.map(x=>x.characterId)).size
   };
 }
 export default function HsrCatalogue({data,onClose,onAddCharacter,onAddCone,ownedCharacterNames=[],busy=false}:Props){
@@ -92,8 +95,8 @@ export default function HsrCatalogue({data,onClose,onAddCharacter,onAddCone,owne
       <h4>Source integrity</h4>
       <p><CheckCircle2 size={14}/> Missing referenced skill records: {metrics.missingSkills}; Eidolon records: {metrics.missingRanks}; trace records: {metrics.missingTraces}; Light Cone rank records: {metrics.missingCones}.</p>
       <h4>Calculation coverage (different from catalogue availability)</h4>
-      <p><ShieldAlert size={15}/> Automatic teammate buffs currently cover {metrics.automaticTeammates} characters and {metrics.mappedTeammateAbilities} explicitly mapped ability rules. A character appearing in this library does <b>not</b> mean its full kit, Eidolons or damage rotations are simulated.</p>
-      <p>Basic stats, static properties, and unlocked stat traces use reusable rules. Active skills, Eidolon mechanics, conditional Light Cone buffs, special damage types, durations, and stacking need audited formulas and tests.</p>
+      <p><ShieldAlert size={15}/> Automatic teammate buffs currently cover {metrics.automaticTeammates} characters and {metrics.mappedTeammateAbilities} explicitly mapped teammate rules. The new Action Sequences preview offers {metrics.mappedSequenceActions} action templates across {metrics.sequenceCharacters} characters. These templates are specific trigger assumptions, <b>not</b> full character kits or guaranteed rotations.</p>
+      <p>Basic stats, static properties, and unlocked stat traces use reusable rules. Active skills, Eidolon mechanics, conditional Light Cone buffs, full character-specific damage effects, probabilistic outcomes, durations, rotations, and stacking still need audited formulas and tests.</p>
       <p>Game-data revision: <code>{GAME_DATA_VERSION.slice(0,12)}</code>. This is a pinned snapshot and may not contain characters released after it.</p>
       <p>Source: <a href="https://github.com/Mar-7th/StarRailRes" target="_blank" rel="noreferrer">StarRailRes game data</a>. Fribbels-level coverage requires a separately verified combat engine, not merely importing descriptions.</p>
     </div>}
