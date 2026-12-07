@@ -113,7 +113,7 @@ export function controlResources(unit:ResourceUnit,state:ResourceControlState,ev
 /** Explicit shared ledger. No inferred baseline duration or automatic Aha turn. */
 export type BangerGrant={points:number;remainingTurns:number|null};
 export type TeamResourceUnit=ResourceUnit & {control:ResourceControlState;bangerGrants:BangerGrant[]};
-export type TeamResourceState={punchline:number;units:TeamResourceUnit[];ascended?:{rank:1|2;ahaUnitId:string;remainingTurns?:number;evanesciaProgress:Record<string,number>;evanesciaReady:Record<string,boolean>;overflowEnergy?:Record<string,number>;instant?:{id:string;consumed:number};closedInstants?:string[];pearlTurns?:Record<string,{id:string;banger:number;punchline:number}>;closedPearlTurns?:string[]}};
+export type TeamResourceState={punchline:number;lastTurnStarts?:Record<string,string>;seenTurnStarts?:Record<string,string[]>;units:TeamResourceUnit[];ascended?:{rank:1|2;ahaUnitId:string;remainingTurns?:number;evanesciaProgress:Record<string,number>;evanesciaReady:Record<string,boolean>;overflowEnergy?:Record<string,number>;instant?:{id:string;consumed:number};closedInstants?:string[];pearlTurns?:Record<string,{id:string;banger:number;punchline:number}>;closedPearlTurns?:string[]}};
 export type AscendedResourceContext={rank:1|2;ahaUnitId:string;params:Readonly<Record<string,readonly number[]>>;waveflairTraceUnits?:readonly string[];completeRoster?:boolean;elationUnitIds?:readonly string[]};
 /** Bliss and Party Trick are aliases of the existing balances while ascended, never additive pools. */
 export function readAscendedBalances(state:TeamResourceState){return state.ascended?{bliss:state.punchline,partyTrick:Object.fromEntries(state.units.map(u=>[u.id,u.resources.banger])),highestPartyTrick:Math.max(0,...state.units.map(u=>u.resources.banger))}:null;}
@@ -124,7 +124,7 @@ export type TeamResourceEvent=
  |{kind:'fixedPunchlineAction';points:number}
  |{kind:'bangerGrant';unitId:string;amount:number;duration:number|null;maxEnergy?:number}
  |{kind:'evanesciaEnergyGain';unitId:string;amount:number;duration:number;maxEnergy:number}
- |{kind:'turnStarted';unitId:string}
+ |{kind:'turnStarted';unitId:string;turnId?:string}
  |{kind:'ahaUltimateActivated';unitId:string;params:readonly number[]}
  |{kind:'turnEnded';unitId:string}
  |{kind:'attack';unitId:string}
@@ -138,7 +138,7 @@ export type TeamResourceEvent=
  |{kind:'ascendedPearlTurnEnd';unitId:string;turnId:string};
 export type TeamResourceResult={state:TeamResourceState;facesTransition?:{kind:'activated'|'refreshed'|'expired';unitId:string;remainingTurns:number;actionAdvance?:number};actions:ResourceActionRequest[];signals:ResourceSignal[];buffs:{unitId:string;stat:'CRIT DMG';value:number;turns:number}[];warnings:string[]};
 export function advanceTeamResources(input:TeamResourceState,event:TeamResourceEvent,talents:Readonly<Record<string,ResourceTalent>>,ascended?:AscendedResourceContext):TeamResourceResult{
- const state:TeamResourceState={...(input.ascended?{ascended:{...input.ascended,evanesciaProgress:{...input.ascended.evanesciaProgress},evanesciaReady:{...input.ascended.evanesciaReady},overflowEnergy:{...input.ascended.overflowEnergy},instant:input.ascended.instant?{...input.ascended.instant}:undefined,closedInstants:[...(input.ascended.closedInstants??[])],pearlTurns:{...input.ascended.pearlTurns},closedPearlTurns:[...(input.ascended.closedPearlTurns??[])]}}:{}),punchline:input.punchline,units:input.units.map(u=>({...u,resources:{...u.resources},control:{...u.control},bangerGrants:u.bangerGrants.map(g=>({...g}))}))};
+ const state:TeamResourceState={...(input.ascended?{ascended:{...input.ascended,evanesciaProgress:{...input.ascended.evanesciaProgress},evanesciaReady:{...input.ascended.evanesciaReady},overflowEnergy:{...input.ascended.overflowEnergy},instant:input.ascended.instant?{...input.ascended.instant}:undefined,closedInstants:[...(input.ascended.closedInstants??[])],pearlTurns:{...input.ascended.pearlTurns},closedPearlTurns:[...(input.ascended.closedPearlTurns??[])]}}:{}),lastTurnStarts:{...input.lastTurnStarts},seenTurnStarts:Object.fromEntries(Object.entries(input.seenTurnStarts??{}).map(([id,ids])=>[id,[...ids]])),punchline:input.punchline,units:input.units.map(u=>({...u,resources:{...u.resources},control:{...u.control},bangerGrants:u.bangerGrants.map(g=>({...g}))}))};
  const result:TeamResourceResult={state,actions:[],signals:[],buffs:[],warnings:[]};
  const warn=(message:string)=>{result.warnings.push(message);return result;};
  if(!valid(state.punchline)||new Set(state.units.map(u=>u.id)).size!==state.units.length||state.units.some(u=>!Object.values(u.resources).every(valid)||u.bangerGrants.some(g=>!valid(g.points)||(g.remainingTurns!==null&&(!Number.isInteger(g.remainingTurns)||g.remainingTurns<1)))||Math.abs(u.bangerGrants.reduce((n,g)=>n+g.points,0)-u.resources.banger)>1e-6))return warn('Invalid team resource ledger or untracked starting Banger.');
@@ -206,8 +206,10 @@ export function advanceTeamResources(input:TeamResourceState,event:TeamResourceE
   }
   case 'turnStarted':{
    const a=state.ascended;
-   if(!a||unit!.id!==a.ahaUnitId||a.remainingTurns===undefined)break;
-   if(a.remainingTurns>1){a.remainingTurns--;break;}
+   if(event.turnId!==undefined&&(!event.turnId.trim()||state.seenTurnStarts![unit!.id]?.includes(event.turnId)))return warn('Invalid or duplicate turn-start identity.');
+   const record=()=>{if(event.turnId!==undefined){state.lastTurnStarts![unit!.id]=event.turnId;(state.seenTurnStarts![unit!.id]??=[]).push(event.turnId);}};
+   if(!a||unit!.id!==a.ahaUnitId||a.remainingTurns===undefined){record();break;}
+   if(a.remainingTurns>1){a.remainingTurns--;record();break;}
    // No silent loss of in-flight refunds or extra-turn obligations.
    if(a.instant||Object.keys(a.pearlTurns??{}).length)return warn('Resolve open Instant or Pearl extra turn before Faces expires.');
    // Provisional normal-cap restoration: clamp only enhanced overflow, keep
@@ -226,7 +228,7 @@ export function advanceTeamResources(input:TeamResourceState,event:TeamResourceE
     }
     if(u.characterId==='1506')u.resources.mmr=Math.min(u.resources.mmr,t![0]+t![1]);
    }
-   delete state.ascended;result.facesTransition={kind:'expired',unitId:unit!.id,remainingTurns:0};break;
+   record();delete state.ascended;result.facesTransition={kind:'expired',unitId:unit!.id,remainingTurns:0};break;
   }
   case 'turnEnded':
    unit!.bangerGrants=unit!.bangerGrants.flatMap(g=>g.remainingTurns===null?[g]:g.remainingTurns>1?[{...g,remainingTurns:g.remainingTurns-1}]:[]);

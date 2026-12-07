@@ -22,13 +22,31 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
  const limit=dispatch?.maxActions??32;
  const dispatchEnabled=!!dispatch&&Number.isInteger(limit)&&limit>=1&&limit<=100;
  if(dispatch&&!dispatchEnabled)warnings.push('Invalid automatic action budget; requests retained without execution.');
+ const syncFaces=(current:TeamResourceState,previous?:TeamResourceState)=>{
+  // Stable source-scoped IDs permit refresh without stacking and precise removal.
+  const ids=['faces:sparxie-def','faces:waveflair-spd'];
+  for(const unit of (previous??current).units)for(const effectId of ids)timeline.push({kind:'deactivate',sourceUnitId:unit.id,effectId});
+  if(!current.ascended||!ascended||current.ascended.rank!==ascended.rank||current.ascended.ahaUnitId!==ascended.ahaUnitId)return;
+  const add=(source:TeamResourceState['units'][number],effectId:string,label:string,value:number,channel:EffectDefinition['channel'])=>{
+   if(!Number.isFinite(value)||value<0){warnings.push(label+': missing ranked coefficient.');return;}
+   const definition:EffectDefinition={id:effectId,label,source:{kind:'character',id:source.characterId,characterId:source.characterId,abilityId:source.characterId+'29'},trigger:'status_applied',recipient:'allies',channel,formula:{kind:'constant',value},validation:'verified',stacking:{max:1,mode:'replace',refresh:'reset'},lifetime:{kind:'scenario'},sampling:'snapshot',order:0};
+   for(const target of current.units)timeline.push({kind:'activate',definition,input:{sourceUnitId:source.id,sourceCharacterId:source.characterId,targetUnitId:target.id,targetSide:'ally',event:'status_applied'}});
+  };
+  for(const source of current.units){
+   if(source.characterId==='1501')add(source,ids[0],'Sparxie · Ascended team DEF ignore',(ascended.params['1501']?.[0]??NaN)*100,{kind:'damage',stat:'defIgnore'});
+   const roster=ascended.elationUnitIds;
+   if(source.characterId==='1513'&&ascended.completeRoster&&ascended.waveflairTraceUnits?.includes(source.id)&&roster?.length===2&&roster.includes(source.id)&&roster.includes(ascended.ahaUnitId))add(source,ids[1],'Waveflair · Ascended team SPD',(ascended.params['1513']?.[1]??NaN)*100,{kind:'stat',stat:'SPD%'});
+  }
+ };
+ if(initial.ascended)syncFaces(initial);
  const process=(event:TeamResourceEvent,index:number)=>{
+  const previous=state;
   const result=advanceTeamResources(state,event,talents,ascended);
   state=result.state;
   warnings.push(...result.warnings);
   for(const action of result.actions){const entry={step:index,action};requests.push(entry);pending.push(entry);}
   for(const signal of result.signals)signals.push({step:index,signal});
-  if(result.facesTransition)facesTransitions.push({step:index,transition:result.facesTransition});
+  if(result.facesTransition){facesTransitions.push({step:index,transition:result.facesTransition});syncFaces(state,previous);}
   if((event.kind==='turnEnded'||event.kind==='turnStarted')&&!result.warnings.length)timeline.push({kind:'turn',event:event.kind==='turnEnded'?'turn_end':'turn_start',unitId:event.unitId});
   for(const buff of result.buffs){
    if(!state.units.some(u=>u.id===buff.unitId&&u.characterId==='1511')||!Number.isFinite(buff.value)||buff.value<0||!Number.isInteger(buff.turns)||buff.turns<1||buff.turns>1000){warnings.push('Invalid Aha buff request excluded.');continue;}
@@ -50,7 +68,7 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
    }
    const sequence=ranked?buildResourceAction({state:actionState,unitId:step.unitId,mechanicId:step.mechanicId,profiles:ranked.profiles,skills:ranked.skills,context:ascended,maxEnergy:step.maxEnergy}):null;
    if(!sequence?.events.length||!step.enemyId||sequence.events.some(packet=>validateActionPacket(packet)||packet.target!=='inspected')){warnings.push('Ranked action unavailable or requires explicit target allocation: '+step.mechanicId);continue;}
-   if(activation){state=activation.state;if(activation.facesTransition)facesTransitions.push({step:index,transition:activation.facesTransition});}
+   if(activation){const previous=state;state=activation.state;if(activation.facesTransition){facesTransitions.push({step:index,transition:activation.facesTransition});syncFaces(state,previous);}}
    for(const packet of sequence.events){
     const actor=packet.attackerUnitId??step.unitId;
     timeline.push({kind:'hit',packet:{...packet,attackerUnitId:actor},attackerId:actor,enemyId:step.enemyId});

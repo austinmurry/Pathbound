@@ -685,6 +685,39 @@ test('ranked Aha Ultimate activates Faces before its damage and rejects unafford
  const action={kind:'rankedAction',unitId:'a',mechanicId:'ahaUltimate',enemyId:'boss'};
  const r=replayResourceEffects(initial,[action,action],talents,[],undefined,context,ranked);
  assert.equal(r.facesTransitions.length,1);assert.equal(r.facesTransitions[0].transition.actionAdvance,20);
- assert.equal(r.timeline.filter(x=>x.kind==='hit').length,2);assert.equal(r.timeline[0].packet.defIgnoreBonus,30);assert.equal(r.timeline[0].packet.critRateBonus,12);
+ assert.equal(r.timeline.filter(x=>x.kind==='hit').length,2);assert.equal(r.timeline.find(x=>x.kind==='hit').packet.defIgnoreBonus,30);assert.equal(r.timeline.find(x=>x.kind==='hit').packet.critRateBonus,12);
  assert.equal(r.state.units[0].resources.wishpower,0);assert.ok(r.warnings.length);assert.equal(initial.ascended,undefined);
+});
+
+test('Faces team DEF ignore activates, refreshes without stacking, and expires at identified own turn starts',async()=>{
+ const resources=url('elationResources');
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence'),resourceActionBuilder:url('resourceActionBuilder',{mechanicSequences:url('mechanicSequences')})}));
+ const make=(id,characterId,wishpower=0)=>({id,characterId,resources:{...EMPTY_RESOURCES,wishpower},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]});
+ const initial={punchline:20,units:[make('a','1511',16),make('s','1501'),make('h','1217')]};
+ const talents={a:{characterId:'1511',params:[1,40,1,0,20,8,1,8,.4,3,10]}};
+ const context={rank:2,ahaUnitId:'a',params:{'1511':[.1,.6,.2],'1501':[.2,10,1,12,1.2]}};
+ const cast={kind:'resource',event:{kind:'ahaUltimateActivated',unitId:'a',params:[8,2,5,.6,.2,3]}};
+ const turn=(unitId,turnId)=>({kind:'resource',event:{kind:'turnStarted',unitId,turnId}});
+ const hit={kind:'hit',attackerId:'h',enemyId:'boss',packet:{label:'Test hit',kind:'direct',coefficient:100,count:1,element:'Wind',scalingStat:'ATK',target:'inspected',order:0}};
+ const r=replayResourceEffects(initial,[hit,cast,hit,turn('a','1'),turn('a','1'),cast,hit,turn('h','1'),turn('a','2'),turn('a','3'),hit,turn('a','4'),hit],talents,[],undefined,context);
+ const values=r.replay.hits.map(h=>h.effects.filter(e=>e.definition.id==='faces:sparxie-def'&&e.status==='applied').map(e=>e.value));
+ assert.deepEqual(values,[[],[20],[20],[20],[]]);
+ assert.equal(r.facesTransitions.length,3);assert.equal(r.state.ascended,undefined);
+ assert.ok(r.warnings.some(x=>x.includes('duplicate turn-start')));
+ assert.equal(r.replay.active.filter(x=>x.definition.id==='faces:sparxie-def').length,0);
+ assert.equal(initial.units[0].resources.wishpower,16);
+});
+test('Faces Waveflair SPD is scoped to qualified roster and removed without clearing unrelated buffs',async()=>{
+ const resources=url('elationResources');
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence'),resourceActionBuilder:url('resourceActionBuilder',{mechanicSequences:url('mechanicSequences')})}));
+ const make=(id,characterId)=>({id,characterId,resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]});
+ const initial={punchline:0,units:[make('a','1511'),make('w','1513')],ascended:{rank:1,ahaUnitId:'a',remainingTurns:1,evanesciaProgress:{},evanesciaReady:{}}};
+ const context={rank:1,ahaUnitId:'a',params:{'1513':[0,.15,1,1]},completeRoster:true,elationUnitIds:['a','w'],waveflairTraceUnits:['w']};
+ const hit={kind:'hit',attackerId:'a',enemyId:'boss',packet:{label:'Test hit',kind:'direct',coefficient:100,count:1,element:'Quantum',scalingStat:'ATK',target:'inspected',order:0}};
+ const r=replayResourceEffects(initial,[hit,{kind:'resource',event:{kind:'turnStarted',unitId:'a',turnId:'1'}},hit],{},[],undefined,context);
+ assert.deepEqual(r.replay.hits.map(h=>h.effects.filter(e=>e.definition.id==='faces:waveflair-spd').map(e=>e.value)),[[15],[]]);
+ const rejected=replayResourceEffects(initial,[hit],{},[],undefined,{...context,completeRoster:false});
+ assert.equal(rejected.replay.hits[0].effects.length,0);
 });
