@@ -67,7 +67,7 @@ export const PARTIAL_MAJOR_TRACE_IDS=new Set(['1505101','1502101','1502102','151
 export function majorTraceStatEffects(characterId:string,params:Readonly<Record<string,readonly number[]>>,stats:readonly {stat:string;value:number}[]):Effect[]{
  const spd=stats.find(s=>s.stat==='SPD')?.value;
  const out:Effect[]=[];
- const add=(id:string,stat:string,value:number)=>{if(Number.isFinite(value))out.push({stat,value,origin:'Major trace '+id});};
+ const add=(id:string,stat:string,value:number)=>{if(Number.isFinite(value))out.push({stat,value:Math.round(value*10000)/10000,origin:'Major trace '+id});};
  if(characterId==='1505'&&params['1505101'])add('1505101','CRIT Rate',params['1505101'][0]*100);
  if(characterId==='1502'){
   const p=params['1502101'];
