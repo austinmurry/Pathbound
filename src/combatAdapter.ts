@@ -125,6 +125,7 @@ export type ActionPacket={
   defIgnoreBonus?:number;isFollowUp?:boolean;usingBanger?:boolean;
   pointsOverride?:number;preMitigatedInput?:number;
   elationAtkCoefficient?:number;minimumElation?:number;critRateOverride?:number;critDamageOverride?:number;
+  critRateBonus?:number;critDamageBonus?:number;
   vulnerabilityBonus?:number;manualAllyProfile?:boolean;attackerUnitId?:string;useCasterElationFloor?:boolean;
   elationOverride?:number;critOverflowPoints?:number;critPerPoint?:number;critDamagePerOverflow?:number;
 };
@@ -136,7 +137,7 @@ export function validateActionPacket(p:ActionPacket):string|null{
   if(!['Physical','Fire','Ice','Lightning','Wind','Quantum','Imaginary'].includes(p.element))return 'Unknown element.';
   if(!(['direct','dot'].includes(p.kind)?['ATK','HP','DEF'].includes(p.scalingStat):p.scalingStat==='none'))return 'Scaling stat does not match damage family.';
   if(p.defIgnoreBonus!==undefined&&!validAmount(p.defIgnoreBonus))return 'Invalid DEF ignore.';
-  for(const v of [p.elationAtkCoefficient,p.minimumElation,p.critRateOverride,p.critDamageOverride,p.elationOverride,p.critOverflowPoints,p.critPerPoint,p.critDamagePerOverflow])if(v!==undefined&&(!finite(v)||v<0||v>100000))return 'Invalid action stat override.';
+  for(const v of [p.critRateBonus,p.critDamageBonus,p.elationAtkCoefficient,p.minimumElation,p.critRateOverride,p.critDamageOverride,p.elationOverride,p.critOverflowPoints,p.critPerPoint,p.critDamagePerOverflow])if(v!==undefined&&(!finite(v)||v<0||v>100000))return 'Invalid action stat override.';
   if(p.vulnerabilityBonus!==undefined&&!validAmount(p.vulnerabilityBonus))return 'Invalid vulnerability bonus.';
   if(p.pointsOverride!==undefined&&(!finite(p.pointsOverride)||p.pointsOverride<0||p.pointsOverride>100000))return 'Invalid Elation points override.';
   if(p.preMitigatedInput!==undefined&&(p.kind!=='detonation'||!finite(p.preMitigatedInput)||p.preMitigatedInput<0||p.preMitigatedInput>1e12))return 'Invalid pre-mitigated damage input.';

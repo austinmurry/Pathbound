@@ -278,6 +278,7 @@ export const MECHANIC_TEMPLATES:readonly MechanicTemplate[]=[
   {id:'hysilensZone',characterId:'1410',title:'Hysilens · Ultimate Zone DoT triggers',skillId:'141003',description:'One Physical DoT proc per eligible Zone trigger; limited by the skill trigger cap.'}
 ];
 export type MechanicSettings={
+  ascendedPath?:boolean;ascendedUltimateReady?:boolean;partyTrick?:number;bliss?:number;
   allyUnitId?:string;allySkillVariant?:'regular'|'enhanced';allyHasElation?:boolean;allySkillCoefficient?:number;allySkillHits?:number;allySkillLevel?:number;
   incomingDamage?:number;lowHp?:boolean;lootSword?:boolean;godmode?:boolean;archetypeElation?:number;
   farming?:number;allyElement?:MechanicEvent['element'];allyElation?:number;allyCritRate?:number;allyCritDamage?:number;hiddenMMR?:number;foxVulnerability?:boolean;
@@ -331,7 +332,9 @@ export function sanitizeMechanicSettings(value:unknown):MechanicSettings{
   result.maxEnergy=typeof v.maxEnergy==='number'&&valid(v.maxEnergy)?clamp(v.maxEnergy,0,1000):0;
   result.instantDamage=typeof v.instantDamage==='number'&&valid(v.instantDamage)?clamp(v.instantDamage,0,1e12):0;
   result.farming=typeof v.farming==='number'&&valid(v.farming)?clamp(Math.floor(v.farming),0,20):0;
-  result.hiddenMMR=typeof v.hiddenMMR==='number'&&valid(v.hiddenMMR)?clamp(v.hiddenMMR,0,300):0;
+  result.hiddenMMR=typeof v.hiddenMMR==='number'&&valid(v.hiddenMMR)?clamp(v.hiddenMMR,0,v.ascendedPath===true?1059:300):0;
+  result.ascendedPath=v.ascendedPath===true;result.ascendedUltimateReady=v.ascendedUltimateReady===true;
+  for(const k of ['partyTrick','bliss'] as const)if(typeof v[k]==='number'&&valid(v[k] as number))result[k]=clamp(v[k] as number,0,100000);
   result.foxVulnerability=v.foxVulnerability===true;
   if(typeof v.allyUnitId==='string'&&v.allyUnitId.length<=128)result.allyUnitId=v.allyUnitId;
   result.allySkillVariant=v.allySkillVariant==='enhanced'?'enhanced':'regular';
@@ -370,6 +373,25 @@ export function buildMechanicSequence(input:{
   if(!skill)return {title:template.title,events:[],notes:['Record the actual '+template.title+' skill level in Character Progression. Unrecorded levels are not assumed.']};
   const p=skill.params,settings=sanitizeMechanicSettings(input.settings);
   const out:MechanicSequence={title:template.title,events:[],notes:['Using '+template.skillId+' at recorded Lv '+skill.level+'. '+template.description]};
+  const ascendedId=template.characterId+'29';
+  const ascended=settings.ascendedPath?lookupSkillLevel(input.traceLevels,ascendedId,input.skills):null;
+  if(settings.ascendedPath&&!ascended)out.notes.push('Record the actual Faces of Elation rank ('+ascendedId+'); ascended action modifiers unavailable.');
+  const ap=ascended?.params;
+  const finish=()=>{
+    if(!ap)return out;
+    const id=template.characterId;
+    const nonTrue=out.events.filter(e=>e.kind!=='detonation');
+    const scale=(mult:number)=>{if(valid(mult)&&mult>=0)for(const e of nonTrue)e.coefficient=Math.round(e.coefficient*(1+mult)*10000)/10000;};
+    const ignore=(fraction:number)=>{if(valid(fraction)&&fraction>=0)for(const e of nonTrue)e.defIgnoreBonus=(e.defIgnoreBonus??0)+fraction*100;};
+    if(id==='1501'&&template.id==='sparxieElationSkill')scale(ap[4]);
+    if(id==='1502'&&template.id==='yaoGreatBoon')scale(ap[0]);
+    if(id==='1505'){ignore(ap[1]);if(template.id==='evanesciaUltimate'&&settings.ascendedUltimateReady)scale(ap[0]);}
+    if(id==='1511')ignore(ap[1]);
+    if(id==='1506'&&valid(ap[2]))for(const e of nonTrue)e.critDamageBonus=(e.critDamageBonus??0)+ap[2]*100;
+    if(id==='1511'&&valid(ap[2]))for(const e of nonTrue)e.critRateBonus=(e.critRateBonus??0)+ap[2]*100;
+    out.notes.push('Faces of Elation Lv '+ascended!.level+' — explicitly active; supported action modifiers only. Party Trick/Bliss scheduling and team-wide effects are separate.');
+    return out;
+  };
   const trigger:Trigger=template.id==='blackSwanArcana'?'dot_tick':template.id==='evanesciaFox'?'follow_up':template.id==='yaoGreatBoon'||template.id==='hysilensZone'?'attack':template.id.endsWith('Ultimate')?'ultimate':'skill';
   const add=(label:string,kind:MechanicEvent['kind'],param:number,element:MechanicEvent['element'],scaling:MechanicEvent['scalingStat'],...args:[]|[count:number,other?:Partial<MechanicEvent>])=>{
     // An omitted argument means a single hit; an explicitly supplied but missing indexed count is invalid.
@@ -419,7 +441,7 @@ export function buildMechanicSequence(input:{
         if(farming>0)add('Talent · farming bounces','elation',t.params[0],'Fire','none',farming,{usingBanger:true,source});
       }else if(settings.certifiedBanger)out.notes.push('Record Talent level for Elation damage.');
     }
-    return out;
+    return finish();
   }
   const talent=lookupSkillLevel(input.traceLevels,'150504',input.skills);
   const evTrace=input.majorTraceParams?.['1505101'];
@@ -483,7 +505,7 @@ export function buildMechanicSequence(input:{
       if(!settings.godmode){out.notes.push('Godmode must be active.');break;}
       const t=lookupSkillLevel(input.traceLevels,'150604',input.skills);
       if(!t||![p[0],p[2],p[3],p[5],p[6],p[7],t.params[0],t.params[1],t.params[3],t.params[5]].every(valid)||p[2]<=0||p[5]<=0){out.notes.push('Recorded Talent and enhanced Basic parameters required.');break;}
-      const mmr=Math.min(settings.hiddenMMR??0,t.params[0]+t.params[1]);
+      const mmr=Math.min(settings.hiddenMMR??0,t.params[0]+(ap&&valid(ap[0])?ap[0]:t.params[1]));
       const boost=1+Math.min(p[6],Math.floor(mmr/p[5]))*p[7];
       const kind=settings.certifiedBanger?'elation':'direct', scaling=settings.certifiedBanger?'none':'ATK';
       const mods={usingBanger:settings.certifiedBanger,critOverflowPoints:mmr,critPerPoint:t.params[3]*100,critDamagePerOverflow:t.params[5]*100};
@@ -619,5 +641,5 @@ export function buildMechanicSequence(input:{
       break;
     }
   }
-  return out;
+  return finish();
 }

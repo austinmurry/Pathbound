@@ -63,13 +63,15 @@ export function evaluateMechanicSequence(input:{
       if(percent&&base===undefined)notes.push('Base '+s.stat+' is unavailable; percentage lifecycle buff excluded.');
       return {...s,value:s.value+flat+(base===undefined?0:base*percent/100)};
     });
-    if(event.useCasterElationFloor||event.minimumElation!==undefined||event.critRateOverride!==undefined||event.critDamageOverride!==undefined||event.elationOverride!==undefined||event.critOverflowPoints!==undefined){
+    if(event.critRateBonus!==undefined||event.critDamageBonus!==undefined||event.useCasterElationFloor||event.minimumElation!==undefined||event.critRateOverride!==undefined||event.critDamageOverride!==undefined||event.elationOverride!==undefined||event.critOverflowPoints!==undefined){
       const byStat=new Map(hitStats.map(s=>[s.stat,s.value]));
       if(event.useCasterElationFloor)byStat.set('Elation',Math.max(byStat.get('Elation')??0,stats.find(s=>s.stat==='Elation')?.value??0));
       if(event.minimumElation!==undefined)byStat.set('Elation',Math.max(byStat.get('Elation')??0,event.minimumElation));
       if(event.critRateOverride!==undefined)byStat.set('CRIT Rate',event.critRateOverride);
       if(event.critDamageOverride!==undefined)byStat.set('CRIT DMG',event.critDamageOverride);
       if(event.elationOverride!==undefined)byStat.set('Elation',event.elationOverride);
+      if(event.critRateBonus!==undefined)byStat.set('CRIT Rate',(byStat.get('CRIT Rate')??0)+event.critRateBonus);
+      if(event.critDamageBonus!==undefined)byStat.set('CRIT DMG',(byStat.get('CRIT DMG')??0)+event.critDamageBonus);
       if(event.critOverflowPoints!==undefined&&(event.critPerPoint??0)>0){
         const rate=Math.min(100,Math.max(0,byStat.get('CRIT Rate')??0));
         const needed=(100-rate)/(event.critPerPoint??1);

@@ -445,3 +445,32 @@ test('invalid starting Fox threshold does not create untracked Banger grants',as
  const r=advanceTeamResources(initial,{kind:'bangerGrant',unitId:'ev',amount:10,duration:2,maxEnergy:240},{ev:{characterId:'1505',params:[1,.25,240,10]}});
  assert.ok(r.warnings.length);assert.deepEqual(r.state,initial);assert.equal(r.actions.length,0);
 });
+
+test('explicit Ascended Path uses recorded rank for Sparxie and Yao action multipliers',()=>{
+ const base={...DEFAULT_MECHANIC_SETTINGS,enableAbility:true,certifiedBanger:true,ascendedPath:true};
+ const sparxie={mechanicId:'sparxieElationSkill',characterId:'1501',skills:{'150120':{params:[[.2,.6,2]]},'150129':{params:[[.15,10,1,8,.5],[.2,10,1,12,1.2]]}},traceLevels:{'150120':1,'150129':1},settings:base};
+ const normal=buildMechanicSequence({...sparxie,settings:{...base,ascendedPath:false}});
+ const ascended=buildMechanicSequence(sparxie);
+ assert.deepEqual(ascended.events.map(e=>e.coefficient),normal.events.map(e=>e.coefficient*1.5));
+ assert.deepEqual(buildMechanicSequence({...sparxie,traceLevels:{'150120':1}}).events,normal.events);
+ const yao=buildMechanicSequence({mechanicId:'yaoGreatBoon',characterId:'1502',skills:{'150204':{params:[[.2]]},'150229':{params:[[.2,12,0,10]]}},traceLevels:{'150204':1,'150229':1},settings:base});
+ assert.equal(yao.events[0].coefficient,24);
+});
+test('Ascended Evanescia enhancement gates coefficient boost while DEF ignore remains active',()=>{
+ const settings={...DEFAULT_MECHANIC_SETTINGS,enableAbility:true,ascendedPath:true};
+ const args={mechanicId:'evanesciaUltimate',characterId:'1505',skills:{'150503':{params:[[1,2,.5]]},'150529':{params:[[.75,.1,60,480]]}},traceLevels:{'150503':1,'150529':1},settings};
+ const normal=buildMechanicSequence(args);
+ assert.equal(normal.events[0].coefficient,100);assert.equal(normal.events[0].defIgnoreBonus,10);
+ const ready=buildMechanicSequence({...args,settings:{...settings,ascendedUltimateReady:true}});
+ assert.equal(ready.events[0].coefficient,175);assert.equal(ready.events[1].coefficient,87.5);
+});
+test('Aha Faces of Elation stat bonuses are packet-local and affect expected damage',()=>{
+ const settings={...DEFAULT_MECHANIC_SETTINGS,enableAbility:true,ascendedPath:true,certifiedBanger:true};
+ const args={mechanicId:'ahaBasic',characterId:'1511',skills:{'151101':{params:[[1]]},'151129':{params:[[.1,.3,.12]]}},traceLevels:{'151101':1,'151129':1},settings};
+ const seq=buildMechanicSequence(args);
+ assert.equal(seq.events[0].critRateBonus,12);assert.equal(seq.events[0].defIgnoreBonus,30);
+ const stats=[{stat:'Elation',value:0},{stat:'CRIT Rate',value:50},{stat:'CRIT DMG',value:100}];
+ const result=evaluateMechanicSequence({sequence:seq,stats,enemy:{...DEFAULT_DAMAGE_SCENARIO,attackerLevel:80,enemyLevel:80,enemyRes:0,defReduction:0,defIgnore:0,resPen:0,vulnerability:0,broken:false},settings});
+ assert.ok(Math.abs(result.inspectedTotal-7535.107/1.7*.9*1.62)<.011);
+ assert.equal(stats[1].value,50);
+});
