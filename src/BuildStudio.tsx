@@ -15,7 +15,7 @@ import {calculateSpecialDamage,DEFAULT_SPECIAL_SCENARIO,sanitizeSpecialScenario,
 import {getTeamAbilities,calculateTeamEffects,readTeamAbilityState,resolveTeamMembers,type TeamAbility} from './teamBuffs';
 import {DEFAULT_MECHANIC_SETTINGS,sanitizeMechanicSettings,type MechanicSettings} from './mechanicSequences';
 import MechanicsPanel from './MechanicsPanel';
-import {majorTraceParameters,majorTraceStatEffects} from './hsrEffects';
+import {majorTraceParameters,majorTraceStatEffects,characterTalentStatEffects} from './hsrEffects';
 
 type Row = {id:string;[key:string]:unknown};
 type Character = Row & {name:string;level?:number|null;eidolons?:number|null;path?:string|null;element?:string|null;trace_levels?:unknown;progress?:unknown;source_metadata?:unknown};
@@ -148,6 +148,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const teamAbilities=gameData?getTeamAbilities(teamMembers.map(c=>{const owned=characters.find(x=>x.id===c.id);const meta=isObject(owned?.source_metadata)?owned.source_metadata:{};return {...c,trace_levels:owned?.trace_levels,gameCharacterId:typeof meta.game_character_id==='string'?meta.game_character_id:null};}),gameData,
     Object.entries(abilitySelections).map(([id,chosen])=>({id,casterId:id.split(':')[0],casterName:'',skillId:id.split(':')[1],label:'',needsCasterSheet:false,...chosen}))):[];
   const casterStats:Record<string,{ATK?:number;Elation?:number}>={};
+  const casterSheets:Record<string,NonNullable<ReturnType<typeof calculateSheet>>>={};
   if(gameData)for(const member of teamMembers){
     const owned=characters.find(c=>c.id===member.id);
     if(!owned)continue;
@@ -162,14 +163,35 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
       coneSuperimposition:ownCone?.superimposition,eidolons:owned.eidolons,traceLevels:owned.trace_levels,
       relics:relics.filter(r=>r.equipped_character_id===member.id)
     });
-    if(ownSheet)casterStats[member.id]=Object.fromEntries(ownSheet.stats.filter(v=>v.stat==='ATK'||v.stat==='Elation').map(v=>[v.stat,v.value]));
+    if(ownSheet){
+      casterSheets[member.id]=ownSheet;
+      casterStats[member.id]=Object.fromEntries(ownSheet.stats.filter(v=>v.stat==='ATK'||v.stat==='Elation').map(v=>[v.stat,v.value]));
+    }
+  }
+  if(gameData){
+    // Read source stats from a separate non-Zone pass. Do not feed the
+    // resulting Zone buff back into its own conversion or other sources.
+    const sourceSnapshot={...casterStats};
+    for(const member of teamMembers){
+      const sheet=casterSheets[member.id],owned=characters.find(c=>c.id===member.id);
+      if(!sheet||!owned)continue;
+      const progress=isObject(owned.progress)?owned.progress:{};
+      const asc=effectiveAscension(Number(owned.level),userAscension(progress.ascension));
+      const localParams=asc===null?{}:majorTraceParameters(sheet.character.skill_trees,gameData.character_skill_trees,owned.trace_levels,asc);
+      const coneRow=cones.find(c=>c.equipped_character_id===member.id);
+      const preTeam=calculateTeamEffects({targetId:member.id,abilities:teamAbilities.filter(a=>a.skillId!=='150202'),data:gameData,casterStats:sourceSnapshot});
+      const sets=resolveEquippedSets(relics.filter(r=>r.equipped_character_id===member.id),gameData.relic_sets);
+      const local=calculateCombat(sheet,sets.ids,member.id===selected?combatConditions:DEFAULT_CONDITIONS,member.id===selected?combatBuffs:[],{characterId:sheet.character.id,eidolons:Number(owned.eidolons)||0,lightConeId:sheet.lightCone?.id,superimposition:coneRow?.superimposition,lightConePathEligible:!sheet.lightCone||sheet.lightCone.path===sheet.character.path,gameData},preTeam.effects);
+      const extra=[...majorTraceStatEffects(sheet.character.id,localParams,local.stats).filter(e=>e.stat==='Elation'),...characterTalentStatEffects(sheet.character.id,owned.trace_levels,gameData.character_skills,local.stats)];
+      casterStats[member.id]={ATK:sourceSnapshot[member.id]?.ATK,Elation:(local.stats.find(v=>v.stat==='Elation')?.value??0)+extra.filter(e=>e.stat==='Elation').reduce((n,e)=>n+e.value,0)};
+    }
   }
   const teamEffects=gameData&&teamMembers.some(m=>m.id===selected)?calculateTeamEffects({targetId:selected,abilities:teamAbilities,data:gameData,casterStats}):{effects:[],damageEffects:[],otherEffects:[],warnings:[]};
   const resolvedRelicSets=gameData?resolveEquippedSets(equippedRelics,gameData.relic_sets):{ids:[],warnings:[]};
   const majorParams=gameData&&calculated&&charAscension!==null?majorTraceParameters(calculated.character.skill_trees,gameData.character_skill_trees,character?.trace_levels,charAscension):{};
   const combatBeforeMajor=calculated?calculateCombat(calculated,resolvedRelicSets.ids,combatConditions,combatBuffs,{characterId:calculated.character.id,eidolons:Number(character?.eidolons)||0,lightConeId:calculated.lightCone?.id,superimposition:cone?.superimposition,lightConePathEligible:!calculated.lightCone||calculated.lightCone.path===calculated.character.path,gameData:gameData||undefined},teamEffects.effects):null;
   const combatResult=combatBeforeMajor&&calculated?(()=>{
-    const extra=majorTraceStatEffects(calculated.character.id,majorParams,combatBeforeMajor.stats).filter(e=>e.stat==='Elation');
+    const extra=[...majorTraceStatEffects(calculated.character.id,majorParams,combatBeforeMajor.stats).filter(e=>e.stat==='Elation'),...characterTalentStatEffects(calculated.character.id,character?.trace_levels,gameData?.character_skills??{},combatBeforeMajor.stats)];
     return {...combatBeforeMajor,stats:combatBeforeMajor.stats.map(x=>({...x,value:x.value+extra.filter(e=>e.stat===x.stat).reduce((n,e)=>n+e.value,0)})),effects:[...combatBeforeMajor.effects,...extra.map(e=>({stat:'Elation' as const,value:e.value,source:e.origin}))]};
   })():null;
   const hitProfiles=calculated?HIT_PROFILES.filter(p=>p.characterId===calculated.character.id):[];

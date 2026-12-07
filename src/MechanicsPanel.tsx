@@ -28,13 +28,8 @@ export default function MechanicsPanel(props:Props){
   const sequence=useMemo(()=>chosen?buildMechanicSequence({
     mechanicId:chosen,characterId,traceLevels,skills,settings,majorTraceParams:props.majorTraceParams
   }):null,[chosen,characterId,traceLevels,skills,settings,props.majorTraceParams]);
-  const additionalElation=useMemo(()=>{
-    if(characterId!=='1505'||!traceLevels||typeof traceLevels!=='object'||Array.isArray(traceLevels))return 0;
-    const lv=Number((traceLevels as Record<string,unknown>)['150504']);
-    const rate=skills['150504']?.params?.[lv-1]?.[4];
-    const critDmg=stats.find(x=>x.stat==='CRIT DMG')?.value||0;
-    return typeof rate==='number'&&Number.isFinite(rate)?rate*critDmg:0;
-  },[characterId,traceLevels,skills,stats]);
+  // Combat stats already include the character Talent conversion. Do not add it twice.
+  const additionalElation=0;
   const result=useMemo(()=>{
     if(!sequence)return null;
     const lv=Number((traceLevels as Record<string,unknown>|undefined)?.['150220']);
@@ -105,7 +100,7 @@ export default function MechanicsPanel(props:Props){
       {hasElation&&
         <div className="studio-mechanic-elation">
           <Sparkles size={15}/> {usesBanger?'Certified Banger':'Punchline'} multiplier: <b>{elationMultiplier?.toFixed(4)??'Unavailable'}×</b>.
-          {additionalElation>0&&<span> Evanescia's recorded talent adds {additionalElation.toFixed(1)} Elation from CRIT DMG.</span>}
+          
         </div>}
       {result&&<>
         {result.supportResults?.map(item=><div key={item.label} className="studio-special-total"><span>{item.label}</span><strong>{item.label.includes('(%)')?item.value.toFixed(2)+'%':display(item.value)}</strong></div>)}

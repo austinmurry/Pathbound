@@ -88,3 +88,13 @@ export function majorTraceStatEffects(characterId:string,params:Readonly<Record<
  if(['8009','8010'].includes(characterId)){excess(characterId+'101','ATK');if(params[characterId+'102'])add(characterId+'102','CRIT Rate',params[characterId+'102'][0]*100);}
  return out;
 }
+
+/** Dynamic local character conversion, applied once after CRIT buffs. */
+export function characterTalentStatEffects(characterId:string,traceLevels:unknown,skills:Record<string,{params?:number[][]}>,stats:readonly {stat:string;value:number}[]):Effect[]{
+ if(characterId!=='1505'||!traceLevels||typeof traceLevels!=='object'||Array.isArray(traceLevels))return [];
+ const lv=Number((traceLevels as Record<string,unknown>)['150504']);
+ if(!Number.isInteger(lv)||lv<1)return [];
+ const rate=skills['150504']?.params?.[lv-1]?.[4],cd=stats.find(s=>s.stat==='CRIT DMG')?.value;
+ if(typeof rate!=='number'||!Number.isFinite(rate)||rate<0||cd===undefined||!Number.isFinite(cd)||cd<0)return [];
+ return [{stat:'Elation',value:Math.round(rate*cd*10000)/10000,origin:'Evanescia Talent · CRIT DMG conversion'}];
+}

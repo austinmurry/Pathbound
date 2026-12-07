@@ -212,3 +212,26 @@ test('Instant replay sums only explicitly eligible non-True damage, not true dam
  assert.equal(result.rows.at(-1).kind,'true');
  assert.equal(result.rows.at(-1).average,180);
 });
+
+test('Evanescia Talent conversion reads buffed CRIT DMG once and fails closed for missing rank',async()=>{
+ const {characterTalentStatEffects}=await import(url('hsrEffects'));
+ assert.equal(characterTalentStatEffects('1505',{'150504':10},skills,[{stat:'CRIT DMG',value:250}])[0].value,50);
+ assert.equal(characterTalentStatEffects('1505',{},skills,[{stat:'CRIT DMG',value:250}]).length,0);
+ assert.equal(characterTalentStatEffects('1502',{'150504':10},skills,[{stat:'CRIT DMG',value:250}]).length,0);
+});
+test('Resource transitions are unit-specific, bounded and nonrecursive',async()=>{
+ const {EMPTY_RESOURCES,transitionResources}=await import(url('elationResources'));
+ const units=[{id:'ev',characterId:'1505',resources:{...EMPTY_RESOURCES,accumulatedEnergy:220}},{id:'wave',characterId:'1513',resources:{...EMPTY_RESOURCES,fervor:9}},{id:'aha',characterId:'1511',resources:{...EMPTY_RESOURCES,wishpower:7}},{id:'sw',characterId:'1506',resources:{...EMPTY_RESOURCES,mmr:59}}];
+ const ev=transitionResources(units,{kind:'evanesciaEnergy',unitId:'ev',amount:30,maxEnergy:240,threshold:240,exchangeCap:100});
+ assert.equal(ev.units[0].resources.energy,30);
+ assert.equal(ev.units[0].resources.banger,30);
+ assert.equal(ev.units[0].resources.accumulatedEnergy,10);
+ assert.equal(ev.signals[0].kind,'masterFoxReady');
+ assert.equal(units[0].resources.accumulatedEnergy,220);
+ const wave=transitionResources(units,{kind:'waveflairAttack',unitId:'wave',amount:1,cap:30,threshold:10,fixedPunchline:20});
+ assert.equal(wave.signals[0].fixedPunchline,20);
+ assert.equal(transitionResources(wave.units,{kind:'waveflairAttack',unitId:'wave',amount:1,cap:30,threshold:10,fixedPunchline:20}).signals.length,0);
+ assert.equal(transitionResources(units,{kind:'ahaWishpower',unitId:'aha',amount:1,cap:18,threshold:8}).signals[0].kind,'ultimateReady');
+ assert.equal(transitionResources(units,{kind:'silverWolfPunchline',unitId:'sw',amount:1,cap:300,threshold:60}).signals[0].kind,'ultimateReady');
+ assert.ok(transitionResources(units,{kind:'ahaWishpower',unitId:'ev',amount:1,cap:18,threshold:8}).warning);
+});

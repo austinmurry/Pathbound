@@ -73,8 +73,8 @@ export function calculateTeamEffects(args:{
       trigger:'scenario',recipient,channel,formula,validation:'verified',stacking:{max:1,mode:'replace',refresh:'reset'},lifetime:{kind:'scenario'},sampling:'snapshot',order:0};
     const result=evaluateEffect(definition,{sourceUnitId:ability.casterId,targetUnitId:targetId,targetSide:'ally',event:'scenario',
       sourceCharacterId:def.characterId,coefficients:params,sourceStats:stats,
-      eligible:def.type!=='yao_zone'||(typeof stats?.Elation==='number'&&stats.Elation>0)});
-    if(def.type==='yao_zone'&&!(typeof stats?.Elation==='number'&&stats.Elation>0)){warnings.push(source+': Yao Guang must have a valid positive Elation stat for her Zone bonus.');continue;}
+      eligible:def.type!=='yao_zone'||(typeof stats?.Elation==='number'&&Number.isFinite(stats.Elation)&&stats.Elation>=0)});
+    if(def.type==='yao_zone'&&!(typeof stats?.Elation==='number'&&Number.isFinite(stats.Elation)&&stats.Elation>=0)){warnings.push(source+': Yao Guang must have a valid nonnegative pre-Zone Elation stat for her Zone bonus.');continue;}
     if(result.status==='invalid'||result.status==='unsupported'){warnings.push(source+': '+result.reason);continue;}
     if(result.status!=='applied')continue;
     if(channel.kind==='stat')effects.push({stat:channel.stat,value:result.value,source});
