@@ -73,12 +73,13 @@ No Fribbels source code was copied during this audit.
 
 - [x] **6A. Source & feasibility audit**: architecture, source licenses,
       integration boundary and current accuracy gaps documented.
-- [x] **6B. First source-integrity and roster-ID improvements**:
-      distinguish 10 Trailblazer IDs; stable character/Light Cone lookup;
-      generated measured skill/Eidolon coverage matrix.
-- [ ] **6B remaining. Refresh source**: compare current character/relic/
-      Light Cone releases against pinned November snapshot, validate IDs,
-      and choose an update process with tested schema compatibility.
+- [x] **6B. Source reconciliation & safe update process**:
+      distinguish ten Trailblazer IDs; stable game ID lookup; measured coverage
+      matrix; verify all nine indexed source files; compare the November 11
+      snapshot against the December 1 raw release ID sets; retain four
+      indexed-only Fate collaboration units; add weekly read-only source audits.
+      See [6B reconciliation findings](phase-6b-source-reconciliation.md).
+      Catalogue data remains pinned until a new compatible revision is validated.
 - [ ] **6C. Shared effect representation & adapter**:
       preserve source IDs, stat types, target, activation, duration,
       stacks, snapshot/refresh behavior, action ordering, and form;
