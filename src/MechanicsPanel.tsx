@@ -37,7 +37,8 @@ export default function MechanicsPanel(props:Props){
   const result=useMemo(()=>sequence?evaluateMechanicSequence({
     sequence,stats,enemy,settings,effects,additionalElation
   }):null,[sequence,stats,enemy,settings,effects,additionalElation]);
-  const elationMultiplier=punchlineMultiplier(settings.certifiedBanger?settings.certifiedBangerPoints:settings.punchline);
+  const usesBanger=chosen==='ahaUltimate'||chosen==='evanesciaElation'||chosen==='yaoGreatBoon';
+  const elationMultiplier=punchlineMultiplier(usesBanger?settings.certifiedBangerPoints:settings.punchline);
   return <section className="studio-mechanic-engine">
     <div className="studio-card-header"><span><Sword size={16}/> CHARACTER ACTIONS & EFFECT CHAINS</span><span className="studio-honest-tag">Scenario — no automatic rotation</span></div>
     <p>Evaluate a single, explicitly triggered action. Multi-hit attacks show each hit separately; DoT detonations and Elation use their own formulas. Results aren't guaranteed turn-by-turn DPS.</p>
@@ -77,14 +78,13 @@ export default function MechanicsPanel(props:Props){
         </>}
         {chosen==='hysilensZone'&&<label>Eligible Zone DoT procs<input type="number" min="0" max="8" value={settings.zoneTriggers} onChange={e=>set('zoneTriggers',Number(e.target.value))}/></label>}
         {['ahaUltimate','evanesciaElation','yaoGreatBoon'].includes(chosen)&&<>
-          <label>Team Punchline points<input type="number" min="0" value={settings.punchline} onChange={e=>set('punchline',Number(e.target.value))}/></label>
-          {['evanesciaElation','yaoGreatBoon'].includes(chosen)&&<label>Certified Banger points<input type="number" min="0" value={settings.certifiedBangerPoints} onChange={e=>set('certifiedBangerPoints',Number(e.target.value))}/></label>}
+          <label>Certified Banger points<input type="number" min="0" value={settings.certifiedBangerPoints} onChange={e=>set('certifiedBangerPoints',Number(e.target.value))}/></label>
           <label>Additional Merrymake multiplier bonus (%)<input type="number" value={settings.merrymakeBonus} onChange={e=>set('merrymakeBonus',Number(e.target.value))}/></label>
         </>}
       </div>
       {['ahaUltimate','evanesciaElation','yaoGreatBoon'].includes(chosen)&&
         <div className="studio-mechanic-elation">
-          <Sparkles size={15}/> {settings.certifiedBanger?'Certified Banger':'Punchline'} multiplier: <b>{elationMultiplier?.toFixed(4)??'Unavailable'}×</b>.
+          <Sparkles size={15}/> {usesBanger?'Certified Banger':'Punchline'} multiplier: <b>{elationMultiplier?.toFixed(4)??'Unavailable'}×</b>.
           {additionalElation>0&&<span> Evanescia's recorded talent adds {additionalElation.toFixed(1)} Elation from CRIT DMG.</span>}
         </div>}
       {result&&<>

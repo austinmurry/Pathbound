@@ -22,6 +22,8 @@ export function evaluateMechanicSequence(input:{
   settings:MechanicSettings;effects?:DamageEffect[];additionalElation?:number;
   timeline?:readonly ReplayStep[];initialEffects?:readonly ActiveEffect[];
   baseStats?:DamageStat[];
+  attackerProfiles?:Readonly<Record<string,{stats:DamageStat[];baseStats?:DamageStat[];level:number;additionalElation?:number}>>;
+  enemyProfiles?:Readonly<Record<string,DamageScenario>>;
 }):SequenceResult{
   const {sequence,stats,enemy,settings,effects=[]}=input;
   const rows:SequenceHitResult[]=[];
@@ -29,11 +31,21 @@ export function evaluateMechanicSequence(input:{
   const prepared=prepareActionPackets(input.timeline?[]:sequence.events);
   const replay=input.timeline?replayActionEffects(input.timeline,input.initialEffects):null;
   if(replay)notes.push(...replay.diagnostics);
-  const packets=replay?replay.hits.map(hit=>({event:hit.packet,active:hit.effects})):prepared.packets.map(event=>({event,active:[]}));
+  const packets=replay?replay.hits.map(hit=>({event:hit.packet,active:hit.effects,attackerId:hit.attackerId,enemyId:hit.enemyId})):prepared.packets.map(event=>({event,active:[],attackerId:undefined,enemyId:undefined}));
   const diagnostics=[...prepared.diagnostics];
   for(const d of diagnostics)notes.push(d.label+': '+d.reason);
-  for(const {event,active} of packets){
+  for(const {event,active,attackerId,enemyId} of packets){
+    const attacker=attackerId?input.attackerProfiles?.[attackerId]:undefined;
+    const target=enemyId?input.enemyProfiles?.[enemyId]:undefined;
+    if((attackerId&&input.attackerProfiles&&!attacker)||(enemyId&&input.enemyProfiles&&!target)){
+      const reason='Explicit replay profile missing for attacker or enemy.';
+      diagnostics.push({order:event.order??0,label:event.label,status:'invalid',reason});notes.push(event.label+': '+reason);continue;
+    }
+    const actorStats=attacker?.stats??stats;
+    const actorBase=attacker?attacker.baseStats:input.baseStats;
+    const enemyProfile=target??enemy;
     const modifiers:DamageEffect[]=[...effects];
+    // Caller-supplied scenario modifiers remain global; per-unit effects are routed below.
     const amounts=new Map<string,number>();
     for(const effect of active){
       if(effect.status!=='applied')continue;
@@ -41,18 +53,18 @@ export function evaluateMechanicSequence(input:{
       if(channel.kind==='damage')modifiers.push({kind:channel.stat,value:effect.value,source:effect.definition.label,target:effect.input.targetSide==='enemy'?'enemy':'self',targetId:event.target});
       else amounts.set(channel.stat,(amounts.get(channel.stat)||0)+effect.value);
     }
-    const hitStats=stats.map(s=>{
+    const hitStats=actorStats.map(s=>{
       const percent=amounts.get(s.stat+'%')||0;
       const flat=amounts.get(s.stat)||0;
-      const base=input.baseStats?.find(b=>b.stat===s.stat)?.value;
+      const base=actorBase?.find(b=>b.stat===s.stat)?.value;
       if(percent&&base===undefined)notes.push('Base '+s.stat+' is unavailable; percentage lifecycle buff excluded.');
       return {...s,value:s.value+flat+(base===undefined?0:base*percent/100)};
     });
     const routed=routeDamageModifiers(modifiers,event);
     const hitEffects=routed.effects;
     notes.push(...routed.warnings);
-    const hitEnemy={...enemy,element:event.element,scalingStat:event.scalingStat==='none'?'ATK':event.scalingStat,
-      multiplier:event.coefficient,defIgnore:enemy.defIgnore+(event.defIgnoreBonus||0)};
+    const hitEnemy={...enemyProfile,attackerLevel:attacker?.level??enemyProfile.attackerLevel,element:event.element,scalingStat:event.scalingStat==='none'?'ATK':event.scalingStat,
+      multiplier:event.coefficient,defIgnore:enemyProfile.defIgnore+(event.defIgnoreBonus||0)};
     let average:number|null=null,nonCrit:number|null=null,crit:number|null=null;
     if(event.kind==='direct'){
       const result=calculateDirectDamage({stats:hitStats,scenario:hitEnemy,effects:hitEffects});
@@ -73,7 +85,7 @@ export function evaluateMechanicSequence(input:{
       const points=event.usingBanger?settings.certifiedBangerPoints:settings.punchline;
       const result=calculateElationDamage({stats:hitStats,enemy:hitEnemy,effects:hitEffects,settings:{
         points,merrymakeBonus:settings.merrymakeBonus,coefficient:event.coefficient,
-        usingBanger:event.usingBanger===true,additionalElation:input.additionalElation||0
+        usingBanger:event.usingBanger===true,additionalElation:attacker?.additionalElation??(attacker?0:input.additionalElation??0)
       }});
       if(result){average=result.average;nonCrit=result.nonCrit;crit=result.crit;}
       else notes.push(event.label+': Elation result unavailable at this character level or with current inputs (Lv80-only baseline).');

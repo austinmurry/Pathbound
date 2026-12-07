@@ -117,9 +117,9 @@ export function buildMechanicSequence(input:{
       else add('Skill · additional Physical Elation','elation',p[6],'Physical','none',1,{usingBanger:true});
       break;
     case 'ahaUltimate':
-      add('Ultimate · area Elation hit','elation',p[1],'Quantum','none',1,{usingBanger:false});
-      add('Ultimate · random-target Elation hits (all on inspected target)','elation',p[3],'Quantum','none',p[2],{usingBanger:false});
-      out.notes.push('Random hits are not guaranteed to strike the inspected enemy.');
+      add('Ultimate · area Elation hit','elation',p[1],'Quantum','none',1,{usingBanger:true});
+      add('Ultimate · random-target Elation hits (all on inspected target)','elation',p[3],'Quantum','none',p[2],{usingBanger:true});
+      out.notes.push('Uses Aha’s own Certified Banger points; random hits are not guaranteed to strike the inspected enemy.');
       break;
     case 'yaoGreatBoon':
       if(!settings.certifiedBanger)out.notes.push('Great Boon requires Yao Guang to hold Certified Banger.');

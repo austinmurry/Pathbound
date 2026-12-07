@@ -114,3 +114,13 @@ test('dynamic enemy modifiers recalculate and stay on the exact enemy',()=>{
  ]});
  assert.deepEqual(result.rows.map(r=>r.average),[1080,1260,900]);
 });
+
+test('explicit replay profiles use each attacker and target independently and reject missing profiles',()=>{
+ const packet={label:'hit',kind:'direct',coefficient:100,count:1,element:'Physical',scalingStat:'ATK',target:'inspected'};
+ const hit=(attackerId,enemyId)=>({kind:'hit',packet,attackerId,enemyId});
+ const result=evaluateMechanicSequence({sequence:{title:'profiles',events:[],notes:[]},stats,enemy,settings,timeline:[hit('a','x'),hit('b','y'),hit('a','missing')],
+ attackerProfiles:{a:{stats:[{stat:'ATK',value:2000}],level:80},b:{stats:[{stat:'ATK',value:1000}],level:80}},
+ enemyProfiles:{x:enemy,y:{...enemy,enemyRes:20,broken:true}}});
+ assert.deepEqual(result.rows.map(r=>r.average),[900,400]);
+ assert.equal(result.diagnostics.length,1);
+});

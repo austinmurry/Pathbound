@@ -59,3 +59,20 @@ test('pinned Elation action coefficient checks, not independent Elation damage p
   assert.deepEqual(seq.events.map(e=>[e.coefficient,e.count]),expected);
  }
 });
+// Independently derived scalar expectations from pinned Fribbels damageCalculator.ts
+// 098033cd2f4337ee40b3df0c2905d58074560187, level 80; final/true multipliers = 1.
+test('Fribbels source-derived Elation scalar benchmarks with matched assumptions',async()=>{
+ const {calculateElationDamage}=await import(elation);
+ const cases=[{"c":20,"e":100,"p":60,"m":0,"cr":0,"cd":100,"res":0,"pen":0,"def":0,"v":0,"broken":false,"level":80,"expected":2712.6385},{"c":60,"e":150,"p":240,"m":20,"cr":50,"cd":100,"res":20,"pen":10,"def":30,"v":20,"broken":true,"level":95,"expected":42605.7075},{"c":200,"e":0,"p":0,"m":0,"cr":100,"cd":50,"res":20,"pen":40,"def":100,"v":0,"broken":false,"level":80,"expected":24413.7467}];
+ for(const c of cases){
+  const result=calculateElationDamage({stats:[{stat:'Elation',value:c.e},{stat:'CRIT Rate',value:c.cr},{stat:'CRIT DMG',value:c.cd}],enemy:{...scenario,enemyLevel:c.level,enemyRes:c.res,resPen:c.pen,defIgnore:c.def,vulnerability:c.v,broken:c.broken,dmgBonus:500},settings:{points:c.p,merrymakeBonus:c.m,coefficient:c.c,usingBanger:true,additionalElation:0}});
+  assert.equal(result.average,c.expected);
+ }
+});
+test('Aha own Ultimate uses Certified Banger rather than team Punchline',()=>{
+ const a=run('ahaUltimate','1511',{certifiedBangerPoints:60,punchline:0});
+ const b=run('ahaUltimate','1511',{certifiedBangerPoints:60,punchline:240});
+ const c=run('ahaUltimate','1511',{certifiedBangerPoints:0,punchline:60});
+ assert.equal(a.inspectedTotal,b.inspectedTotal);
+ assert.ok(a.inspectedTotal>c.inspectedTotal);
+});
