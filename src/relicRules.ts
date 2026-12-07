@@ -68,10 +68,11 @@ export function formatStat(stat:string,value:number){
 
 /** Resolve legacy names only when unique; explicit stable IDs take precedence. */
 export type RelicSetIdentity={id:string;name:string};
-export type RelicSetReference={set_name?:string|null;game_relic_set_id?:string|null};
+export type RelicSetReference={set_name?:string|null;game_relic_set_id?:string|null;source_metadata?:unknown};
 const setKey=(v:string)=>v.toLowerCase().replace(/[^a-z0-9]/g,'');
 export function resolveRelicSet(ref:RelicSetReference,catalogue:Record<string,RelicSetIdentity>):RelicSetIdentity|null{
-  if(ref.game_relic_set_id)return catalogue[ref.game_relic_set_id]??null;
+  const id=readRelicSetId(ref);
+  if(id)return catalogue[id]??null;
   const name=ref.set_name?.trim();
   if(!name)return null;
   const matches=Object.values(catalogue).filter(x=>setKey(x.name)===setKey(name));
@@ -82,7 +83,21 @@ export function resolveEquippedSets(relics:readonly RelicSetReference[],catalogu
   for(const relic of relics){
     const set=resolveRelicSet(relic,catalogue);
     if(set)ids.push(set.id);
-    else warnings.push('Unresolved relic set: '+(relic.game_relic_set_id||relic.set_name||'(missing name)')+'; set bonus excluded.');
+    else warnings.push('Unresolved relic set: '+(readRelicSetId(relic)||relic.set_name||'(missing name)')+'; set bonus excluded.');
   }
   return {ids,warnings:[...new Set(warnings)]};
+}
+
+export function readRelicSetId(ref:RelicSetReference):string|null{
+  if(typeof ref.game_relic_set_id==='string'&&ref.game_relic_set_id)return ref.game_relic_set_id;
+  const meta=ref.source_metadata;
+  if(!meta||typeof meta!=='object'||Array.isArray(meta))return null;
+  const id=(meta as Record<string,unknown>).game_relic_set_id;
+  return typeof id==='string'&&id?id:null;
+}
+/** Preserve unrelated metadata. Null deliberately removes a stale identity. */
+export function relicSetMetadata(existing:unknown,id:string|null):Record<string,unknown>{
+  const meta=existing&&typeof existing==='object'&&!Array.isArray(existing)?{...existing as Record<string,unknown>}:{};
+  if(id)meta.game_relic_set_id=id;else delete meta.game_relic_set_id;
+  return meta;
 }

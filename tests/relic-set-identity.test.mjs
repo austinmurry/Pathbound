@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import ts from 'typescript';
 import {readFileSync} from 'node:fs';
 const code=ts.transpileModule(readFileSync(new URL('../src/relicRules.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2020}}).outputText;
-const {resolveRelicSet,resolveEquippedSets}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+const {resolveRelicSet,resolveEquippedSets,readRelicSetId,relicSetMetadata}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
 const catalogue={'113':{id:'113',name:'Longevous Disciple'},'314':{id:'314',name:'Izumo Gensei and Takama Divine Realm'}};
 test('legacy normalized name and explicit stable ID resolve identically',()=>{
  assert.equal(resolveRelicSet({set_name:'longevous-disciple'},catalogue).id,'113');
@@ -17,4 +17,12 @@ test('unknown or ambiguous set names fail closed but do not discard relic record
  assert.deepEqual(result.ids,['113','113']);
  assert.equal(result.warnings.length,2);
  assert.equal(relics.length,4);
+});
+test('persisted metadata survives unrelated edits and wins over renamed set labels',()=>{
+ const meta=relicSetMetadata({imported:true},'113');
+ assert.deepEqual(meta,{imported:true,game_relic_set_id:'113'});
+ assert.equal(readRelicSetId({source_metadata:meta}),'113');
+ assert.equal(resolveRelicSet({set_name:'new localized label',source_metadata:meta},catalogue).id,'113');
+ assert.deepEqual(relicSetMetadata(meta,null),{imported:true});
+ assert.equal(resolveRelicSet({set_name:'Longevous Disciple',source_metadata:{game_relic_set_id:'unknown'}},catalogue),null);
 });

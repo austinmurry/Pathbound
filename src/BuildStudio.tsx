@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeftRight, BarChart3, BookOpen, Check, ChevronDown, CircleHelp, Gem, Pencil, Plus, RefreshCw, Search, Settings2, ShieldCheck, Sparkles, Sword, Target, Users, X } from 'lucide-react';
 import { supabase } from './supabase';
-import {MAIN_STATS, SUBSTAT_OPTIONS, PERCENT_STATS, normalizeStat, readSubstats, validateRelic, relicContributions, formatStat, resolveEquippedSets} from './relicRules';
+import {MAIN_STATS, SUBSTAT_OPTIONS, PERCENT_STATS, normalizeStat, readSubstats, validateRelic, relicContributions, formatStat, resolveEquippedSets, resolveRelicSet, readRelicSetId, relicSetMetadata} from './relicRules';
 import {mainStatValue, mainStatText} from './relicMainStats';
 import {GAME_DATA_ROOT, GAME_ART_ROOT, calculateSheet, effectiveAscension, legalAscension, matchGameCone, sheetStatText, userAscension, type GameData} from './hsrStats';
 import {isStatTrace,unlockedTraceIds,type TraceTreeNode} from './hsrEffects';
@@ -19,7 +19,7 @@ import MechanicsPanel from './MechanicsPanel';
 type Row = {id:string;[key:string]:unknown};
 type Character = Row & {name:string;level?:number|null;eidolons?:number|null;path?:string|null;element?:string|null;trace_levels?:unknown;progress?:unknown;source_metadata?:unknown};
 type Cone = Row & {name:string;level?:number|null;superimposition?:number|null;equipped_character_id?:string|null;source_metadata?:unknown};
-type Relic = Row & {set_name:string;slot:string;level?:number|null;rarity?:number|null;main_stat?:string|null;main_stat_value?:number|null;substats?:unknown;equipped_character_id?:string|null};
+type Relic = Row & {set_name:string;source_metadata?:unknown;slot:string;level?:number|null;rarity?:number|null;main_stat?:string|null;main_stat_value?:number|null;substats?:unknown;equipped_character_id?:string|null};
 type Build = Row & {name:string;character_id?:string|null;sheet_stats?:unknown;target_stats?:unknown;status?:string|null;notes?:string|null;source_metadata?:unknown};
 type TeamRow = Row & {name:string;members?:unknown};
 type CatalogueCharacter = {id:string;name:string;icon?:string;portrait?:string;element?:string;path?:string;skills?:string[];ranks?:string[]};
@@ -50,7 +50,6 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const [gameData,setGameData]=useState<GameData|null>(null);
   const [catalogueOpen,setCatalogueOpen]=useState(false);
   const [gameDataError,setGameDataError]=useState('');
-  const [relicSets,setRelicSets]=useState<string[]>([]);
   const [selected,setSelected]=useState('');
   const [query,setQuery]=useState('');
   const [modal,setModal]=useState<Modal>(null);
@@ -99,7 +98,6 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
         const integrity=validateGameData(data);
         if(!integrity.safeToUse)throw Error('Pinned HSR catalogue failed reference-integrity checks: '+integrity.errors.slice(0,3).map(e=>e.message+' ('+e.id+')').join('; '));
         setGameData(data);setCatalogue(Object.values(data.characters));
-        setRelicSets(Object.values(data.relic_sets).map(x=>x.name).filter(Boolean).sort());
         setGameDataError('');
       }).catch(e=>{if(!controller.signal.aborted)setGameDataError(e instanceof Error?e.message:'Game-data catalogue unavailable');});
     return ()=>controller.abort();
@@ -252,6 +250,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
       ascension:String(effectiveAscension(Number(item?.level),userAscension(isObject((item as Cone|null)?.source_metadata)?(item as Cone).source_metadata&&((item as Cone).source_metadata as Record<string,unknown>).ascension:null))??''),
     }:{
       set_name:(item as Relic|null)?.set_name||'',
+      game_relic_set_id:item&&!isCone?(readRelicSetId(item as Relic)||(gameData?resolveRelicSet(item as Relic,gameData.relic_sets)?.id:'')||''):'',
       slot:modal,
       level:String(item?.level??0),
       rarity:String((item as Relic|null)?.rarity??5),
@@ -304,11 +303,14 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
         failed=result.error;
       }else if(editMode!=='choose'){
         const isCone=modal==='cone';
+        const previousRelic=relics.find(r=>r.id===editingItem);
+        const selectedSet=gameData&&form.game_relic_set_id?gameData.relic_sets[form.game_relic_set_id]:null;
         const payload=isCone?{
           name:form.name?.trim(),level:number('level',1,80),superimposition:number('superimposition',1,5),
           source_metadata:{...(isObject(cones.find(c=>c.id===editingItem)?.source_metadata)?cones.find(c=>c.id===editingItem)?.source_metadata as Record<string,unknown>:{}),ascension:number('ascension',0,6,true)},
         }:{
-          set_name:form.set_name?.trim(),slot:modal,level:number('level',0,15),rarity:number('rarity',2,5),
+          set_name:selectedSet?.name||form.set_name?.trim(),slot:modal,level:number('level',0,15),rarity:number('rarity',2,5),
+          source_metadata:relicSetMetadata(previousRelic?.source_metadata,form.game_relic_set_id||null),
           main_stat:form.main_stat?.trim()||null,main_stat_value:mainStatValue(Number(form.rarity),Number(form.level),form.main_stat),
           substats:Array.from({length:4},(_,i)=>({stat:form['sub'+i+'stat']||'',raw:form['sub'+i+'value']||''})).filter(x=>x.stat).map(x=>{
             if(!x.raw.trim())throw Error('Enter a final value for '+x.stat);
@@ -770,11 +772,13 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
           </>:<><p>{editingItem?'Update this inventory item.':'Create a new item and equip it to '+character.name+'.'} All changes are saved to Supabase.</p>
             <div className="studio-form-grid">{modal==='cone'?<>{gameData?<label className="studio-form-field wide"><span>Light Cone (game catalogue)</span><select value={matchGameCone(gameData.light_cones,form.name)?.name||'__custom'} onChange={e=>setForm(old=>({...old,name:e.target.value==='__custom'?'':e.target.value}))}><option value="__custom">Other / custom cone</option>{Object.values(gameData.light_cones).sort((a,b)=>a.name.localeCompare(b.name)).map(x=><option key={x.id} value={x.name}>{x.name}</option>)}</select></label>:null}{field('name','Light Cone name')}{field('level','Level (1–80)','number')}{field('ascension','Ascension stage (0–6)','number')}{field('superimposition','Superimposition (1–5)','number')}</>:
               <>
-                <label className="studio-form-field wide"><span>Relic set</span><select value={relicSets.includes(form.set_name)?form.set_name:'__manual'} onChange={e=>setForm(old=>({...old,set_name:e.target.value==='__manual'?'':e.target.value}))}>
+                <label className="studio-form-field wide"><span>Relic set (catalogue ID)</span><select value={form.game_relic_set_id||'__manual'} onChange={e=>{const id=e.target.value==='__manual'?'':e.target.value;setForm(old=>({...old,game_relic_set_id:id,set_name:id?gameData?.relic_sets[id]?.name||old.set_name:old.set_name}));}}>
                   <option value="__manual">Manual entry / unlisted set</option>
-                  {Array.from(new Set([...relicSets,...relics.map(x=>x.set_name).filter(Boolean)])).sort().map(name=><option value={name} key={name}>{name}</option>)}
+                  {form.game_relic_set_id&&!gameData?.relic_sets[form.game_relic_set_id]&&<option value={form.game_relic_set_id}>Saved set #{form.game_relic_set_id} (not in catalogue)</option>}
+                  {Object.values(gameData?.relic_sets||{}).sort((a,b)=>a.name.localeCompare(b.name)).map(set=><option value={set.id} key={set.id}>{set.name} · #{set.id}</option>)}
                 </select></label>
-                {!relicSets.includes(form.set_name)&&field('set_name','Set name (unlisted or catalogue unavailable)')}
+                {!form.game_relic_set_id&&field('set_name','Set name (unlisted or catalogue unavailable)')}
+                {!!form.game_relic_set_id&&<small className="studio-help">Saved game set ID: {form.game_relic_set_id}</small>}
                 {field('level','Enhancement level (+0 to +15)','number')}
                 {field('rarity','Rarity (2–5)','number')}
                 <label className="studio-form-field"><span>Main stat</span><select value={form.main_stat||''} onChange={e=>setMainStat(e.target.value)}>

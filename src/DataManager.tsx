@@ -1,3 +1,4 @@
+import {relicSetMetadata,readRelicSetId} from './relicRules';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { supabase } from './supabase';
@@ -164,6 +165,13 @@ export default function DataManager({accountId,userId,table}:{accountId:string;u
       }else {
         payload[field.key]=String(value??'').trim()||null;
       }
+    }
+    if(table==='relics'){
+      const previous=rows.find(r=>r.id===editingId);
+      // This generic text editor has no pinned catalogue. Preserve the ID only
+      // when the name is unchanged; a changed name is resolved by Build Studio.
+      const id=previous&&previous.set_name===payload.set_name?readRelicSetId(previous):null;
+      payload.source_metadata=relicSetMetadata(previous?.source_metadata,id);
     }
     setBusy(true);
     const client=supabase;

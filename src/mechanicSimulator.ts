@@ -1,4 +1,4 @@
-import {prepareActionPackets,routeDamageModifiers,type ActionDiagnostic} from './combatAdapter';
+import {prepareActionPackets,routeDamageModifiers,replayActionEffects,type ReplayStep,type ActiveEffect,type ActionDiagnostic} from './combatAdapter';
 import type {DamageScenario,DamageStat,DamageEffect} from './damagePreview';
 import {calculateDirectDamage} from './damagePreview';
 import {calculateSpecialDamage,DEFAULT_SPECIAL_SCENARIO} from './specialDamage';
@@ -14,30 +14,51 @@ export type SequenceResult={
   adjacentTotal:number;
   notes:string[];
   diagnostics:ActionDiagnostic[];
+  activeEffects?:ActiveEffect[];
 };
 const rounded=(n:number)=>Math.round(n*100)/100;
 export function evaluateMechanicSequence(input:{
   sequence:MechanicSequence;stats:DamageStat[];enemy:DamageScenario;
   settings:MechanicSettings;effects?:DamageEffect[];additionalElation?:number;
+  timeline?:readonly ReplayStep[];initialEffects?:readonly ActiveEffect[];
+  baseStats?:DamageStat[];
 }):SequenceResult{
   const {sequence,stats,enemy,settings,effects=[]}=input;
   const rows:SequenceHitResult[]=[];
   const notes=[...sequence.notes];
-  const prepared=prepareActionPackets(sequence.events);
+  const prepared=prepareActionPackets(input.timeline?[]:sequence.events);
+  const replay=input.timeline?replayActionEffects(input.timeline,input.initialEffects):null;
+  if(replay)notes.push(...replay.diagnostics);
+  const packets=replay?replay.hits.map(hit=>({event:hit.packet,active:hit.effects})):prepared.packets.map(event=>({event,active:[]}));
   const diagnostics=[...prepared.diagnostics];
   for(const d of diagnostics)notes.push(d.label+': '+d.reason);
-  for(const event of prepared.packets){
-    const routed=routeDamageModifiers(effects,event);
+  for(const {event,active} of packets){
+    const modifiers:DamageEffect[]=[...effects];
+    const amounts=new Map<string,number>();
+    for(const effect of active){
+      if(effect.status!=='applied')continue;
+      const channel=effect.definition.channel;
+      if(channel.kind==='damage')modifiers.push({kind:channel.stat,value:effect.value,source:effect.definition.label,target:effect.input.targetSide==='enemy'?'enemy':'self',targetId:event.target});
+      else amounts.set(channel.stat,(amounts.get(channel.stat)||0)+effect.value);
+    }
+    const hitStats=stats.map(s=>{
+      const percent=amounts.get(s.stat+'%')||0;
+      const flat=amounts.get(s.stat)||0;
+      const base=input.baseStats?.find(b=>b.stat===s.stat)?.value;
+      if(percent&&base===undefined)notes.push('Base '+s.stat+' is unavailable; percentage lifecycle buff excluded.');
+      return {...s,value:s.value+flat+(base===undefined?0:base*percent/100)};
+    });
+    const routed=routeDamageModifiers(modifiers,event);
     const hitEffects=routed.effects;
     notes.push(...routed.warnings);
     const hitEnemy={...enemy,element:event.element,scalingStat:event.scalingStat==='none'?'ATK':event.scalingStat,
       multiplier:event.coefficient,defIgnore:enemy.defIgnore+(event.defIgnoreBonus||0)};
     let average:number|null=null,nonCrit:number|null=null,crit:number|null=null;
     if(event.kind==='direct'){
-      const result=calculateDirectDamage({stats,scenario:hitEnemy,effects:hitEffects});
+      const result=calculateDirectDamage({stats:hitStats,scenario:hitEnemy,effects:hitEffects});
       if(result){average=result.average;nonCrit=result.nonCrit;crit=result.crit;}
     }else if(event.kind==='dot'){
-      const result=calculateSpecialDamage({stats,enemy:hitEnemy,
+      const result=calculateSpecialDamage({stats:hitStats,enemy:hitEnemy,
         scenario:{...DEFAULT_SPECIAL_SCENARIO,kind:'dot',dotElement:event.element,
           attackMultiplier:event.coefficient,scalingStat:event.scalingStat==='none'?'ATK':event.scalingStat},effects:hitEffects});
       if(result){average=result.damage;nonCrit=result.damage;}
@@ -50,7 +71,7 @@ export function evaluateMechanicSequence(input:{
       }
     }else if(event.kind==='elation'){
       const points=event.usingBanger?settings.certifiedBangerPoints:settings.punchline;
-      const result=calculateElationDamage({stats,enemy:hitEnemy,effects:hitEffects,settings:{
+      const result=calculateElationDamage({stats:hitStats,enemy:hitEnemy,effects:hitEffects,settings:{
         points,merrymakeBonus:settings.merrymakeBonus,coefficient:event.coefficient,
         usingBanger:event.usingBanger===true,additionalElation:input.additionalElation||0
       }});
@@ -70,5 +91,5 @@ export function evaluateMechanicSequence(input:{
   return {rows,
     inspectedTotal:rounded(rows.filter(x=>x.target==='inspected').reduce((n,x)=>n+x.average,0)),
     adjacentTotal:rounded(rows.filter(x=>x.target==='adjacent').reduce((n,x)=>n+x.average,0)),
-    notes:[...new Set(notes)],diagnostics};
+    notes:[...new Set(notes)],diagnostics,activeEffects:replay?.active};
 }

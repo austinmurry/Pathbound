@@ -89,3 +89,28 @@ test('family-specific modifiers cannot leak into another damage category',()=>{
  ]});
  assert.deepEqual(result.rows.map(r=>r.average),[1080,1800,1000]);
 });
+
+test('explicit lifecycle replay changes damage across actions, expires and isolates targets',()=>{
+ const packet={label:'hit',kind:'direct',coefficient:100,count:1,element:'Physical',scalingStat:'ATK',target:'inspected'};
+ const buff={id:'fixture',label:'ATK conversion',source:{kind:'manual',id:'fixture'},trigger:'ultimate',recipient:'other_allies',channel:{kind:'stat',stat:'ATK'},formula:{kind:'conversion',stat:'ATK',index:0},validation:'verified',stacking:{max:1,mode:'replace',refresh:'reset'},lifetime:{kind:'turns',count:1,clock:'recipient',boundary:'turn_end'},sampling:'snapshot',order:0};
+ const hit={kind:'hit',packet,attackerId:'dps',enemyId:'enemy'};
+ const result=evaluateMechanicSequence({sequence:{title:'replay',events:[],notes:[]},stats,enemy,settings,timeline:[
+  hit,{kind:'activate',definition:buff,input:{sourceUnitId:'support',targetUnitId:'dps',targetSide:'ally',event:'ultimate',coefficients:[.2],sourceStats:{ATK:3000}}},
+  {...hit,packet:{...packet,count:2}},
+  {kind:'stats',unitId:'support',stats:{ATK:5000}},hit,
+  {...hit,attackerId:'other'},
+  {kind:'turn',event:'turn_end',unitId:'dps'},hit
+ ]});
+ assert.deepEqual(result.rows.map(r=>r.average),[900,1170,1170,1170,900,900]);
+ assert.equal(result.activeEffects.length,0);
+});
+test('dynamic enemy modifiers recalculate and stay on the exact enemy',()=>{
+ const packet={label:'hit',kind:'direct',coefficient:100,count:1,element:'Physical',scalingStat:'ATK',target:'inspected'};
+ const def={id:'fixture',label:'vulnerability',source:{kind:'manual',id:'fixture'},trigger:'skill',recipient:'enemy',channel:{kind:'damage',stat:'vulnerability'},formula:{kind:'conversion',stat:'ATK',index:0},validation:'verified',stacking:{max:1,mode:'replace',refresh:'reset'},lifetime:{kind:'scenario'},sampling:'dynamic',order:0};
+ const hit={kind:'hit',packet,attackerId:'dps',enemyId:'enemy'};
+ const result=evaluateMechanicSequence({sequence:{title:'replay',events:[],notes:[]},stats,enemy,settings,timeline:[
+  {kind:'activate',definition:def,input:{sourceUnitId:'support',targetUnitId:'enemy',targetSide:'enemy',event:'skill',coefficients:[.01],sourceStats:{ATK:2000}}},
+  hit,{kind:'stats',unitId:'support',stats:{ATK:4000}},hit,{...hit,enemyId:'other'}
+ ]});
+ assert.deepEqual(result.rows.map(r=>r.average),[1080,1260,900]);
+});
