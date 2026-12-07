@@ -6,10 +6,12 @@
 import {TEAM_ABILITIES} from './teamBuffs';
 import {propertyEffects,type Property} from './hsrEffects';
 import {rulesForSource} from './effectRules';
+import {MECHANIC_TEMPLATES} from './mechanicSequences';
+import {HIT_PROFILES} from './hitProfiles';
 
 export type Coverage='modelled'|'partial'|'reference';
 export function skillCoverage(skillId:string):Coverage{
-  return TEAM_ABILITIES.some(x=>x.skillId===skillId)?'partial':'reference';
+  return TEAM_ABILITIES.some(x=>x.skillId===skillId)||MECHANIC_TEMPLATES.some(x=>x.skillId===skillId)||HIT_PROFILES.some(x=>x.skillId===skillId)?'partial':'reference';
 }
 export function eidolonCoverage(characterId:string,rank:number):Coverage{
   return characterId==='1505'&&rank===2?'partial':'reference';
