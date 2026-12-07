@@ -721,3 +721,25 @@ test('Faces Waveflair SPD is scoped to qualified roster and removed without clea
  const rejected=replayResourceEffects(initial,[hit],{},[],undefined,{...context,completeRoster:false});
  assert.equal(rejected.replay.hits[0].effects.length,0);
 });
+
+test('Aha Instant snapshots consumed points, executes selected participants in order and always finishes with Aha',async()=>{
+ const resources=url('elationResources');
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence'),resourceActionBuilder:url('resourceActionBuilder',{mechanicSequences:url('mechanicSequences')})}));
+ const make=(id,characterId)=>({id,characterId,resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]});
+ const initial={punchline:50,units:[make('a','1511'),make('e','1505')],ascended:{rank:1,ahaUnitId:'a',remainingTurns:2,evanesciaProgress:{},evanesciaReady:{}}};
+ const talents={a:{characterId:'1511',params:[1,40,1,0,20,8,1,8,.4,3,10]}};
+ const context={rank:1,ahaUnitId:'a',params:{'1511':[.1,.3,.12],'1505':[.75,.1,60,480]}};
+ const profile=(id,characterId,element,traceLevels)=>({id,name:id,characterId,path:'Elation',element,level:80,stats:[],baseStats:[],majorTraceParams:{},damageEffects:[],traceLevels,settings:{...DEFAULT_MECHANIC_SETTINGS,punchline:999,instantDamage:99999}});
+ const ranked={profiles:{a:profile('a','1511','Quantum',{'151120':1}),e:profile('e','1505','Physical',{'150520':1})},skills:{'151120':{params:[[.6,.2]]},'151129':{params:[[.1,.3,.12]]},'150520':{params:[[.4]]},'150529':{params:[[.75,.1,60,480]]}}};
+ const action={kind:'ahaInstant',instantId:'i1',ahaUnitId:'a',participants:[],consumed:40,enemyId:'boss',enemyCount:2};
+ const r=replayResourceEffects(initial,[action,action],talents,[],undefined,context,ranked);
+ assert.equal(r.instants.length,1);assert.deepEqual(r.instants[0].participants,['a']);
+ assert.equal(r.instants[0].shareCoefficient,20);
+ const hits=r.timeline.filter(x=>x.kind==='hit');assert.equal(hits.length,1);assert.equal(hits[0].packet.pointsOverride,40);assert.equal(hits[0].instantEligible,false);
+ assert.equal(r.state.punchline,14);assert.equal(r.state.units[0].resources.wishpower,1);assert.ok(r.warnings.length);assert.equal(initial.punchline,50);
+ const invalid=replayResourceEffects(initial,[{...action,participants:['missing']}],talents,[],undefined,context,ranked);
+ assert.equal(invalid.state.punchline,50);assert.equal(invalid.instants.length,0);
+ const normal=replayResourceEffects({...initial,ascended:undefined},[action],talents,[],undefined,context,ranked);
+ assert.equal(normal.state.punchline,10);assert.equal(normal.instants.length,1);
+});

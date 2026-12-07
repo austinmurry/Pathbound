@@ -10,10 +10,11 @@ import type {GameData} from './hsrStats';
 export type RankedReplayContext={profiles:Readonly<Record<string,TeammateProfile>>;skills:GameData['character_skills'];};
 export type ResourceDispatchProfile={characterId:string;enemyId:string;maxEnergy?:number;bangerDuration?:number};
 export type ResourceDispatchOptions={profiles:Readonly<Record<string,ResourceDispatchProfile>>;buildAction:(request:ResourceActionRequest,state:TeamResourceState)=>readonly import('./combatAdapter').ActionPacket[];maxActions?:number};
-export type ResourceReplayStep=ReplayStep|{kind:'rankedAction';unitId:string;mechanicId:string;enemyId:string;maxEnergy?:number}|{kind:'resource';event:TeamResourceEvent}|{kind:'loot';unitId:string;params:readonly number[];attempt:LootAttempt;enemyCount:number;skillPointCap:number;startingSkillPoints:number;startingChance:number;resetChance?:boolean};
+export type ResourceReplayStep=ReplayStep|{kind:'ahaInstant';instantId:string;ahaUnitId:string;participants:readonly string[];consumed:number;enemyId:string;enemyCount:number}|{kind:'rankedAction';unitId:string;mechanicId:string;enemyId:string;maxEnergy?:number}|{kind:'resource';event:TeamResourceEvent}|{kind:'loot';unitId:string;params:readonly number[];attempt:LootAttempt;enemyCount:number;skillPointCap:number;startingSkillPoints:number;startingChance:number;resetChance?:boolean};
 export function replayResourceEffects(initial:TeamResourceState,steps:readonly ResourceReplayStep[],talents:Readonly<Record<string,ResourceTalent>>,initialEffects:readonly ActiveEffect[]=[],dispatch?:ResourceDispatchOptions,ascended?:AscendedResourceContext,ranked?:RankedReplayContext){
  let state=initial;
  const timeline:ReplayStep[]=[],warnings:string[]=[],requests:{step:number;action:ResourceActionRequest}[]=[],signals:{step:number;signal:ResourceSignal}[]=[];
+ const instants:{id:string;participants:string[];points:number;ascended:boolean;shareCoefficient:number;enemyCount:number;enemyId:string;ahaUnitId:string}[]=[];
  const facesTransitions:{step:number;transition:NonNullable<ReturnType<typeof advanceTeamResources>['facesTransition']>}[]=[];
  const lootRows:{step:number;unitId:string;row:LootRow;skillPoints:number;chance:number}[]=[];
  const lootStates:Record<string,{chance:number;skillPoints:number}>={};
@@ -55,6 +56,43 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
   }
  };
  for(const [index,step] of steps.entries()){
+  if(step.kind==='ahaInstant'){
+   const {instantId,ahaUnitId,participants,consumed,enemyId,enemyCount}=step;
+   const aha=state.units.find(u=>u.id===ahaUnitId&&u.characterId==='1511');
+   if(!ranked||!aha||!instantId||instants.some(i=>i.id===instantId)||!enemyId||!Number.isInteger(enemyCount)||enemyCount<1||enemyCount>5||!Number.isFinite(consumed)||consumed<0||consumed>state.punchline||new Set(participants).size!==participants.length||participants.length>state.units.length||participants.some(id=>!state.units.some(u=>u.id===id)||ranked.profiles[id]?.path.toLowerCase()!=='elation')){
+    warnings.push('Invalid or duplicate Aha Instant or participant selection.');continue;
+   }
+   // Participant order is explicit, not an invented automatic selection rule.
+   const ordered=[...participants.filter(id=>id!==ahaUnitId),ahaUnitId];
+   const active=!!state.ascended;
+   const start=advanceTeamResources(state,active?{kind:'ascendedInstantStart',unitId:ahaUnitId,instantId,consumed}:{kind:'punchlineSpend',amount:consumed},talents,ascended);
+   if(start.warnings.length){warnings.push(...start.warnings);continue;}
+   let staged=start.state;
+   const hits:ReplayStep[]=[];
+   let shareCoefficient:number|undefined,failed=false;
+   for(const id of ordered){
+    const u=staged.units.find(x=>x.id===id)!;
+    const ids:Record<string,string>={'1501':'sparxieElationSkill','1502':'yaoElationSkill','1505':'evanesciaElationSkill','8009':'tb8009ElationSkill','8010':'tb8010ElationSkill','1511':'ahaElationSkill'};
+    const mechanicId=u.characterId==='1513'?(u.control.waveflairEnhancedReady?'waveflairEnhancedElation':'waveflairElationSkill'):u.characterId==='1506'?(u.control.godmode?'sw999EnhancedElation':'sw999ElationSkill'):ids[u.characterId];
+    // Regular SW and Pearl are not damage-only actions; do not silently drop them.
+    if(!mechanicId||u.characterId==='1506'&&!u.control.godmode){failed=true;warnings.push('Instant participant requires unresolved non-damage resource transition: '+id);break;}
+    const seq=buildResourceAction({state:staged,unitId:id,mechanicId,profiles:ranked.profiles,skills:ranked.skills,context:ascended,instantPoints:consumed,instantEnemyCount:enemyCount});
+    if(!seq?.events.length||seq.events.some(packet=>validateActionPacket(packet)||packet.target!=='inspected'||packet.kind!=='elation')){failed=true;warnings.push('Instant participant action unavailable: '+id);break;}
+    if(id===ahaUnitId)shareCoefficient=seq.instantShare?.coefficient;
+    for(const packet of seq.events)hits.push({kind:'hit',packet:{...packet,attackerUnitId:id},attackerId:id,enemyId,instantEligible:id!==ahaUnitId});
+    if(u.characterId==='1513'&&u.control.waveflairEnhancedReady){
+     staged={...staged,units:staged.units.map(x=>x.id===id?{...x,resources:{...x.resources,fervor:0},control:{...x.control,waveflairEnhancedReady:false}}:x)};
+    }
+   }
+   if(failed||shareCoefficient===undefined||!Number.isFinite(shareCoefficient)||shareCoefficient<0){if(!failed)warnings.push('Aha Instant final share coefficient unavailable.');continue;}
+   const end=active?advanceTeamResources(staged,{kind:'ascendedInstantRefund',unitId:ahaUnitId,instantId},talents,ascended):null;
+   if(end?.warnings.length){warnings.push(...end.warnings);continue;}
+   const completed=advanceTeamResources(end?.state??staged,{kind:'ahaActionCompleted',unitId:ahaUnitId},talents,ascended);
+   if(completed.warnings.length){warnings.push(...completed.warnings);continue;}
+   state=completed.state;timeline.push(...hits);
+   instants.push({id:instantId,participants:ordered,points:consumed,ascended:active,shareCoefficient,enemyCount,enemyId,ahaUnitId});
+   continue;
+  }
   if(step.kind==='rankedAction'){
    let actionState=state;
    let activation:ReturnType<typeof advanceTeamResources>|undefined;
@@ -115,5 +153,5 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
   }
  }
  const replay=replayActionEffects(timeline,initialEffects);
- return {state,timeline,requests,executed,signals,facesTransitions,lootRows,lootStates,complete:warnings.length===0&&replay.diagnostics.length===0&&(!dispatch||executed.length===requests.length),warnings:[...warnings,...replay.diagnostics],replay};
+ return {state,timeline,requests,executed,signals,facesTransitions,instants,lootRows,lootStates,complete:warnings.length===0&&replay.diagnostics.length===0&&(!dispatch||executed.length===requests.length),warnings:[...warnings,...replay.diagnostics],replay};
 }

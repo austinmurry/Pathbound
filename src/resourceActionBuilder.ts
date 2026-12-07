@@ -16,7 +16,7 @@ export function sampleResourceSettings(state:TeamResourceState,unitId:string,set
   certifiedBanger:unit.resources.banger>0,certifiedBangerPoints:unit.resources.banger,punchline:state.punchline,
   energyAccumulated:unit.resources.accumulatedEnergy,hiddenMMR:unit.resources.mmr,fervor:unit.resources.fervor,godmode:unit.control.godmode};
 }
-export function buildResourceAction(input:{state:TeamResourceState;unitId:string;mechanicId:string;profiles:Readonly<Record<string,TeammateProfile>>;skills:GameData['character_skills'];context?:AscendedResourceContext;request?:ResourceActionRequest;maxEnergy?:number}){
+export function buildResourceAction(input:{state:TeamResourceState;unitId:string;mechanicId:string;profiles:Readonly<Record<string,TeammateProfile>>;skills:GameData['character_skills'];context?:AscendedResourceContext;request?:ResourceActionRequest;maxEnergy?:number;instantPoints?:number;instantEnemyCount?:number}){
  const {state,unitId,profiles,skills,context,request}=input;
  const profile=profiles[unitId],unit=state.units.find(u=>u.id===unitId);
  if(!profile||profile.id!==unitId||!unit||unit.characterId!==profile.characterId||request&&(request.unitId!==unitId||request.mechanicId!==input.mechanicId))return null;
@@ -30,7 +30,7 @@ export function buildResourceAction(input:{state:TeamResourceState;unitId:string
  }
  const elationIds=context?.elationUnitIds;
  const waveEligible=!!state.ascended&&context?.completeRoster===true&&context.waveflairTraceUnits?.includes(unitId)&&elationIds?.length===2&&elationIds.includes(unitId)&&elationIds.includes(context.ahaUnitId);
- const effective={...settings,enableAbility:true,...(input.maxEnergy!==undefined?{maxEnergy:input.maxEnergy}:{}),
+ const effective={...settings,enableAbility:true,...(input.instantPoints!==undefined?{punchline:input.instantPoints,instantDamage:0,enemyCount:input.instantEnemyCount??1}:{}),...(input.maxEnergy!==undefined?{maxEnergy:input.maxEnergy}:{}),
   ...(request?.energyAccumulated!==undefined?{energyAccumulated:request.energyAccumulated}:{}),
   ...(request?.fervor!==undefined?{fervor:request.fervor}:{}),
   ...(request?{certifiedBanger:request.certifiedBangerPoints>0,certifiedBangerPoints:request.certifiedBangerPoints}:{}),
