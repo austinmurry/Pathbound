@@ -49,7 +49,7 @@ export function validateGameData(data:unknown):IntegrityResult{
     if(!d.character_promotions[c.id]?.values?.length)errors.push({index:'character_promotions',id:c.id,message:'Missing character growth data'});
     if(!GAME_PATHS.has(c.path||''))warnings.push({index:'characters',id:c.id,message:'Unknown character Path '+c.path});
     if(!GAME_ELEMENTS.has(c.element||''))warnings.push({index:'characters',id:c.id,message:'Unknown character element '+c.element});
-    for(const id of c.skills||[])if(!d.character_skills[id]?.params?.length)errors.push({index:'character_skills',id,message:'Missing ability coefficient table for '+c.id});
+    for(const id of c.skills||[])if(!d.character_skills[id])errors.push({index:'character_skills',id,message:'Missing ability record for '+c.id});
     for(const id of c.ranks||[])if(!d.character_ranks[id])errors.push({index:'character_ranks',id,message:'Missing Eidolon reference for '+c.id});
     for(const id of c.skill_trees||[])if(!d.character_skill_trees[id])errors.push({index:'character_skill_trees',id,message:'Missing trace reference for '+c.id});
   }
