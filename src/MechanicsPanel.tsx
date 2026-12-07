@@ -1,4 +1,5 @@
-import {useMemo} from 'react';
+import {useMemo,useState} from 'react';
+import {EMPTY_RESOURCES,resolveResourceBoundary,type ResourceEvent} from './elationResources';
 import {Sparkles,Sword} from 'lucide-react';
 import type {DamageScenario,DamageStat,DamageEffect} from './damagePreview';
 import type {GameData} from './hsrStats';
@@ -25,6 +26,30 @@ type Props={
 const display=(n:number)=>Math.round(n).toLocaleString();
 export default function MechanicsPanel(props:Props){
   const {characterId,stats,enemy,skills,traceLevels,effects,mechanicId,onSelectMechanic,settings,onSettings}=props;
+  const [resourceGain,setResourceGain]=useState(0);
+  const [resourceBefore,setResourceBefore]=useState(0);
+  const [resourceEnergy,setResourceEnergy]=useState(0);
+  const [resourceCap,setResourceCap]=useState(240);
+  const resourcePreview=useMemo(()=>{
+    const id=characterId==='1505'?'150504':characterId==='1513'?'151304':characterId==='1511'?'151104':characterId==='1506'?'150604':'';
+    if(!id||!traceLevels||typeof traceLevels!=='object')return null;
+    const rank=Number((traceLevels as Record<string,unknown>)[id]);
+    const p=Number.isInteger(rank)&&rank>0?skills[id]?.params?.[rank-1]:undefined;
+    if(!p)return null;
+    const resources={...EMPTY_RESOURCES,banger:settings.certifiedBangerPoints};
+    let event:ResourceEvent;
+    if(characterId==='1505'){resources.accumulatedEnergy=resourceBefore;resources.energy=resourceEnergy;event={kind:'evanesciaEnergy',unitId:'inspected',amount:resourceGain,maxEnergy:resourceCap,threshold:p[2],exchangeCap:100};}
+    else if(characterId==='1513'){resources.fervor=resourceBefore;event={kind:'waveflairAttack',unitId:'inspected',amount:resourceGain,cap:p[3],threshold:p[0],fixedPunchline:p[4]};}
+    else if(characterId==='1511'){resources.wishpower=resourceBefore;event={kind:'ahaWishpower',unitId:'inspected',amount:resourceGain,cap:p[7]+p[10],threshold:p[7]};}
+    else {resources.mmr=resourceBefore;event={kind:'silverWolfPunchline',unitId:'inspected',amount:resourceGain,cap:p[0]+p[1],threshold:p[0]};}
+    const boundary=resolveResourceBoundary([{id:'inspected',characterId,resources}],event);
+    const action=boundary.actions[0];
+    const next=boundary.units[0]?.resources;
+    const actionSettings={...settings,enableAbility:true,energyAccumulated:action?.energyAccumulated??settings.energyAccumulated,fervor:action?.fervor??settings.fervor,certifiedBanger:settings.certifiedBanger,certifiedBangerPoints:action?.certifiedBangerPoints??settings.certifiedBangerPoints};
+    const sequence=action?buildMechanicSequence({mechanicId:action.mechanicId,characterId,traceLevels,skills,settings:actionSettings,majorTraceParams:props.majorTraceParams}):null;
+    const damage=sequence?evaluateMechanicSequence({sequence,stats,enemy,settings:actionSettings,effects}):null;
+    return {boundary,next,damage,threshold:event.threshold};
+  },[characterId,traceLevels,skills,settings,resourceGain,resourceBefore,resourceEnergy,resourceCap,props.majorTraceParams,stats,enemy,effects]);
   const available=getMechanicTemplates(characterId);
   const chosen=available.some(x=>x.id===mechanicId)?mechanicId:'';
   const set=<K extends keyof MechanicSettings>(key:K,value:MechanicSettings[K])=>onSettings({...settings,[key]:value});
@@ -48,6 +73,16 @@ export default function MechanicsPanel(props:Props){
   return <section className="studio-mechanic-engine">
     <div className="studio-card-header"><span><Sword size={16}/> CHARACTER ACTIONS & EFFECT CHAINS</span><span className="studio-honest-tag">Scenario — no automatic rotation</span></div>
     <p>Evaluate a single, explicitly triggered action. Multi-hit attacks show each hit separately; DoT detonations and Elation use their own formulas. Results aren't guaranteed turn-by-turn DPS.</p>
+    {['1505','1513','1511','1506'].includes(characterId)&&<details className="studio-mechanic-fields"><summary>Resource event preview</summary>
+      <p>Evaluate one explicit resource gain from the recorded Talent rank. No live combat state is changed. Automatic damage requests are previewed once; ready Ultimates are not cast automatically.</p>
+      <label>Starting {characterId==='1505'?'accumulated Energy':characterId==='1513'?'Fervor':characterId==='1511'?'Wishpower':'Hidden MMR'}<input type="number" min="0" max="100000" value={resourceBefore} onChange={e=>setResourceBefore(Number(e.target.value))}/></label>
+      <label>Resource gain<input type="number" min="0" max="100000" value={resourceGain} onChange={e=>setResourceGain(Number(e.target.value))}/></label>
+      {characterId==='1505'&&<><label>Current Energy<input type="number" min="0" value={resourceEnergy} onChange={e=>setResourceEnergy(Number(e.target.value))}/></label><label>Actual Max Energy<input type="number" min="1" value={resourceCap} onChange={e=>setResourceCap(Number(e.target.value))}/></label></>}
+      {resourcePreview?<><p>Threshold: {resourcePreview.threshold} · {resourcePreview.boundary.warning??(resourcePreview.boundary.signals.map(s=>s.kind).join(', ')||'No threshold crossing')}</p>
+        {resourcePreview.next&&<p>After event: {characterId==='1505'?'Energy '+resourcePreview.next.energy+' · accumulated '+resourcePreview.next.accumulatedEnergy+' · Banger '+resourcePreview.next.banger:characterId==='1513'?'Fervor '+resourcePreview.next.fervor:characterId==='1511'?'Wishpower '+resourcePreview.next.wishpower:'Hidden MMR '+resourcePreview.next.mmr}</p>}
+        {resourcePreview.damage&&<><p>Triggered action damage: {display(resourcePreview.damage.inspectedTotal)}</p>{resourcePreview.damage.notes.map((n,i)=><small key={i}>{n}</small>)}</>}
+      </>:<p>Record the actual Talent level to enable this preview.</p>}
+    </details>}
     <label className="studio-special-mode">Supported partial character action
       <select value={chosen} onChange={e=>onSelectMechanic(e.target.value)}>
         <option value="">Choose an action</option>

@@ -294,3 +294,37 @@ test('Silver Wolf regular Elation Skill produces resource state, enhanced skill 
  const enhanced=buildMechanicSequence({...input,mechanicId:'sw999EnhancedElation'});
  assert.equal(enhanced.events[0].count,6);assert.equal(enhanced.events[0].coefficient,90);
 });
+
+test('resource boundary dispatches automatic Fox and Fervor actions but never forces an Ultimate',async()=>{
+ const {EMPTY_RESOURCES,resolveResourceBoundary}=await import(url('elationResources'));
+ const units=[{id:'ev',characterId:'1505',resources:{...EMPTY_RESOURCES,accumulatedEnergy:230}},{id:'w',characterId:'1513',resources:{...EMPTY_RESOURCES,fervor:9}},{id:'a',characterId:'1511',resources:{...EMPTY_RESOURCES,wishpower:7}}];
+ const fox=resolveResourceBoundary(units,{kind:'evanesciaEnergy',unitId:'ev',amount:15,maxEnergy:240,threshold:240,exchangeCap:100});
+ assert.equal(fox.actions.length,1);assert.equal(fox.actions[0].mechanicId,'evanesciaFox');assert.equal(fox.actions[0].energyAccumulated,240);assert.equal(fox.units[0].resources.accumulatedEnergy,5);
+ const wave=resolveResourceBoundary(units,{kind:'waveflairAttack',unitId:'w',amount:1,cap:30,threshold:10,fixedPunchline:20});
+ assert.equal(wave.actions[0].fixedPunchline,20);assert.equal(wave.actions[0].fervor,10);
+ const ready=resolveResourceBoundary(units,{kind:'ahaWishpower',unitId:'a',amount:1,cap:18,threshold:8});
+ assert.equal(ready.signals[0].kind,'ultimateReady');assert.equal(ready.actions.length,0);
+});
+test('resource controls preserve Fervor until enhanced skill and enforce Godmode exit and threshold reset',async()=>{
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE,controlResources}=await import(url('elationResources'));
+ const wave={id:'w',characterId:'1513',resources:{...EMPTY_RESOURCES,fervor:12}};
+ const trigger=controlResources(wave,EMPTY_CONTROL_STATE,{kind:'waveflairTriggered',threshold:10});
+ assert.equal(trigger.accepted,true);assert.equal(trigger.unit.resources.fervor,12);
+ assert.equal(controlResources(trigger.unit,trigger.state,{kind:'waveflairTriggered',threshold:10}).accepted,false);
+ const used=controlResources(trigger.unit,trigger.state,{kind:'waveflairEnhancedUsed'});
+ assert.equal(used.unit.resources.fervor,0);assert.equal(used.state.waveflairEnhancedReady,false);
+ const sw={id:'s',characterId:'1506',resources:{...EMPTY_RESOURCES,mmr:65}};
+ let current=controlResources(sw,EMPTY_CONTROL_STATE,{kind:'silverWolfUltimateRequested',threshold:60});
+ assert.equal(current.state.godmode,true);
+ assert.equal(controlResources(current.unit,current.state,{kind:'silverWolfUltimateRequested',threshold:60}).accepted,false);
+ for(let i=0;i<3;i++)current=controlResources(current.unit,current.state,{kind:'silverWolfEnhancedBasicFinished',limit:3});
+ assert.equal(current.state.godmode,false);assert.equal(current.unit.resources.mmr,0);
+ const aha={id:'a',characterId:'1511',resources:{...EMPTY_RESOURCES,wishpower:7}};
+ const cross={kind:'ahaPunchlineCrossed',previous:39,current:40,threshold:40,gain:1,cap:18};
+ const first=controlResources(aha,EMPTY_CONTROL_STATE,cross);
+ assert.equal(first.unit.resources.wishpower,8);assert.equal(controlResources(first.unit,first.state,cross).accepted,false);
+ const end=controlResources(first.unit,first.state,{kind:'ahaTurnEnded'});
+ assert.equal(controlResources(end.unit,end.state,cross).accepted,true);
+ assert.equal(controlResources(first.unit,first.state,{kind:'ahaUltimateRequested',cost:8}).unit.resources.wishpower,0);
+ assert.equal(aha.resources.wishpower,7);
+});
