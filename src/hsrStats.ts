@@ -53,11 +53,11 @@ function numeric(v:unknown):number|null{
   return v===null||v===undefined||v===''||!Number.isFinite(n)?null:n;
 }
 export function calculateSheet(args:{
-  catalogue:GameData;characterName:string;level:number;characterAscension:number|null;
-  coneName?:string|null;coneLevel?:number|null;coneAscension?:number|null;coneSuperimposition?:number|null;eidolons?:number|null;traceLevels?:unknown;relics:(RelicLike & {set_name?:string})[];
+  catalogue:GameData;characterName:string;characterId?:string|null;level:number;characterAscension:number|null;
+  coneName?:string|null;coneId?:string|null;coneLevel?:number|null;coneAscension?:number|null;coneSuperimposition?:number|null;eidolons?:number|null;traceLevels?:unknown;relics:(RelicLike & {set_name?:string})[];
 }):Calculation|null{
-  const {catalogue,characterName,level,characterAscension,coneName,coneLevel,coneAscension,relics,traceLevels,coneSuperimposition,eidolons}=args;
-  const character=matchGameCharacter(catalogue.characters,characterName);
+  const {catalogue,characterName,characterId,level,characterAscension,coneName,coneId,coneLevel,coneAscension,relics,traceLevels,coneSuperimposition,eidolons}=args;
+  const character=characterId?catalogue.characters[characterId]:matchGameCharacter(catalogue.characters,characterName);
   if(!character||!Number.isInteger(level)||level<1||level>80||characterAscension===null)return null;
   const charPromo=catalogue.character_promotions[character.id]?.values[characterAscension];
   if(!charPromo)return null;
@@ -65,7 +65,7 @@ export function calculateSheet(args:{
   let cone:GameCone|null=null;let lcBase:Record<string,number>={HP:0,ATK:0,DEF:0};
   const notes:string[]=[];
   if(coneName){
-    cone=matchGameCone(catalogue.light_cones,coneName)||null;
+    cone=(coneId?catalogue.light_cones[coneId]:matchGameCone(catalogue.light_cones,coneName))||null;
     if(!cone || !coneLevel || coneAscension==null)return null;
     const promotion=catalogue.light_cone_promotions[cone.id]?.values[coneAscension];
     if(!promotion)return null;
