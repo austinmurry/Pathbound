@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeftRight, BarChart3, BookOpen, Check, ChevronDown, CircleHelp, Gem, Pencil, Plus, RefreshCw, Search, Settings2, ShieldCheck, Sparkles, Sword, Target, Users, X } from 'lucide-react';
 import { supabase } from './supabase';
-import {MAIN_STATS, SUBSTAT_OPTIONS, PERCENT_STATS, normalizeStat, readSubstats, validateRelic, relicContributions, formatStat, resolveEquippedSets, resolveRelicSet, readRelicSetId, relicSetMetadata, relicSetFitsSlot, relicSetsForSlot} from './relicRules';
+import {MAIN_STATS, PERCENT_STATS, normalizeStat, readSubstats, validateRelic, relicContributions, formatStat, resolveEquippedSets, resolveRelicSet, readRelicSetId, relicSetMetadata, relicSetFitsSlot, relicSetsForSlot} from './relicRules';
 import {mainStatValue, mainStatText} from './relicMainStats';
 import {GAME_DATA_ROOT, GAME_ART_ROOT, calculateSheet, effectiveAscension, legalAscension, matchGameCone, sheetStatText, userAscension, type GameData} from './hsrStats';
 import {isStatTrace,unlockedTraceIds,type TraceTreeNode} from './hsrEffects';
@@ -15,6 +15,7 @@ import {calculateSpecialDamage,DEFAULT_SPECIAL_SCENARIO,sanitizeSpecialScenario,
 import {getTeamAbilities,calculateTeamEffects,readTeamAbilityState,resolveTeamMembers,unresolvedTeamMembers,type TeamAbility} from './teamBuffs';
 import {DEFAULT_MECHANIC_SETTINGS,sanitizeMechanicSettings,type MechanicSettings} from './mechanicSequences';
 import MechanicsPanel from './MechanicsPanel';
+import {TraceEditor,SubstatEditor} from './EditorFields';
 import {majorTraceParameters,majorTraceStatEffects,characterTalentStatEffects} from './hsrEffects';
 
 type Row = {id:string;[key:string]:unknown};
@@ -240,24 +241,6 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     setForm({level:String(character.level??''),eidolons:String(character.eidolons??''),ascension:String(charAscension??''),trace_levels:JSON.stringify(character.trace_levels??{},null,2)});
     setError('');setModal('progress');
   };
-  const changeAbilityLevel=(id:string,level:number)=>{
-    setForm(previous=>{
-      let existing:Record<string,unknown>={};
-      try{const parsed=JSON.parse(previous.trace_levels||'{}');if(isObject(parsed))existing=parsed;}catch{return previous;}
-      const next={...existing};
-      if(level===0)delete next[id];
-      else next[id]=level;
-      return {...previous,trace_levels:JSON.stringify(next,null,2)};
-    });
-  };
-  const toggleTrace=(id:string)=>{
-    setForm(previous=>{
-      let existing:Record<string,unknown>={};
-      try{const parsed=JSON.parse(previous.trace_levels||'{}');if(isObject(parsed))existing=parsed;}catch{return previous;}
-      const active=existing[id]===true||existing[id]===1||isObject(existing[id])&&existing[id].unlocked===true;
-      return {...previous,trace_levels:JSON.stringify({...existing,[id]:!active},null,2)};
-    });
-  };
   const openBuild=()=>{
     setForm({name:build?.name||character?.name+' — Main Build',sheet_stats:printLines(build?.sheet_stats),target_stats:printLines(build?.target_stats),notes:build?.notes||''});
     setError('');setModal('build');
@@ -296,16 +279,9 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     }
     return next;
   });
-  const editorSubstats=()=>Array.from({length:4},(_,i)=>{
-    const stat=form['sub'+i+'stat']||'';
-    return <div className="studio-substat-row" key={i}>
-      <label><span>Substat {i+1}</span><select value={stat} onChange={e=>setForm(old=>({...old,['sub'+i+'stat']:e.target.value,['sub'+i+'value']:''}))}>
-        <option value="">Not set</option>
-        {SUBSTAT_OPTIONS.filter(x=>x===stat||(x!==form.main_stat&&!Array.from({length:4},(_,j)=>j).some(j=>j!==i&&form['sub'+j+'stat']===x))).map(x=><option value={x} key={x}>{x}{PERCENT_STATS.has(x)?' (%)':''}</option>)}
-      </select></label>
-      <label><span>Final value{PERCENT_STATS.has(stat)?' (%)':''}</span><input type="number" step="any" min="0" disabled={!stat} value={form['sub'+i+'value']||''} onChange={e=>setForm(old=>({...old,['sub'+i+'value']:e.target.value}))}/></label>
-    </div>;
-  });
+  const editorSubstats=()=> <SubstatEditor main={form.main_stat??''} value={JSON.stringify(Array.from({length:4},(_,i)=>({stat:form['sub'+i+'stat']||'',value:form['sub'+i+'value']??''})).filter(x=>x.stat))} onChange={value=>{
+    try{const parsed=JSON.parse(value);if(!Array.isArray(parsed)||parsed.length>4)return;setForm(old=>{const next={...old};for(let i=0;i<4;i++){next['sub'+i+'stat']=String(parsed[i]?.stat??'');next['sub'+i+'value']=String(parsed[i]?.value??'');}return next;});}catch{}
+  }}/>;
   const number=(key:string,min:number,max:number,required=false)=>{
     const raw=form[key]?.trim()??'';
     if(!raw){if(required)throw Error(key+' is required');return null;}
@@ -733,26 +709,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
         {error&&<div className="alert error" role="alert">{error}</div>}
         {modal==='progress'&&<><p>Update {character.name}'s level, Eidolons and trace details.</p>
           <div className="studio-form-grid">{field('level','Level (1–80)','number')}{field('ascension','Ascension stage (0–6)','number')}{field('eidolons','Eidolons (0–6)','number')}</div>
-          <div className="studio-ability-editor">
-            <h4>Character skill levels — all catalogue abilities</h4>
-            <p>Record the actual level for each ability, including levels increased by Eidolons. An unset skill level is not treated as maxed.</p>
-            {(metadata?.skills||[]).map(id=>{
-              const skill=gameData?.character_skills[id];
-              if(!skill?.params?.length)return null;
-              let recorded:Record<string,unknown>={};
-              try{const parsed:unknown=JSON.parse(form.trace_levels||'{}');if(isObject(parsed))recorded=parsed;}catch{}
-              const known=Number(recorded[id]);
-              const level=Number.isInteger(known)&&known>=1&&known<=skill.params.length?known:0;
-              return <label key={id} className="studio-ability-level">
-                <span><strong>{skill.name}</strong><small>{skill.type_text||'Ability'} · ID {id}</small></span>
-                <select value={level} onChange={e=>changeAbilityLevel(id,Number(e.target.value))}>
-                  <option value={0}>Not recorded</option>
-                  {skill.params.map((_,i)=><option value={i+1} key={i+1}>Lv {i+1}</option>)}
-                </select>
-              </label>;
-            })}
-            {!metadata?.skills?.length&&<p>Character ability data isn't available in this snapshot. Open the game library to check coverage.</p>}
-          </div>
+          <TraceEditor character={metadata??undefined} skills={gameData?.character_skills??{}} trees={gameData?.character_skill_trees??{}} value={form.trace_levels??'{}'} onChange={value=>setForm(old=>({...old,trace_levels:value}))} ascension={form.ascension===''?null:Number(form.ascension)}/>
           <div className="studio-eidolons-info">
             <h4>Eidolon effects — from game catalogue</h4>
             <p>Unlocking Eidolons records the character's actual E-level. Full effect descriptions are available here; effects without verified formulas aren't silently included in the calculated sheet.</p>
@@ -765,23 +722,6 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
               </details>;
             })}
           </div>
-          <div className="studio-trace-editor">
-            <h4>Permanent stat traces</h4>
-            <p>Select the nodes you've unlocked in-game. Locked nodes do not contribute stats. Non-stat traces, ability levels and skill-based effects will be handled separately.</p>
-            {statNodes.length?statNodes.map(node=>{
-              const parsed=(()=>{try{return JSON.parse(form.trace_levels||'{}') as unknown;}catch{return {};}})();
-              const traceValue=isObject(parsed)?parsed[node.id]:null;
-              const selected=traceValue===true||traceValue===1||(isObject(traceValue)&&traceValue.unlocked===true);
-              const promotion=node.levels?.[0]?.promotion??0;
-              const valid=Number(form.ascension)>=promotion;
-              const description=node.levels?.[0]?.properties?.map(x=>x.type.replace(/([a-z])([A-Z])/g,'$1 $2')+' +'+(x.type==='SpeedDelta'?x.value:(x.value*100).toFixed(1)+'%')).join(' · ')||'Stat bonus';
-              return <label className={'studio-trace-node '+(!valid?'restricted':'')} key={node.id}>
-                <input type="checkbox" checked={selected} disabled={!valid} onChange={()=>toggleTrace(node.id)}/>
-                <span><strong>{description}</strong><small>Requires ascension {promotion} · node {node.id}</small></span>
-              </label>;
-            }):<p>Trace catalogue unavailable for this character.</p>}
-          </div>
-          <details className="studio-trace-advanced"><summary>Advanced / imported trace data</summary>{field('trace_levels','Preserved trace-level data (JSON object)','textarea')}</details>
           <div className="studio-drawer-actions"><button className="primary" disabled={busy} onClick={()=>void saveForm()}><Check size={16}/> Save character</button></div></>}
         {modal==='build'&&<><p>These are recorded sheet values and targets, not automatically calculated game stats. Enter one stat per line, for example <code>SPD: 134</code>.</p>
           <div className="studio-form-grid">{field('name','Build name')}{field('sheet_stats','Current recorded stats','textarea')}{field('target_stats','Target stats','textarea')}{field('notes','Build notes','textarea')}</div>
