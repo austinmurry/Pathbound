@@ -97,3 +97,35 @@ test('major trace stat conversions respect thresholds, caps and unlock eligibili
  assert.equal(majorTraceStatEffects('1511',p,[{stat:'SPD',value:149}])[0].value,120);
  assert.equal(majorTraceStatEffects('1511',p,[{stat:'SPD',value:150}])[0].value,150);
 });
+
+test('remaining Elation forms resolve distinct indexed actions, including split final damage and Fervor',()=>{
+ const data={...skills,'150120':{params:[[.25,.5,20,2]]},'150301':{params:[[.9]]},'150621':{params:[[.9,6]]},'151321':{params:[[.6,.21,10,.18]]},'800920':{params:[[8,.2,.6]]},'801020':{params:[[8,.2,.6]]}};
+ const build=(mechanicId,characterId,extra={})=>buildMechanicSequence({mechanicId,characterId,skills:data,traceLevels:Object.fromEntries(Object.keys(data).map(id=>[id,1])),settings:{...DEFAULT_MECHANIC_SETTINGS,enableAbility:true,...extra}});
+ assert.deepEqual(build('sparxieElationSkill','1501').events.map(e=>[e.coefficient,e.count]),[[50,1],[25,20]]);
+ assert.equal(build('pearlBasic','1503').events[0].scalingStat,'DEF');
+ assert.equal(build('sw999EnhancedElation','1506').events[0].count,6);
+ assert.deepEqual(build('waveflairEnhancedElation','1513',{fervor:30}).events.map(e=>[e.coefficient,e.count]),[[60,1],[18,10],[21,30]]);
+ for(const id of ['8009','8010']){
+  const seq=build('tb'+id+'ElationSkill',id,{enemyCount:3});
+  assert.deepEqual(seq.events.map(e=>[e.coefficient,e.count]),[[20,8],[20,1]]);
+  assert.equal(seq.events[0].source.formId,id);
+ }
+ assert.equal(build('tb8009ElationSkill','8010'),null);
+});
+test('Evanescia Ultimate talent uses Max Energy floor; Aha true damage share is not mitigated twice',()=>{
+ const settings={...DEFAULT_MECHANIC_SETTINGS,enableAbility:true,certifiedBanger:true,certifiedBangerPoints:20,maxEnergy:100,enemyCount:2,instantDamage:10000};
+ const ev=buildMechanicSequence({mechanicId:'evanesciaUltimate',characterId:'1505',skills,traceLevels:{'150503':10,'150504':10},settings});
+ assert.deepEqual(ev.events.slice(2).map(e=>[e.coefficient,e.count,e.pointsOverride]),[[24,1,100],[28,5,100]]);
+ const aha=buildMechanicSequence({mechanicId:'ahaElationSkill',characterId:'1511',skills:{...skills,'151120':{params:[[.6,.2]]}},traceLevels:{'151120':1},settings});
+ const result=evaluateMechanicSequence({sequence:aha,stats,enemy:scenario,settings});
+ assert.equal(result.rows.find(r=>r.kind==='true').average,1000);
+});
+test('additional major trace conversions respect character identity and caps',async()=>{
+ const {majorTraceStatEffects}=await import(url('hsrEffects'));
+ assert.equal(majorTraceStatEffects('1501',{'1501101':[2000,100,.05,.8]},[{stat:'ATK',value:4000}])[0].value,80);
+ assert.equal(majorTraceStatEffects('1503',{'1503101':[2400,.32,100,.03,3600,.2]},[{stat:'DEF',value:3400}])[0].value,62);
+ assert.equal(majorTraceStatEffects('1506',{'1506101':[160,.5,1,.02,100]},[{stat:'SPD',value:180}])[0].value,90);
+ assert.equal(majorTraceStatEffects('1513',{'1513101':[140,.3,1,.01,200]},[{stat:'SPD',value:160}])[0].value,50);
+ assert.equal(majorTraceStatEffects('8010',{'8010101':[1000,200,.1,.6]},[{stat:'ATK',value:2200}])[0].value,60);
+ assert.equal(majorTraceStatEffects('8009',{'8010101':[1000,200,.1,.6]},[{stat:'ATK',value:2200}]).length,0);
+});

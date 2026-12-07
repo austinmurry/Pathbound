@@ -75,14 +75,15 @@ export function evaluateMechanicSequence(input:{
           attackMultiplier:event.coefficient,scalingStat:event.scalingStat==='none'?'ATK':event.scalingStat},effects:hitEffects});
       if(result){average=result.damage;nonCrit=result.damage;}
     }else if(event.kind==='detonation'){
-      if(Number.isFinite(settings.dotTickDamage)&&settings.dotTickDamage>=0){
+      const tick=event.preMitigatedInput??settings.dotTickDamage;
+      if(Number.isFinite(tick)&&tick>=0){
         // An existing DoT's fully mitigated tick is supplied by the user.
         // Do NOT apply enemy DEF/RES a second time when Kafka detonates it.
-        average=settings.dotTickDamage*event.coefficient/100;
+        average=tick*event.coefficient/100;
         nonCrit=average;
       }
     }else if(event.kind==='elation'){
-      const points=event.usingBanger?settings.certifiedBangerPoints:settings.punchline;
+      const points=event.pointsOverride??(event.usingBanger?settings.certifiedBangerPoints:settings.punchline);
       const result=calculateElationDamage({stats:hitStats,enemy:hitEnemy,effects:hitEffects,settings:{
         points,merrymakeBonus:settings.merrymakeBonus,coefficient:event.coefficient,
         usingBanger:event.usingBanger===true,additionalElation:attacker?.additionalElation??(attacker?0:input.additionalElation??0)
@@ -95,7 +96,7 @@ export function evaluateMechanicSequence(input:{
       diagnostics.push({order:event.order??0,label:event.label,status:'unsupported',reason});notes.push(event.label+': '+reason);continue;
     }
     const target=event.target;
-    rows.push({label:event.label,kind:event.kind,count:event.count,
+    rows.push({label:event.label,kind:event.preMitigatedInput!==undefined?'true':event.kind,count:event.count,
       average:rounded(average*event.count),nonCrit:rounded(nonCrit*event.count),
       crit:crit===null?null:rounded(crit*event.count),element:event.element,
       isFollowUp:event.isFollowUp===true,target});

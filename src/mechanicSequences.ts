@@ -10,12 +10,245 @@ import type {Trigger} from './combatAdapter';
 export type MechanicId=
   'evanesciaUltimate'|'evanesciaFox'|'evanesciaElation'|
   'ahaUltimate'|'yaoGreatBoon'|'kafkaSkill'|'kafkaUltimate'|
-  'blackSwanArcana'|'hysilensZone'|'evanesciaBasic'|'evanesciaSkill'|'evanesciaElationSkill'|'yaoBasic'|'yaoElationSkill'|'ahaBasic'|'ahaSkill'|'ahaElationSkill';
+  'blackSwanArcana'|'hysilensZone'|'evanesciaBasic'|'evanesciaSkill'|'evanesciaElationSkill'|'yaoBasic'|'yaoElationSkill'|'ahaBasic'|'ahaSkill'|'ahaElationSkill'|"sparxieBasic"|"sparxieEnhanced"|"sparxieElationSkill"|"pearlBasic"|"pearlWave"|"pearlNight"|"sw999Basic"|"sw999Skill"|"sw999EnhancedElation"|"waveflairBasic"|"waveflairSkill"|"waveflairUltimate"|"waveflairElationSkill"|"waveflairEnhancedElation"|"tb8009Basic"|"tb8009Skill"|"tb8009ElationSkill"|"tb8010Basic"|"tb8010Skill"|"tb8010ElationSkill";
 export type MechanicTemplate={
   id:MechanicId;characterId:string;title:string;skillId:string;
   description:string;
 };
+type IndexedAction=MechanicTemplate & {element:MechanicEvent['element'];kind:'direct'|'elation';index:number;scaling?:'ATK'|'DEF';adjacent?:number;bounceIndex?:number;bounceCount?:number;primaryCount?:number;splitIndex?:number;talentSkill?:string;talentIndex?:number;ownTalent?:number;fervorIndex?:number};
+const INDEXED_ACTIONS:readonly IndexedAction[]=[
+  {
+    "id": "sparxieBasic",
+    "characterId": "1501",
+    "skillId": "150101",
+    "title": "Sparxie · Basic ATK",
+    "description": "Explicit inspected-target scenario; resource generation and automatic trigger timing excluded.",
+    "element": "Fire",
+    "kind": "direct",
+    "index": 0
+  },
+  {
+    "id": "sparxieEnhanced",
+    "characterId": "1501",
+    "skillId": "150108",
+    "title": "Sparxie · Enhanced Basic",
+    "description": "Explicit inspected-target scenario; resource generation and automatic trigger timing excluded.",
+    "element": "Fire",
+    "kind": "direct",
+    "index": 0,
+    "adjacent": 1
+  },
+  {
+    "id": "sparxieElationSkill",
+    "characterId": "1501",
+    "skillId": "150120",
+    "title": "Sparxie · Elation Skill",
+    "description": "Explicit inspected-target scenario; resource generation and automatic trigger timing excluded.",
+    "element": "Fire",
+    "kind": "elation",
+    "index": 1,
+    "bounceIndex": 0,
+    "bounceCount": 2
+  },
+  {
+    "id": "pearlBasic",
+    "characterId": "1503",
+    "skillId": "150301",
+    "title": "Pearl · Basic ATK",
+    "description": "Explicit inspected-target scenario; resource generation and automatic trigger timing excluded.",
+    "element": "Ice",
+    "kind": "direct",
+    "index": 0,
+    "scaling": "DEF"
+  },
+  {
+    "id": "pearlWave",
+    "characterId": "1503",
+    "skillId": "150310",
+    "title": "Pearl · Enhanced Basic (Great Wave)",
+    "description": "Explicit inspected-target scenario; resource generation and automatic trigger timing excluded.",
+    "element": "Ice",
+    "kind": "direct",
+    "index": 0,
+    "scaling": "DEF"
+  },
+  {
+    "id": "pearlNight",
+    "characterId": "1503",
+    "skillId": "150308",
+    "title": "Pearl · Enhanced Basic (Starry Night)",
+    "description": "Explicit inspected-target scenario; resource generation and automatic trigger timing excluded.",
+    "element": "Ice",
+    "kind": "direct",
+    "index": 0,
+    "scaling": "DEF",
+    "ownTalent": 4
+  },
+  {
+    "id": "sw999Basic",
+    "characterId": "1506",
+    "skillId": "150601",
+    "title": "Silver Wolf LV.999 · Basic ATK",
+    "description": "Explicit inspected-target scenario; resource generation and automatic trigger timing excluded.",
+    "element": "Imaginary",
+    "kind": "direct",
+    "index": 0,
+    "talentSkill": "150604",
+    "talentIndex": 2
+  },
+  {
+    "id": "sw999Skill",
+    "characterId": "1506",
+    "skillId": "150602",
+    "title": "Silver Wolf LV.999 · Skill",
+    "description": "Explicit inspected-target scenario; resource generation and automatic trigger timing excluded.",
+    "element": "Imaginary",
+    "kind": "direct",
+    "index": 0,
+    "talentSkill": "150604",
+    "talentIndex": 2
+  },
+  {
+    "id": "sw999EnhancedElation",
+    "characterId": "1506",
+    "skillId": "150621",
+    "title": "Silver Wolf LV.999 · Enhanced Elation Skill",
+    "description": "Explicit inspected-target scenario; resource generation and automatic trigger timing excluded.",
+    "element": "Imaginary",
+    "kind": "elation",
+    "index": 0,
+    "primaryCount": 1
+  },
+  {
+    "id": "waveflairBasic",
+    "characterId": "1513",
+    "skillId": "151301",
+    "title": "Aventurine Waveflair · Basic ATK",
+    "description": "Explicit inspected-target scenario; resource generation and automatic trigger timing excluded.",
+    "element": "Quantum",
+    "kind": "direct",
+    "index": 0
+  },
+  {
+    "id": "waveflairSkill",
+    "characterId": "1513",
+    "skillId": "151302",
+    "title": "Aventurine Waveflair · Skill",
+    "description": "Explicit inspected-target scenario; resource generation and automatic trigger timing excluded.",
+    "element": "Quantum",
+    "kind": "direct",
+    "index": 0,
+    "talentSkill": "151304",
+    "talentIndex": 1
+  },
+  {
+    "id": "waveflairUltimate",
+    "characterId": "1513",
+    "skillId": "151303",
+    "title": "Aventurine Waveflair · Ultimate",
+    "description": "Explicit inspected-target scenario; resource generation and automatic trigger timing excluded.",
+    "element": "Quantum",
+    "kind": "direct",
+    "index": 0,
+    "talentSkill": "151304",
+    "talentIndex": 2
+  },
+  {
+    "id": "waveflairElationSkill",
+    "characterId": "1513",
+    "skillId": "151320",
+    "title": "Aventurine Waveflair · Elation Skill",
+    "description": "Explicit inspected-target scenario; resource generation and automatic trigger timing excluded.",
+    "element": "Quantum",
+    "kind": "elation",
+    "index": 0,
+    "bounceIndex": 2,
+    "bounceCount": 1
+  },
+  {
+    "id": "waveflairEnhancedElation",
+    "characterId": "1513",
+    "skillId": "151321",
+    "title": "Aventurine Waveflair · Enhanced Elation Skill",
+    "description": "Explicit inspected-target scenario; resource generation and automatic trigger timing excluded.",
+    "element": "Quantum",
+    "kind": "elation",
+    "index": 0,
+    "bounceIndex": 3,
+    "bounceCount": 2,
+    "fervorIndex": 1
+  },
+  {
+    "id": "tb8009Basic",
+    "characterId": "8009",
+    "skillId": "800901",
+    "title": "Elation Trailblazer · Basic ATK",
+    "description": "Explicit inspected-target scenario; resource generation and automatic trigger timing excluded.",
+    "element": "Lightning",
+    "kind": "direct",
+    "index": 0
+  },
+  {
+    "id": "tb8009Skill",
+    "characterId": "8009",
+    "skillId": "800902",
+    "title": "Elation Trailblazer · Skill",
+    "description": "Explicit inspected-target scenario; resource generation and automatic trigger timing excluded.",
+    "element": "Lightning",
+    "kind": "direct",
+    "index": 0,
+    "talentSkill": "800904",
+    "talentIndex": 2
+  },
+  {
+    "id": "tb8009ElationSkill",
+    "characterId": "8009",
+    "skillId": "800920",
+    "title": "Elation Trailblazer · Elation Skill",
+    "description": "Explicit inspected-target scenario; resource generation and automatic trigger timing excluded.",
+    "element": "Lightning",
+    "kind": "elation",
+    "index": 1,
+    "primaryCount": 0,
+    "splitIndex": 2
+  },
+  {
+    "id": "tb8010Basic",
+    "characterId": "8010",
+    "skillId": "801001",
+    "title": "Elation Trailblazer · Basic ATK",
+    "description": "Explicit inspected-target scenario; resource generation and automatic trigger timing excluded.",
+    "element": "Lightning",
+    "kind": "direct",
+    "index": 0
+  },
+  {
+    "id": "tb8010Skill",
+    "characterId": "8010",
+    "skillId": "801002",
+    "title": "Elation Trailblazer · Skill",
+    "description": "Explicit inspected-target scenario; resource generation and automatic trigger timing excluded.",
+    "element": "Lightning",
+    "kind": "direct",
+    "index": 0,
+    "talentSkill": "801004",
+    "talentIndex": 2
+  },
+  {
+    "id": "tb8010ElationSkill",
+    "characterId": "8010",
+    "skillId": "801020",
+    "title": "Elation Trailblazer · Elation Skill",
+    "description": "Explicit inspected-target scenario; resource generation and automatic trigger timing excluded.",
+    "element": "Lightning",
+    "kind": "elation",
+    "index": 1,
+    "primaryCount": 0,
+    "splitIndex": 2
+  }
+];
 export const MECHANIC_TEMPLATES:readonly MechanicTemplate[]=[
+  ...INDEXED_ACTIONS,
   {"id":"evanesciaBasic","characterId":"1505","title":"Evanescia · Basic ATK","skillId":"150501","description":"Single ordinary Physical hit."},
   {"id":"evanesciaSkill","characterId":"1505","title":"Evanescia · Skill blast","skillId":"150502","description":"Primary and adjacent Physical hits; optional recorded Talent Elation."},
   {"id":"evanesciaElationSkill","characterId":"1505","title":"Evanescia · Elation Skill","skillId":"150520","description":"Area Elation using team Punchline."},
@@ -49,12 +282,15 @@ export type MechanicSettings={
   zoneTriggers:number;
   enableAbility:boolean;
   enemyCount?:number;
+  fervor?:number;
+  maxEnergy?:number;
+  instantDamage?:number;
 };
 export const DEFAULT_MECHANIC_SETTINGS:MechanicSettings={
   certifiedBanger:false,certifiedBangerPoints:0,punchline:0,merrymakeBonus:0,
   energyAccumulated:0,skillPointSpent:false,dotTickDamage:0,dotCount:1,
   arcanaStacks:1,epiphany:false,adjacentTargets:0,zoneTriggers:0,
-  enemyCount:1,enableAbility:false
+  enemyCount:1,fervor:0,maxEnergy:0,instantDamage:0,enableAbility:false
 };
 export type MechanicEvent=import('./combatAdapter').ActionPacket;
 export type MechanicSequence={
@@ -74,6 +310,9 @@ export function sanitizeMechanicSettings(value:unknown):MechanicSettings{
   result.merrymakeBonus=clamp(result.merrymakeBonus,-100,1000);
   for(const k of ['dotCount','arcanaStacks','adjacentTargets','zoneTriggers'] as const)result[k]=clamp(Math.round(result[k]),0,100);
   result.enemyCount=typeof v.enemyCount==='number'&&valid(v.enemyCount)?clamp(Math.round(v.enemyCount),1,5):1;
+  result.fervor=typeof v.fervor==='number'&&valid(v.fervor)?clamp(Math.floor(v.fervor),0,30):0;
+  result.maxEnergy=typeof v.maxEnergy==='number'&&valid(v.maxEnergy)?clamp(v.maxEnergy,0,1000):0;
+  result.instantDamage=typeof v.instantDamage==='number'&&valid(v.instantDamage)?clamp(v.instantDamage,0,1e12):0;
   return result;
 }
 function lookupSkillLevel(levels:unknown,id:string,skills:GameData['character_skills']):{level:number;params:number[]}|null{
@@ -112,6 +351,26 @@ export function buildMechanicSequence(input:{
       source:{characterId:template.characterId,formId:template.characterId,abilityId:template.skillId,actionId:template.id,level:skill.level},...other});
   };
   if(!settings.enableAbility){out.notes.push('Activation is off; no damage is applied.');return out;}
+  const indexed=INDEXED_ACTIONS.find(x=>x.id===template.id);
+  if(indexed){
+    const scaling=indexed.kind==='elation'?'none':indexed.scaling??'ATK';
+    const count=indexed.primaryCount===undefined?1:p[indexed.primaryCount];
+    add('Primary / area damage',indexed.kind,p[indexed.index],indexed.element,scaling,count,{usingBanger:false});
+    if(indexed.adjacent!==undefined&&settings.adjacentTargets>0)add('Adjacent damage',indexed.kind,p[indexed.adjacent],indexed.element,scaling,Math.min(2,settings.adjacentTargets),{target:'adjacent'});
+    if(indexed.bounceIndex!==undefined&&indexed.bounceCount!==undefined)add('Random hits (all on inspected target)','elation',p[indexed.bounceIndex],indexed.element,'none',p[indexed.bounceCount],{usingBanger:false});
+    if(indexed.splitIndex!==undefined)add('Final damage share','elation',p[indexed.splitIndex]/(settings.enemyCount??1),indexed.element,'none',1,{usingBanger:false});
+    if(indexed.fervorIndex!==undefined&&(settings.fervor??0)>0)add('Fervor bonus bounces','elation',p[indexed.fervorIndex],indexed.element,'none',settings.fervor??0,{usingBanger:false});
+    if(settings.certifiedBanger&&indexed.talentSkill&&indexed.talentIndex!==undefined){
+      const t=lookupSkillLevel(input.traceLevels,indexed.talentSkill,input.skills);
+      if(t)add('Talent · additional Elation','elation',t.params[indexed.talentIndex],indexed.element,'none',1,{usingBanger:true,source:{characterId:template.characterId,formId:template.characterId,abilityId:indexed.talentSkill,actionId:template.id,level:t.level}});
+      else out.notes.push('Recorded Talent level required for additional Elation.');
+      if(['8009','8010'].includes(template.characterId))out.notes.push('Enter the highest Certified Banger points among allies, not only Trailblazer’s points.');
+    }
+    if(settings.certifiedBanger&&indexed.ownTalent!==undefined)add('Enhanced Basic · additional Elation','elation',p[indexed.ownTalent],indexed.element,'none',1,{usingBanger:true});
+    if(template.characterId==='1503')out.notes.push('Healing, archetype-stat inheritance and Deep Learning charge consumption are not included.');
+    if(template.characterId==='1501'&&template.id==='sparxieEnhanced')out.notes.push('Engagement Farming bonuses and Talent bounces are not included; unmodified enhanced Basic only.');
+    return out;
+  }
   const talent=lookupSkillLevel(input.traceLevels,'150504',input.skills);
   const evTrace=input.majorTraceParams?.['1505101'];
   const extraBounces=evTrace?.[(settings.enemyCount??1)>=3?1:(settings.enemyCount??1)===2?2:3]??0;
@@ -147,13 +406,20 @@ export function buildMechanicSequence(input:{
       break;
     case 'ahaElationSkill':
       add('Elation Skill · area','elation',p[0],'Quantum','none',1,{usingBanger:false});
-      out.notes.push('True damage from total Instant damage is not yet included.');
+      if((settings.instantDamage??0)>0)add('Instant · ally damage tally share','detonation',p[1]/(settings.enemyCount??1),'Quantum','none',1,{preMitigatedInput:settings.instantDamage});
+      else out.notes.push('Enter total non-True ally damage during this Instant to include the True DMG share; no automatic tally assumed.');
       break;
     case 'evanesciaUltimate':
       add('Ultimate · area hit on inspected target','direct',p[0],'Physical','ATK');
       add('Ultimate · random-target hits (all assigned to inspected target)','direct',p[2],'Physical','ATK',Number.isInteger(p[1])?p[1]+extraBounces:NaN);
       out.notes.push('Actual target allocation is random: all random hits land here in this scenario, not a guaranteed outcome.');
-      if(settings.certifiedBanger)out.notes.push('Ultimate Talent Elation requires verified Max Energy floor and is not included in this preview.');
+      if(settings.certifiedBanger){
+        if((settings.maxEnergy??0)>0){
+          const points=Math.max(settings.certifiedBangerPoints,settings.maxEnergy??0);
+          addEvanTalent('Talent · Ultimate area Elation',5,1,{pointsOverride:points});
+          addEvanTalent('Talent · Ultimate random Elation',7,Number.isInteger(p[1])?p[1]+extraBounces:NaN,{pointsOverride:points});
+        }else out.notes.push('Enter actual Max Energy to enable Ultimate Talent Elation; no floor assumed.');
+      }
       break;
     case 'evanesciaFox':
       if(!valid(p[2])||p[2]<=0)out.notes.push('Master Fox trigger threshold unavailable.');

@@ -123,6 +123,7 @@ export type ActionPacket={
   scalingStat:'ATK'|'HP'|'DEF'|'none';target:ActionTarget;
   order?:number;source?:ActionSource;trigger?:Trigger;
   defIgnoreBonus?:number;isFollowUp?:boolean;usingBanger?:boolean;
+  pointsOverride?:number;preMitigatedInput?:number;
 };
 export type ActionDiagnostic={order:number;label:string;status:'invalid'|'unsupported';reason:string};
 export function validateActionPacket(p:ActionPacket):string|null{
@@ -132,6 +133,8 @@ export function validateActionPacket(p:ActionPacket):string|null{
   if(!['Physical','Fire','Ice','Lightning','Wind','Quantum','Imaginary'].includes(p.element))return 'Unknown element.';
   if(!(['direct','dot'].includes(p.kind)?['ATK','HP','DEF'].includes(p.scalingStat):p.scalingStat==='none'))return 'Scaling stat does not match damage family.';
   if(p.defIgnoreBonus!==undefined&&!validAmount(p.defIgnoreBonus))return 'Invalid DEF ignore.';
+  if(p.pointsOverride!==undefined&&(!finite(p.pointsOverride)||p.pointsOverride<0||p.pointsOverride>100000))return 'Invalid Elation points override.';
+  if(p.preMitigatedInput!==undefined&&(p.kind!=='detonation'||!finite(p.preMitigatedInput)||p.preMitigatedInput<0||p.preMitigatedInput>1e12))return 'Invalid pre-mitigated damage input.';
   if(p.order!==undefined&&!boundedInt(p.order,0,100000))return 'Invalid action order.';
   if(p.source&&(!p.source.characterId||!p.source.formId||!p.source.abilityId||!p.source.actionId||!boundedInt(p.source.level,1,100)))return 'Invalid action source.';
   return null;
