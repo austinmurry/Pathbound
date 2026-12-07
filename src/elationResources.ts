@@ -113,7 +113,10 @@ export function controlResources(unit:ResourceUnit,state:ResourceControlState,ev
 /** Explicit shared ledger. No inferred baseline duration or automatic Aha turn. */
 export type BangerGrant={points:number;remainingTurns:number|null};
 export type TeamResourceUnit=ResourceUnit & {control:ResourceControlState;bangerGrants:BangerGrant[]};
-export type TeamResourceState={punchline:number;units:TeamResourceUnit[]};
+export type TeamResourceState={punchline:number;units:TeamResourceUnit[];ascended?:{rank:1|2;ahaUnitId:string;evanesciaProgress:Record<string,number>;evanesciaReady:Record<string,boolean>}};
+export type AscendedResourceContext={rank:1|2;ahaUnitId:string;params:Readonly<Record<string,readonly number[]>>};
+/** Bliss and Party Trick are aliases of the existing balances while ascended, never additive pools. */
+export function readAscendedBalances(state:TeamResourceState){return state.ascended?{bliss:state.punchline,partyTrick:Object.fromEntries(state.units.map(u=>[u.id,u.resources.banger])),highestPartyTrick:Math.max(0,...state.units.map(u=>u.resources.banger))}:null;}
 export type ResourceTalent={characterId:string;params:readonly number[]};
 export type TeamResourceEvent=
  |{kind:'punchlineGain';unitId:string;amount:number}
@@ -123,13 +126,20 @@ export type TeamResourceEvent=
  |{kind:'evanesciaEnergyGain';unitId:string;amount:number;duration:number;maxEnergy:number}
  |{kind:'turnEnded';unitId:string}
  |{kind:'attack';unitId:string}
- |{kind:'ahaActionCompleted';unitId:string};
+ |{kind:'ahaActionCompleted';unitId:string}
+ |{kind:'ascendedStraightFire';unitId:string}
+ |{kind:'ascendedYaoUltimate';unitId:string;maxEnergy:number}
+ |{kind:'ascendedEvanesciaUltimate';unitId:string}
+ |{kind:'ascendedInstantRefund';unitId:string;consumed:number};
 export type TeamResourceResult={state:TeamResourceState;actions:ResourceActionRequest[];signals:ResourceSignal[];buffs:{unitId:string;stat:'CRIT DMG';value:number;turns:number}[];warnings:string[]};
-export function advanceTeamResources(input:TeamResourceState,event:TeamResourceEvent,talents:Readonly<Record<string,ResourceTalent>>):TeamResourceResult{
- const state:TeamResourceState={punchline:input.punchline,units:input.units.map(u=>({...u,resources:{...u.resources},control:{...u.control},bangerGrants:u.bangerGrants.map(g=>({...g}))}))};
+export function advanceTeamResources(input:TeamResourceState,event:TeamResourceEvent,talents:Readonly<Record<string,ResourceTalent>>,ascended?:AscendedResourceContext):TeamResourceResult{
+ const state:TeamResourceState={...(input.ascended?{ascended:{...input.ascended,evanesciaProgress:{...input.ascended.evanesciaProgress},evanesciaReady:{...input.ascended.evanesciaReady}}}:{}),punchline:input.punchline,units:input.units.map(u=>({...u,resources:{...u.resources},control:{...u.control},bangerGrants:u.bangerGrants.map(g=>({...g}))}))};
  const result:TeamResourceResult={state,actions:[],signals:[],buffs:[],warnings:[]};
  const warn=(message:string)=>{result.warnings.push(message);return result;};
  if(!valid(state.punchline)||new Set(state.units.map(u=>u.id)).size!==state.units.length||state.units.some(u=>!Object.values(u.resources).every(valid)||u.bangerGrants.some(g=>!valid(g.points)||(g.remainingTurns!==null&&(!Number.isInteger(g.remainingTurns)||g.remainingTurns<1)))||Math.abs(u.bangerGrants.reduce((n,g)=>n+g.points,0)-u.resources.banger)>1e-6))return warn('Invalid team resource ledger or untracked starting Banger.');
+ if(state.ascended&&(!ascended||ascended.rank!==state.ascended.rank||ascended.ahaUnitId!==state.ascended.ahaUnitId||!state.units.some(u=>u.id===ascended.ahaUnitId&&u.characterId==='1511')))return warn('Active Ascended Path requires matching Aha context.');
+ const ap=(id:string)=>state.ascended?ascended?.params[id]:undefined;
+ const beforeBanger=Object.fromEntries(state.units.map(u=>[u.id,u.resources.banger]));
  const unit='unitId' in event?state.units.find(u=>u.id===event.unitId):undefined;
  if('unitId' in event&&!unit)return warn('Unknown owned unit.');
  const params=(u:TeamResourceUnit)=>talents[u.id]?.characterId===u.characterId?talents[u.id].params:undefined;
@@ -153,7 +163,7 @@ export function advanceTeamResources(input:TeamResourceState,event:TeamResourceE
   const previous=state.punchline;state.punchline+=amount;
   if(source.characterId==='1506'&&amount>0){
    const p=params(source);
-   if(p&&[p[0],p[1]].every(valid))update(source,{kind:'silverWolfPunchline',unitId:source.id,amount,cap:p[0]+p[1],threshold:p[0]});
+   if(p&&[p[0],p[1]].every(valid))update(source,{kind:'silverWolfPunchline',unitId:source.id,amount,cap:p[0]+(ap('1506')?.[0]??p[1]),threshold:p[0]});
    else result.warnings.push('Silver Wolf Talent unavailable.');
   }
   for(const aha of state.units.filter(u=>u.characterId==='1511')){
@@ -193,7 +203,7 @@ export function advanceTeamResources(input:TeamResourceState,event:TeamResourceE
    let amount=event.amount,duration=event.duration;
    if(u.characterId==='1503'){
     if(!p||!valid(p[2]))return warn('Pearl Banger cap unavailable.');
-    amount=Math.min(amount,Math.max(0,p[2]-u.resources.banger));duration=null;
+    amount=Math.min(amount,Math.max(0,(ap('1503')?.[0]??p[2])-u.resources.banger));duration=null;
    }
    if(u.characterId==='1513'&&duration!==null)duration+=1;
    if(u.resources.banger+amount>100000)return warn('Banger limit exceeded.');
@@ -211,9 +221,38 @@ export function advanceTeamResources(input:TeamResourceState,event:TeamResourceE
     gain(w,p[5]);
    }
    break;
+  case 'ascendedStraightFire':{
+   const u=unit!,p=ap('1501');if(u.characterId!=='1501'||!p||![p[1],p[2],p[3]].every(valid)||p[1]<=0)return warn('Ascended Straight Fire unavailable.');
+   gain(u,Math.min(p[3],Math.floor(u.resources.banger/p[1])*p[2]));break;
+  }
+  case 'ascendedYaoUltimate':{
+   const u=unit!,p=ap('1502');if(u.characterId!=='1502'||!p||![p[1],p[3],event.maxEnergy].every(valid)||event.maxEnergy<=0||state.punchline+p[3]>100000)return warn('Ascended Yao Ultimate unavailable.');
+   u.resources.energy=Math.min(event.maxEnergy,u.resources.energy+p[1]);gain(u,p[3]);break;
+  }
+  case 'ascendedEvanesciaUltimate':{
+   if(unit!.characterId!=='1505'||!state.ascended)return warn('Ascended Evanescia Ultimate unavailable.');
+   state.ascended.evanesciaReady[unit!.id]=false;break;
+  }
+  case 'ascendedInstantRefund':{
+   const p=ap('1511');if(unit!.id!==state.ascended?.ahaUnitId||!p||!valid(p[0])||p[0]>1||!valid(event.consumed))return warn('Ascended Instant refund unavailable.');
+   gain(unit!,event.consumed*p[0]);break;
+  }
   case 'ahaActionCompleted':{
    const u=unit!,p=params(u);if(u.characterId!=='1511'||!p||![p[6],p[7],p[10]].every(valid))return warn('Aha action or Talent unavailable.');
    update(u,{kind:'ahaWishpower',unitId:u.id,amount:p[6],cap:p[7]+p[10],threshold:p[7]});break;
+  }
+ }
+ if(state.ascended)for(const u of state.units){
+  const gained=Math.max(0,u.resources.banger-beforeBanger[u.id]);if(gained===0)continue;
+  if(u.characterId==='1505'){
+   const p=ap('1505');if(!p||!valid(p[3])||p[3]<=0){result.warnings.push('Ascended Evanescia threshold unavailable.');continue;}
+   const progress=(state.ascended.evanesciaProgress[u.id]??0)+gained;
+   if(progress>=p[3])state.ascended.evanesciaReady[u.id]=true;
+   state.ascended.evanesciaProgress[u.id]=progress%p[3];
+  }
+  if(u.characterId==='1506'){
+   const p=ap('1506'),t=params(u);if(!p||!t||![p[0],p[1],t[0]].every(valid)||t[0]<=0){result.warnings.push('Ascended Silver Wolf MMR parameters unavailable.');continue;}
+   update(u,{kind:'silverWolfPunchline',unitId:u.id,amount:gained*p[1],cap:t[0]+p[0],threshold:t[0]});
   }
  }
  return result;

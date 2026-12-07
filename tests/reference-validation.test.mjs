@@ -527,3 +527,36 @@ test('Ascended Trailblazer Aha sequence uses highest Party Trick, enhanced multi
  assert.equal(share.preMitigatedInput,30000);assert.ok(Math.abs(share.coefficient-20/3)<.01);
  assert.ok(!buildMechanicSequence({...args,settings:{...settings,tbTotalDamage:undefined}}).events.some(e=>e.preMitigatedInput!==undefined));
 });
+
+test('Ascended resource balances alias existing ledger and rank-specific generation is isolated',async()=>{
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE,advanceTeamResources,readAscendedBalances}=await import(url('elationResources'));
+ const make=(id,characterId,banger=0)=>({id,characterId,resources:{...EMPTY_RESOURCES,banger},control:{...EMPTY_CONTROL_STATE},bangerGrants:banger?[{points:banger,remainingTurns:null}]:[]});
+ const initial={punchline:0,units:[make('a','1511'),make('s','1501',100),make('y','1502'),make('p','1503'),make('sw','1506')],ascended:{rank:2,ahaUnitId:'a',evanesciaProgress:{},evanesciaReady:{}}};
+ const talents={a:{characterId:'1511',params:[1,40,1,0,20,8,1,8,.4,3,10]},p:{characterId:'1503',params:[.5,.6,50,.3,200]},sw:{characterId:'1506',params:[60,240,.4,.004,3,.008]}};
+ const context={rank:2,ahaUnitId:'a',params:{'1501':[.2,10,1,12,1.2],'1502':[.4,30,0,10],'1503':[75,.2,.2],'1506':[999,.4,.4],'1511':[.1,.6,.2]}};
+ let state=initial;
+ const step=event=>{const r=advanceTeamResources(state,event,talents,context);assert.deepEqual(r.warnings,[]);state=r.state;return r;};
+ step({kind:'ascendedStraightFire',unitId:'s'});assert.equal(state.punchline,10);
+ step({kind:'ascendedYaoUltimate',unitId:'y',maxEnergy:120});assert.equal(state.units[2].resources.energy,30);assert.equal(state.punchline,20);
+ step({kind:'bangerGrant',unitId:'p',amount:100,duration:1});assert.equal(state.units[3].resources.banger,75);
+ step({kind:'bangerGrant',unitId:'sw',amount:200,duration:2});assert.equal(state.units[4].resources.mmr,80);
+ step({kind:'punchlineSpend',amount:10});step({kind:'ascendedInstantRefund',unitId:'a',consumed:10});
+ assert.deepEqual(readAscendedBalances(state),{bliss:11,partyTrick:{a:0,s:100,y:0,p:75,sw:200},highestPartyTrick:200});
+ assert.equal(initial.punchline,0);assert.equal(initial.units[4].resources.mmr,0);
+ assert.ok(advanceTeamResources(state,{kind:'punchlineSpend',amount:1},talents).warnings.length);
+});
+test('Evanescia cumulative Party Trick threshold arms one nonstacking Ultimate enhancement',async()=>{
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE,advanceTeamResources}=await import(url('elationResources'));
+ const initial={punchline:0,units:[{id:'a',characterId:'1511',resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]},{id:'e',characterId:'1505',resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]}],ascended:{rank:1,ahaUnitId:'a',evanesciaProgress:{},evanesciaReady:{}}};
+ const talents={e:{characterId:'1505',params:[1,.25,240,10,.2,.24,.16,.28]}};
+ const context={rank:1,ahaUnitId:'a',params:{'1505':[.75,.1,60,480]}};
+ const gain=amount=>({kind:'bangerGrant',unitId:'e',amount,duration:2,maxEnergy:240});
+ let state=advanceTeamResources(initial,gain(479),talents,context).state;
+ assert.equal(state.ascended.evanesciaProgress.e,479);assert.equal(state.ascended.evanesciaReady.e,undefined);
+ state=advanceTeamResources(state,gain(1),talents,context).state;
+ assert.equal(state.ascended.evanesciaReady.e,true);assert.equal(state.ascended.evanesciaProgress.e,0);
+ state=advanceTeamResources(state,gain(480),talents,context).state;
+ assert.equal(state.ascended.evanesciaReady.e,true);
+ state=advanceTeamResources(state,{kind:'ascendedEvanesciaUltimate',unitId:'e'},talents,context).state;
+ assert.equal(state.ascended.evanesciaReady.e,false);assert.deepEqual(initial.ascended.evanesciaProgress,{});
+});

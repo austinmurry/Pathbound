@@ -1,13 +1,13 @@
 /** Bridge the explicit resource ledger to the shared effect replay.
  * No automatic action scheduling; caller chooses order of resource and hit boundaries.
  */
-import {advanceTeamResources,type TeamResourceState,type TeamResourceEvent,type ResourceTalent,type ResourceActionRequest,type ResourceSignal} from './elationResources';
+import {advanceTeamResources,type TeamResourceState,type TeamResourceEvent,type ResourceTalent,type ResourceActionRequest,type ResourceSignal,type AscendedResourceContext} from './elationResources';
 import {replayActionEffects,type ReplayStep,type ActiveEffect,type EffectDefinition,validateActionPacket} from './combatAdapter';
 import {evaluateLootSequence,type LootAttempt,type LootRow} from './lootSequence';
 export type ResourceDispatchProfile={characterId:string;enemyId:string;maxEnergy?:number;bangerDuration?:number};
 export type ResourceDispatchOptions={profiles:Readonly<Record<string,ResourceDispatchProfile>>;buildAction:(request:ResourceActionRequest,state:TeamResourceState)=>readonly import('./combatAdapter').ActionPacket[];maxActions?:number};
 export type ResourceReplayStep=ReplayStep|{kind:'resource';event:TeamResourceEvent}|{kind:'loot';unitId:string;params:readonly number[];attempt:LootAttempt;enemyCount:number;skillPointCap:number;startingSkillPoints:number;startingChance:number;resetChance?:boolean};
-export function replayResourceEffects(initial:TeamResourceState,steps:readonly ResourceReplayStep[],talents:Readonly<Record<string,ResourceTalent>>,initialEffects:readonly ActiveEffect[]=[],dispatch?:ResourceDispatchOptions){
+export function replayResourceEffects(initial:TeamResourceState,steps:readonly ResourceReplayStep[],talents:Readonly<Record<string,ResourceTalent>>,initialEffects:readonly ActiveEffect[]=[],dispatch?:ResourceDispatchOptions,ascended?:AscendedResourceContext){
  let state=initial;
  const timeline:ReplayStep[]=[],warnings:string[]=[],requests:{step:number;action:ResourceActionRequest}[]=[],signals:{step:number;signal:ResourceSignal}[]=[];
  const lootRows:{step:number;unitId:string;row:LootRow;skillPoints:number;chance:number}[]=[];
@@ -18,7 +18,7 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
  const dispatchEnabled=!!dispatch&&Number.isInteger(limit)&&limit>=1&&limit<=100;
  if(dispatch&&!dispatchEnabled)warnings.push('Invalid automatic action budget; requests retained without execution.');
  const process=(event:TeamResourceEvent,index:number)=>{
-  const result=advanceTeamResources(state,event,talents);
+  const result=advanceTeamResources(state,event,talents,ascended);
   state=result.state;
   warnings.push(...result.warnings);
   for(const action of result.actions){const entry={step:index,action};requests.push(entry);pending.push(entry);}
