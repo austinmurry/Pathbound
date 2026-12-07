@@ -120,6 +120,7 @@ export type TeamResourceEvent=
  |{kind:'punchlineSpend';amount:number}
  |{kind:'fixedPunchlineAction';points:number}
  |{kind:'bangerGrant';unitId:string;amount:number;duration:number|null;maxEnergy?:number}
+ |{kind:'evanesciaEnergyGain';unitId:string;amount:number;duration:number;maxEnergy:number}
  |{kind:'turnEnded';unitId:string}
  |{kind:'attack';unitId:string}
  |{kind:'ahaActionCompleted';unitId:string};
@@ -176,6 +177,15 @@ export function advanceTeamResources(input:TeamResourceState,event:TeamResourceE
    unit!.resources.banger=unit!.bangerGrants.reduce((n,g)=>n+g.points,0);
    if(unit!.characterId==='1511')unit!.control.ahaThresholdUsed=false;
    break;
+  case 'evanesciaEnergyGain':{
+   const u=unit!,p=params(u);
+   if(u.characterId!=='1505'||!p||!valid(p[2])||p[2]<=0||!valid(event.amount)||!valid(event.maxEnergy)||event.maxEnergy<=0||!Number.isInteger(event.duration)||event.duration<1||event.duration>100)return warn('Energy gain parameters unavailable or invalid.');
+   const before=u.resources.banger;
+   update(u,{kind:'evanesciaEnergy',unitId:u.id,amount:event.amount,maxEnergy:event.maxEnergy,threshold:p[2],exchangeCap:100});
+   const delta=u.resources.banger-before;
+   if(delta>0)u.bangerGrants.push({points:delta,remainingTurns:event.duration});
+   break;
+  }
   case 'bangerGrant':{
    const u=unit!,p=params(u);
    if(!valid(event.amount)||(event.duration!==null&&(!Number.isInteger(event.duration)||event.duration<1||event.duration>100)))return warn('Invalid Banger grant or duration.');
@@ -187,7 +197,7 @@ export function advanceTeamResources(input:TeamResourceState,event:TeamResourceE
    if(u.characterId==='1513'&&duration!==null)duration+=1;
    if(u.resources.banger+amount>100000)return warn('Banger limit exceeded.');
    if(u.characterId==='1505'){
-    if(!p||!valid(p[2])||event.maxEnergy===undefined||!valid(event.maxEnergy))return warn('Evanescia Talent or actual Max Energy unavailable.');
+    if(!p||!valid(p[2])||p[2]<=0||event.maxEnergy===undefined||!valid(event.maxEnergy)||event.maxEnergy<=0)return warn('Evanescia Talent or actual Max Energy unavailable.');
     update(u,{kind:'evanesciaBanger',unitId:u.id,amount,maxEnergy:event.maxEnergy,threshold:p[2],exchangeCap:100});
    }else u.resources.banger+=amount;
    if(amount>0)u.bangerGrants.push({points:amount,remainingTurns:duration});

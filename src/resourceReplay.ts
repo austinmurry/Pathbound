@@ -2,29 +2,56 @@
  * No automatic action scheduling; caller chooses order of resource and hit boundaries.
  */
 import {advanceTeamResources,type TeamResourceState,type TeamResourceEvent,type ResourceTalent,type ResourceActionRequest,type ResourceSignal} from './elationResources';
-import {replayActionEffects,type ReplayStep,type ActiveEffect,type EffectDefinition} from './combatAdapter';
+import {replayActionEffects,type ReplayStep,type ActiveEffect,type EffectDefinition,validateActionPacket} from './combatAdapter';
+export type ResourceDispatchProfile={characterId:string;enemyId:string;maxEnergy?:number;bangerDuration?:number};
+export type ResourceDispatchOptions={profiles:Readonly<Record<string,ResourceDispatchProfile>>;buildAction:(request:ResourceActionRequest,state:TeamResourceState)=>readonly import('./combatAdapter').ActionPacket[];maxActions?:number};
 export type ResourceReplayStep=ReplayStep|{kind:'resource';event:TeamResourceEvent};
-export function replayResourceEffects(initial:TeamResourceState,steps:readonly ResourceReplayStep[],talents:Readonly<Record<string,ResourceTalent>>,initialEffects:readonly ActiveEffect[]=[]){
+export function replayResourceEffects(initial:TeamResourceState,steps:readonly ResourceReplayStep[],talents:Readonly<Record<string,ResourceTalent>>,initialEffects:readonly ActiveEffect[]=[],dispatch?:ResourceDispatchOptions){
  let state=initial;
  const timeline:ReplayStep[]=[],warnings:string[]=[],requests:{step:number;action:ResourceActionRequest}[]=[],signals:{step:number;signal:ResourceSignal}[]=[];
- for(const [index,step] of steps.entries()){
-  if(step.kind!=='resource'){
-   // Team owner turn-end must use the resource boundary to keep both clocks aligned.
-   if(step.kind==='turn'&&step.event==='turn_end'&&state.units.some(u=>u.id===step.unitId)){warnings.push('Use resource turnEnded for allied turn-end boundaries.');continue;}
-   timeline.push(step);continue;
-  }
-  const result=advanceTeamResources(state,step.event,talents);
+ const executed:{step:number;action:ResourceActionRequest}[]=[];
+ const pending:{step:number;action:ResourceActionRequest}[]=[];
+ const limit=dispatch?.maxActions??32;
+ const dispatchEnabled=!!dispatch&&Number.isInteger(limit)&&limit>=1&&limit<=100;
+ if(dispatch&&!dispatchEnabled)warnings.push('Invalid automatic action budget; requests retained without execution.');
+ const process=(event:TeamResourceEvent,index:number)=>{
+  const result=advanceTeamResources(state,event,talents);
   state=result.state;
   warnings.push(...result.warnings);
-  for(const action of result.actions)requests.push({step:index,action});
+  for(const action of result.actions){const entry={step:index,action};requests.push(entry);pending.push(entry);}
   for(const signal of result.signals)signals.push({step:index,signal});
-  if(step.event.kind==='turnEnded'&&!result.warnings.length)timeline.push({kind:'turn',event:'turn_end',unitId:step.event.unitId});
+  if(event.kind==='turnEnded'&&!result.warnings.length)timeline.push({kind:'turn',event:'turn_end',unitId:event.unitId});
   for(const buff of result.buffs){
    if(!state.units.some(u=>u.id===buff.unitId&&u.characterId==='1511')||!Number.isFinite(buff.value)||buff.value<0||!Number.isInteger(buff.turns)||buff.turns<1||buff.turns>1000){warnings.push('Invalid Aha buff request excluded.');continue;}
    const definition:EffectDefinition={id:'151104:punchline-crit',label:'Aha Talent · Punchline CRIT DMG',source:{kind:'character',id:'1511',characterId:'1511',abilityId:'151104'},trigger:'status_applied',recipient:'allies',channel:{kind:'stat',stat:'CRIT DMG'},formula:{kind:'constant',value:buff.value},validation:'verified',stacking:{max:1,mode:'replace',refresh:'reset'},lifetime:{kind:'turns',count:buff.turns,clock:'recipient',boundary:'turn_end'},sampling:'snapshot',order:0};
    for(const target of state.units)timeline.push({kind:'activate',definition,input:{sourceUnitId:buff.unitId,sourceCharacterId:'1511',targetUnitId:target.id,targetSide:'ally',event:'status_applied'}});
   }
+ };
+ for(const [index,step] of steps.entries()){
+  if(step.kind!=='resource'){
+   if(step.kind==='turn'&&step.event==='turn_end'&&state.units.some(u=>u.id===step.unitId)){warnings.push('Use resource turnEnded for allied turn-end boundaries.');continue;}
+   timeline.push(step);continue;
+  }
+  process(step.event,index);
+  if(!dispatchEnabled||!dispatch){pending.length=0;continue;}
+  while(pending.length){
+   if(executed.length>=limit){warnings.push('Automatic action budget reached; remaining requests were not executed.');pending.length=0;break;}
+   const entry=pending.shift()!;
+   const action=entry.action,unit=state.units.find(u=>u.id===action.unitId),profile=dispatch.profiles[action.unitId];
+   const expected=action.mechanicId==='evanesciaFox'?'1505':action.mechanicId==='waveflairFervor'?'1513':null;
+   if(!unit||!profile||!expected||unit.characterId!==expected||profile.characterId!==expected||!profile.enemyId){warnings.push('Missing or mismatched automatic action profile: '+action.unitId);continue;}
+   const p=talents[unit.id]?.characterId===expected?talents[unit.id].params:undefined;
+   if(expected==='1505'&&(!p||!Number.isFinite(p[3])||p[3]<0||!Number.isFinite(profile.maxEnergy)||profile.maxEnergy!<=0||!Number.isInteger(profile.bangerDuration)||profile.bangerDuration!<1||profile.bangerDuration!>100)){warnings.push('Master Fox Energy regeneration requires recorded Talent, Max Energy and Banger duration.');continue;}
+   const packets=dispatch.buildAction(action,state);
+   if(!packets.length||packets.some(packet=>validateActionPacket(packet)||packet.source?.characterId!==expected||packet.source.actionId!==action.mechanicId||packet.target!=='inspected')){warnings.push('Automatic action packet unavailable or invalid: '+action.mechanicId);continue;}
+   for(const packet of packets)timeline.push({kind:'hit',packet:{...packet,attackerUnitId:unit.id,...(packet.kind==='elation'?{pointsOverride:packet.pointsOverride??(packet.usingBanger?action.certifiedBangerPoints:state.punchline)}:{})},attackerId:unit.id,enemyId:profile.enemyId});
+   executed.push(entry);
+   if(expected==='1505')process({kind:'evanesciaEnergyGain',unitId:unit.id,amount:p![3],maxEnergy:profile.maxEnergy!,duration:profile.bangerDuration!},index);
+   // Fox is explicitly a follow-up attack; Waveflair's normal Elation skill
+   // is not assumed to count as an attack for further Talent triggers.
+   if(expected==='1505')process({kind:'attack',unitId:unit.id},index);
+  }
  }
  const replay=replayActionEffects(timeline,initialEffects);
- return {state,timeline,requests,signals,warnings:[...warnings,...replay.diagnostics],replay};
+ return {state,timeline,requests,executed,signals,warnings:[...warnings,...replay.diagnostics],replay};
 }

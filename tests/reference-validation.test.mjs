@@ -396,3 +396,34 @@ test('resource replay refreshes existing Aha buff instead of stacking and reject
  assert.equal(result.replay.active.length,1);assert.equal(result.replay.active[0].remaining,3);assert.equal(result.replay.active[0].snapshot,40);
  assert.equal(result.warnings.length,1);
 });
+
+test('bounded resource dispatch executes Fox then Waveflair, grants Fox Energy once, and activates Aha buff before later hits',async()=>{
+ const resources=url('elationResources');
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter}));
+ const make=(id,characterId,values={})=>({id,characterId,resources:{...EMPTY_RESOURCES,...values},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]});
+ const initial={punchline:39,units:[make('e','1505',{accumulatedEnergy:230}),make('w','1513',{fervor:9}),make('a','1511',{wishpower:7})]};
+ const talents={e:{characterId:'1505',params:[1,.25,240,10,.2,.24,.16,.28]},w:{characterId:'1513',params:[10,.4,.72,30,20,1,1]},a:{characterId:'1511',params:[1,40,1,0,20,8,1,8,.4,3,10]}};
+ const steps=[{kind:'resource',event:{kind:'evanesciaEnergyGain',unitId:'e',amount:10,maxEnergy:240,duration:2}}];
+ const options={profiles:{e:{characterId:'1505',enemyId:'enemy',maxEnergy:240,bangerDuration:2},w:{characterId:'1513',enemyId:'enemy'}},buildAction:(request)=>{
+  const characterId=request.unitId==='e'?'1505':'1513';
+  return [{label:request.mechanicId,kind:'elation',coefficient:100,count:1,element:'Physical',scalingStat:'none',target:'inspected',usingBanger:request.unitId==='e',pointsOverride:request.fixedPunchline,source:{characterId,formId:characterId,abilityId:characterId==='1505'?'150504':'151320',actionId:request.mechanicId,level:10}}];
+ }};
+ const result=replayResourceEffects(initial,steps,talents,[],options);
+ assert.deepEqual(result.warnings,[]);
+ assert.deepEqual(result.executed.map(x=>x.action.mechanicId),['evanesciaFox','waveflairFervor']);
+ assert.equal(result.state.units[0].resources.energy,20);
+ assert.equal(result.state.units[0].resources.accumulatedEnergy,10);
+ assert.equal(result.state.units[0].resources.banger,20);
+ assert.equal(result.state.units[0].bangerGrants.length,2);
+ assert.equal(result.state.punchline,40);
+ assert.equal(result.replay.hits[0].packet.pointsOverride,10);
+ assert.equal(result.replay.hits[1].packet.pointsOverride,20);
+ assert.deepEqual(result.replay.hits[0].effects,[]);
+ assert.equal(result.replay.hits[1].effects[0].value,40);
+ const limited=replayResourceEffects(initial,steps,talents,[],{...options,maxActions:1});
+ assert.equal(limited.executed.length,1);assert.equal(limited.requests.length,2);assert.ok(limited.warnings.some(w=>w.includes('budget')));
+ const missing=replayResourceEffects(initial,steps,talents,[],{...options,profiles:{}});
+ assert.equal(missing.executed.length,0);assert.equal(missing.state.units[0].resources.energy,10);
+ assert.equal(initial.units[0].resources.accumulatedEnergy,230);
+});
