@@ -42,7 +42,7 @@ export default function MechanicsPanel(props:Props){
     const actionEffects=typeof vulnerability==='number'&&Number.isFinite(vulnerability)?[...effects,{kind:'vulnerability' as const,value:vulnerability*100,source:'Woe’s Whisper',target:'enemy' as const}]:effects;
     return evaluateMechanicSequence({sequence,stats,enemy,settings,effects:actionEffects,additionalElation});
   },[sequence,stats,enemy,settings,effects,additionalElation,chosen,skills,traceLevels]);
-  const usesBanger=['ahaUltimate','ahaBasic','ahaSkill','evanesciaUltimate','evanesciaElation','evanesciaSkill','evanesciaFox','yaoGreatBoon','pearlNight','sw999Basic','sw999Skill','waveflairSkill','waveflairUltimate','tb8009Skill','tb8010Skill'].includes(chosen);
+  const usesBanger=['ahaUltimate','ahaBasic','ahaSkill','evanesciaUltimate','evanesciaElation','evanesciaSkill','evanesciaFox','yaoGreatBoon','pearlNight','sw999Basic','sw999Skill','waveflairSkill','waveflairUltimate','tb8009Skill','tb8010Skill','sparxieEnhanced','sparxieUltimate'].includes(chosen);
   const hasElation=usesBanger||chosen.endsWith('ElationSkill')||['sw999EnhancedElation','waveflairEnhancedElation'].includes(chosen);
   const elationMultiplier=punchlineMultiplier(usesBanger?settings.certifiedBangerPoints:settings.punchline);
   return <section className="studio-mechanic-engine">
@@ -68,6 +68,9 @@ export default function MechanicsPanel(props:Props){
           <input type="checkbox" checked={settings.certifiedBanger} onChange={e=>set('certifiedBanger',e.target.checked)}/>
           Certified Banger active
         </label>}
+        {['yaoGreatBoon','ahaSkill'].includes(chosen)&&<label>Triggering ally / Emanator element<select value={settings.allyElement??''} onChange={e=>set('allyElement',(e.target.value||undefined) as MechanicSettings['allyElement'])}><option value="">Unspecified</option>{['Physical','Fire','Ice','Lightning','Wind','Quantum','Imaginary'].map(x=><option key={x}>{x}</option>)}</select></label>}
+        {chosen==='yaoGreatBoon'&&<>{(['allyElation','allyCritRate','allyCritDamage'] as const).map((k,i)=><label key={k}>{['Ally Elation (%)','Ally CRIT Rate (%)','Ally CRIT DMG (%)'][i]}<input type="number" min="0" placeholder="Use Yao Guang" value={settings[k]??''} onChange={e=>set(k,e.target.value===''?undefined:Number(e.target.value))}/></label>)}</>}
+        {chosen==='sparxieEnhanced'&&<label>Engagement Farming instances<input type="number" min="0" max="20" value={settings.farming??0} onChange={e=>set('farming',Number(e.target.value))}/></label>}
         {chosen==='yaoGreatBoon'&&<label className="studio-damage-broken">
           <input type="checkbox" checked={settings.skillPointSpent} onChange={e=>set('skillPointSpent',e.target.checked)}/>
           Triggering ally attack consumed Skill Points

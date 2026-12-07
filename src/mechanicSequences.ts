@@ -7,7 +7,7 @@
 import type {GameData} from './hsrStats';
 import type {DamageScenario} from './damagePreview';
 import type {Trigger} from './combatAdapter';
-export type MechanicId=
+export type MechanicId='sparxieUltimate'|
   'evanesciaUltimate'|'evanesciaFox'|'evanesciaElation'|
   'ahaUltimate'|'yaoGreatBoon'|'kafkaSkill'|'kafkaUltimate'|
   'blackSwanArcana'|'hysilensZone'|'evanesciaBasic'|'evanesciaSkill'|'evanesciaElationSkill'|'yaoBasic'|'yaoElationSkill'|'ahaBasic'|'ahaSkill'|'ahaElationSkill'|"sparxieBasic"|"sparxieEnhanced"|"sparxieElationSkill"|"pearlBasic"|"pearlWave"|"pearlNight"|"sw999Basic"|"sw999Skill"|"sw999EnhancedElation"|"waveflairBasic"|"waveflairSkill"|"waveflairUltimate"|"waveflairElationSkill"|"waveflairEnhancedElation"|"tb8009Basic"|"tb8009Skill"|"tb8009ElationSkill"|"tb8010Basic"|"tb8010Skill"|"tb8010ElationSkill";
@@ -249,6 +249,7 @@ const INDEXED_ACTIONS:readonly IndexedAction[]=[
 ];
 export const MECHANIC_TEMPLATES:readonly MechanicTemplate[]=[
   ...INDEXED_ACTIONS,
+  {id:'sparxieUltimate',characterId:'1501',skillId:'150103',title:'Sparxie · Ultimate',description:'ATK scaling includes current Elation; optional Talent damage.'},
   {"id":"evanesciaBasic","characterId":"1505","title":"Evanescia · Basic ATK","skillId":"150501","description":"Single ordinary Physical hit."},
   {"id":"evanesciaSkill","characterId":"1505","title":"Evanescia · Skill blast","skillId":"150502","description":"Primary and adjacent Physical hits; optional recorded Talent Elation."},
   {"id":"evanesciaElationSkill","characterId":"1505","title":"Evanescia · Elation Skill","skillId":"150520","description":"Area Elation using team Punchline."},
@@ -268,6 +269,7 @@ export const MECHANIC_TEMPLATES:readonly MechanicTemplate[]=[
   {id:'hysilensZone',characterId:'1410',title:'Hysilens · Ultimate Zone DoT triggers',skillId:'141003',description:'One Physical DoT proc per eligible Zone trigger; limited by the skill trigger cap.'}
 ];
 export type MechanicSettings={
+  farming?:number;allyElement?:MechanicEvent['element'];allyElation?:number;allyCritRate?:number;allyCritDamage?:number;hiddenMMR?:number;foxVulnerability?:boolean;
   certifiedBanger:boolean;
   certifiedBangerPoints:number;
   punchline:number;
@@ -313,6 +315,11 @@ export function sanitizeMechanicSettings(value:unknown):MechanicSettings{
   result.fervor=typeof v.fervor==='number'&&valid(v.fervor)?clamp(Math.floor(v.fervor),0,30):0;
   result.maxEnergy=typeof v.maxEnergy==='number'&&valid(v.maxEnergy)?clamp(v.maxEnergy,0,1000):0;
   result.instantDamage=typeof v.instantDamage==='number'&&valid(v.instantDamage)?clamp(v.instantDamage,0,1e12):0;
+  result.farming=typeof v.farming==='number'&&valid(v.farming)?clamp(Math.floor(v.farming),0,20):0;
+  result.hiddenMMR=typeof v.hiddenMMR==='number'&&valid(v.hiddenMMR)?clamp(v.hiddenMMR,0,300):0;
+  result.foxVulnerability=v.foxVulnerability===true;
+  if(['Physical','Fire','Ice','Lightning','Wind','Quantum','Imaginary'].includes(String(v.allyElement)))result.allyElement=v.allyElement as MechanicEvent['element'];
+  for(const k of ['allyElation','allyCritRate','allyCritDamage'] as const)if(typeof v[k]==='number'&&valid(v[k] as number))result[k]=clamp(v[k] as number,0,k==='allyCritRate'?100:10000);
   return result;
 }
 function lookupSkillLevel(levels:unknown,id:string,skills:GameData['character_skills']):{level:number;params:number[]}|null{
@@ -355,8 +362,11 @@ export function buildMechanicSequence(input:{
   if(indexed){
     const scaling=indexed.kind==='elation'?'none':indexed.scaling??'ATK';
     const count=indexed.primaryCount===undefined?1:p[indexed.primaryCount];
-    add('Primary / area damage',indexed.kind,p[indexed.index],indexed.element,scaling,count,{usingBanger:false});
-    if(indexed.adjacent!==undefined&&settings.adjacentTargets>0)add('Adjacent damage',indexed.kind,p[indexed.adjacent],indexed.element,scaling,Math.min(2,settings.adjacentTargets),{target:'adjacent'});
+    const farm=template.id==='sparxieEnhanced'?lookupSkillLevel(input.traceLevels,'150109',input.skills):null;
+    const farming=template.id==='sparxieEnhanced'?(settings.farming??0):0;
+    const farmBonus=(i:number)=>farming===0?0:farm&&valid(farm.params[i])?farming*farm.params[i]:NaN;
+    add('Primary / area damage',indexed.kind,p[indexed.index]+farmBonus(3),indexed.element,scaling,count,{usingBanger:false});
+    if(indexed.adjacent!==undefined&&settings.adjacentTargets>0)add('Adjacent damage',indexed.kind,p[indexed.adjacent]+farmBonus(4),indexed.element,scaling,Math.min(2,settings.adjacentTargets),{target:'adjacent'});
     if(indexed.bounceIndex!==undefined&&indexed.bounceCount!==undefined)add('Random hits (all on inspected target)','elation',p[indexed.bounceIndex],indexed.element,'none',p[indexed.bounceCount],{usingBanger:false});
     if(indexed.splitIndex!==undefined)add('Final damage share','elation',p[indexed.splitIndex]/(settings.enemyCount??1),indexed.element,'none',1,{usingBanger:false});
     if(indexed.fervorIndex!==undefined&&(settings.fervor??0)>0)add('Fervor bonus bounces','elation',p[indexed.fervorIndex],indexed.element,'none',settings.fervor??0,{usingBanger:false});
@@ -368,7 +378,16 @@ export function buildMechanicSequence(input:{
     }
     if(settings.certifiedBanger&&indexed.ownTalent!==undefined)add('Enhanced Basic · additional Elation','elation',p[indexed.ownTalent],indexed.element,'none',1,{usingBanger:true});
     if(template.characterId==='1503')out.notes.push('Healing, archetype-stat inheritance and Deep Learning charge consumption are not included.');
-    if(template.characterId==='1501'&&template.id==='sparxieEnhanced')out.notes.push('Engagement Farming bonuses and Talent bounces are not included; unmodified enhanced Basic only.');
+    if(template.id==='sparxieEnhanced'){
+      if(farming&&!farm)out.notes.push('Record Engagement Farming skill level; boosted direct damage unavailable.');
+      const t=lookupSkillLevel(input.traceLevels,'150104',input.skills);
+      if(settings.certifiedBanger&&t){
+        const source={characterId:'1501',formId:'1501',abilityId:'150104',actionId:template.id,level:t.level};
+        add('Talent · primary Elation','elation',t.params[2],'Fire','none',1,{usingBanger:true,source});
+        if(settings.adjacentTargets>0)add('Talent · adjacent Elation','elation',t.params[3],'Fire','none',Math.min(2,settings.adjacentTargets),{usingBanger:true,target:'adjacent',source});
+        if(farming>0)add('Talent · farming bounces','elation',t.params[0],'Fire','none',farming,{usingBanger:true,source});
+      }else if(settings.certifiedBanger)out.notes.push('Record Talent level for Elation damage.');
+    }
     return out;
   }
   const talent=lookupSkillLevel(input.traceLevels,'150504',input.skills);
@@ -380,6 +399,12 @@ export function buildMechanicSequence(input:{
       source:{characterId:'1505',formId:'1505',abilityId:'150504',actionId:template.id,level:talent.level}});
   };
   switch(template.id){
+    case 'sparxieUltimate':{
+      add('Ultimate · Elation-scaled ATK hit','direct',p[1],'Fire','ATK',1,{elationAtkCoefficient:p[2]*100});
+      const t=lookupSkillLevel(input.traceLevels,'150104',input.skills);
+      if(settings.certifiedBanger&&t)add('Talent · Ultimate Elation','elation',t.params[1],'Fire','none',1,{usingBanger:true,source:{characterId:'1501',formId:'1501',abilityId:'150104',actionId:template.id,level:t.level}});
+      break;
+    }
     case 'evanesciaBasic':add('Basic · Physical hit','direct',p[0],'Physical','ATK');break;
     case 'evanesciaSkill':
       add('Skill · primary','direct',p[1],'Physical','ATK');
@@ -402,7 +427,8 @@ export function buildMechanicSequence(input:{
     case 'ahaBasic':add('Basic · Quantum Elation','elation',p[0],'Quantum','none',1,{usingBanger:true});break;
     case 'ahaSkill':
       add('Skill · Quantum Elation follow-up','elation',p[1],'Quantum','none',1,{usingBanger:true,isFollowUp:true});
-      out.notes.push('Emanator selection and corresponding-element trace hit require separate ally state; not included.');
+      if(input.majorTraceParams?.['1511101']&&settings.allyElement)add('Major trace · Emanator element Elation','elation',input.majorTraceParams['1511101'][0],settings.allyElement,'none',1,{usingBanger:true});
+      else out.notes.push('Select Emanator element with the major trace unlocked for the extra hit.');
       break;
     case 'ahaElationSkill':
       add('Elation Skill · area','elation',p[0],'Quantum','none',1,{usingBanger:false});
@@ -438,8 +464,8 @@ export function buildMechanicSequence(input:{
       break;
     case 'yaoGreatBoon':
       if(!settings.certifiedBanger)out.notes.push('Great Boon requires Yao Guang to hold Certified Banger.');
-      else add('Great Boon · extra Elation after ally attack','elation',p[0],'Physical','none',settings.skillPointSpent?2:1,{usingBanger:true});
-      out.notes.push('One boon per normal ally attack; SP-consuming attack adds one. This preview assumes a Physical triggering attack with Elation no higher than Yao Guang’s; other attacker elements, stats and inheritance are not validated. It does not recursively trigger itself.');
+      else add('Great Boon · extra Elation after ally attack','elation',p[0],settings.allyElement??'Physical','none',settings.skillPointSpent?2:1,{usingBanger:true,minimumElation:settings.allyElation,critRateOverride:settings.allyCritRate,critDamageOverride:settings.allyCritDamage});
+      out.notes.push('One boon per normal ally attack; SP-consuming attack adds one. Enter the triggering ally element, Elation and CRIT stats; Elation uses the higher of the ally and Yao Guang. Unspecified values use Yao Guang’s profile. Other attacker-specific modifiers are not inherited. It does not recursively trigger itself.');
       break;
     case 'kafkaSkill':
       add('Skill · direct Lightning hit','direct',p[0],'Lightning','ATK');

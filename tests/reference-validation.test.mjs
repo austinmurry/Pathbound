@@ -129,3 +129,29 @@ test('additional major trace conversions respect character identity and caps',as
  assert.equal(majorTraceStatEffects('8010',{'8010101':[1000,200,.1,.6]},[{stat:'ATK',value:2200}])[0].value,60);
  assert.equal(majorTraceStatEffects('8009',{'8010101':[1000,200,.1,.6]},[{stat:'ATK',value:2200}]).length,0);
 });
+
+test('Sparxie farming coefficients and Talent bounces use recorded ranks',()=>{
+ const data={'150108':{params:[[1,.5]]},'150109':{params:[[2,1,2,.2,.1]]},'150104':{params:[[.2,.48,.4,.2]]}};
+ const settings={...DEFAULT_MECHANIC_SETTINGS,enableAbility:true,certifiedBanger:true,farming:3,adjacentTargets:2};
+ const seq=buildMechanicSequence({mechanicId:'sparxieEnhanced',characterId:'1501',skills:data,traceLevels:{'150108':1,'150109':1,'150104':1},settings});
+ assert.deepEqual(seq.events.map(e=>[e.coefficient,e.count]),[[160,1],[80,2],[40,1],[20,2],[20,3]]);
+});
+test('Sparxie Ultimate uses Elation-scaled ATK coefficient and Great Boon accepts ally element',()=>{
+ const settings={...DEFAULT_MECHANIC_SETTINGS,enableAbility:true};
+ const seq=buildMechanicSequence({mechanicId:'sparxieUltimate',characterId:'1501',skills:{'150103':{params:[[2,.5,.6]]}},traceLevels:{'150103':1},settings});
+ assert.equal(seq.events[0].coefficient,50);
+ assert.equal(seq.events[0].elationAtkCoefficient,60);
+ const result=evaluateMechanicSequence({sequence:seq,stats:[{stat:'ATK',value:2000},{stat:'Elation',value:100}],enemy:scenario,settings});
+ assert.equal(result.inspectedTotal,990);
+ const boon=buildMechanicSequence({mechanicId:'yaoGreatBoon',characterId:'1502',skills,traceLevels:{'150204':10},settings:{...settings,certifiedBanger:true,allyElement:'Ice',allyElation:180,allyCritRate:80,allyCritDamage:150}});
+ assert.equal(boon.events[0].element,'Ice');
+ assert.equal(boon.events[0].minimumElation,180);
+ assert.equal(boon.events[0].critRateOverride,80);
+ assert.equal(boon.events[0].critDamageOverride,150);
+});
+test('Aha major trace extra hit uses selected Emanator element only when unlocked',()=>{
+ const input={mechanicId:'ahaSkill',characterId:'1511',skills:{'151102':{params:[[.2,.5,0,0,1,1]]}},traceLevels:{'151102':1},settings:{...DEFAULT_MECHANIC_SETTINGS,enableAbility:true,allyElement:'Fire'}};
+ assert.equal(buildMechanicSequence(input).events.length,1);
+ const seq=buildMechanicSequence({...input,majorTraceParams:{'1511101':[.2,3,1]}});
+ assert.deepEqual(seq.events.map(e=>[e.element,e.coefficient,e.isFollowUp??false]),[['Quantum',50,true],['Fire',20,false]]);
+});

@@ -53,18 +53,25 @@ export function evaluateMechanicSequence(input:{
       if(channel.kind==='damage')modifiers.push({kind:channel.stat,value:effect.value,source:effect.definition.label,target:effect.input.targetSide==='enemy'?'enemy':'self',targetId:event.target});
       else amounts.set(channel.stat,(amounts.get(channel.stat)||0)+effect.value);
     }
-    const hitStats=actorStats.map(s=>{
+    let hitStats=actorStats.map(s=>{
       const percent=amounts.get(s.stat+'%')||0;
       const flat=amounts.get(s.stat)||0;
       const base=actorBase?.find(b=>b.stat===s.stat)?.value;
       if(percent&&base===undefined)notes.push('Base '+s.stat+' is unavailable; percentage lifecycle buff excluded.');
       return {...s,value:s.value+flat+(base===undefined?0:base*percent/100)};
     });
+    if(event.minimumElation!==undefined||event.critRateOverride!==undefined||event.critDamageOverride!==undefined){
+      const byStat=new Map(hitStats.map(s=>[s.stat,s.value]));
+      if(event.minimumElation!==undefined)byStat.set('Elation',Math.max(byStat.get('Elation')??0,event.minimumElation));
+      if(event.critRateOverride!==undefined)byStat.set('CRIT Rate',event.critRateOverride);
+      if(event.critDamageOverride!==undefined)byStat.set('CRIT DMG',event.critDamageOverride);
+      hitStats=[...byStat].map(([stat,value])=>({stat,value}));
+    }
     const routed=routeDamageModifiers(modifiers,event);
     const hitEffects=routed.effects;
     notes.push(...routed.warnings);
     const hitEnemy={...enemyProfile,attackerLevel:attacker?.level??enemyProfile.attackerLevel,element:event.element,scalingStat:event.scalingStat==='none'?'ATK':event.scalingStat,
-      multiplier:event.coefficient,defIgnore:enemyProfile.defIgnore+(event.defIgnoreBonus||0)};
+      multiplier:event.coefficient+(event.elationAtkCoefficient??0)*(hitStats.find(s=>s.stat==='Elation')?.value??0)/100,defIgnore:enemyProfile.defIgnore+(event.defIgnoreBonus||0)};
     let average:number|null=null,nonCrit:number|null=null,crit:number|null=null;
     if(event.kind==='direct'){
       const result=calculateDirectDamage({stats:hitStats,scenario:hitEnemy,effects:hitEffects});
