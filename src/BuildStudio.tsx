@@ -146,8 +146,8 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const currentTeam=teams.find(t=>t.id===selectedTeam);
   const teamMembers=resolveTeamMembers(currentTeam?.members,characters);
   const missingTeamMembers=unresolvedTeamMembers(currentTeam?.members,characters);
-  const teamAbilities=gameData?getTeamAbilities(teamMembers.map(c=>{const owned=characters.find(x=>x.id===c.id);const meta=isObject(owned?.source_metadata)?owned.source_metadata:{};return {...c,trace_levels:owned?.trace_levels,gameCharacterId:typeof meta.game_character_id==='string'?meta.game_character_id:null};}),gameData,
-    Object.entries(abilitySelections).map(([id,chosen])=>({id,casterId:id.split(':')[0],casterName:'',skillId:id.split(':')[1],label:'',needsCasterSheet:false,...chosen}))):[];
+  const teamAbilities=gameData?getTeamAbilities(teamMembers.map(c=>{const owned=characters.find(x=>x.id===c.id);const meta=isObject(owned?.source_metadata)?owned.source_metadata:{};return {...c,trace_levels:owned?.trace_levels,gameCharacterId:typeof meta.game_character_id==='string'?meta.game_character_id:null,ascension:owned?effectiveAscension(Number(owned.level),userAscension(isObject(owned.progress)?owned.progress.ascension:null)):null};}),gameData,
+    Object.entries(abilitySelections).map(([id,chosen])=>({id,casterId:id.split(':')[0],casterName:'',skillId:id.split(':')[1],label:'',needsCasterSheet:false,...chosen})),{punchline:mechanicSettings.punchline}):[];
   const casterStats:Record<string,{ATK?:number;Elation?:number}>={};
   const casterSheets:Record<string,NonNullable<ReturnType<typeof calculateSheet>>>={};
   if(gameData)for(const member of teamMembers){
@@ -514,17 +514,18 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
                 {currentTeam&&!teamMembers.some(m=>m.id===selected)&&<p className="studio-warning">The selected character isn't in this team. Add them to the team before applying team buffs.</p>}
                 {currentTeam&&teamMembers.some(m=>m.id===selected)&&<>
                   <p>Choose an ability's active state and exact trace level. Levels already recorded on the support character are filled automatically. A level of “Not set” never applies a bonus.</p>
-                  {teamAbilities.filter(a=>a.casterId!==selected).map(ability=><div key={ability.id} className="studio-ability-line">
+                  {teamAbilities.filter(a=>a.casterId!==selected||a.majorTrace).map(ability=><div key={ability.id} className="studio-ability-line">
                     <label className="studio-ability-toggle">
-                      <input type="checkbox" checked={ability.enabled} onChange={e=>setAbilitySelections(previous=>({...previous,[ability.id]:{level:ability.level,enabled:e.target.checked}}))}/>
+                      <input type="checkbox" checked={ability.enabled} disabled={ability.automatic} onChange={e=>setAbilitySelections(previous=>({...previous,[ability.id]:{level:ability.level,enabled:e.target.checked}}))}/>
                       <span>{ability.label}</span>
                     </label>
-                    <select aria-label={ability.label+' level'} value={ability.level} onChange={e=>setAbilitySelections(previous=>({...previous,[ability.id]:{level:Number(e.target.value),enabled:ability.enabled}}))}>
+                    {ability.majorTrace?<small>{ability.automatic?'Automatic · unlocked trace':'Unlocked trace · active state'}</small>:<select aria-label={ability.label+' level'} value={ability.level} onChange={e=>setAbilitySelections(previous=>({...previous,[ability.id]:{level:Number(e.target.value),enabled:ability.enabled}}))}>
                       <option value={0}>Not set</option>
                       {Array.from({length:gameData?.character_skills[ability.skillId]?.params?.length||0},(_,i)=>i+1).map(l=><option key={l} value={l}>Lv {l}</option>)}
-                    </select>
+                    </select>}
                   </div>)}
-                  {!teamAbilities.some(a=>a.casterId!==selected)&&<p>None of the currently supported teammate effects are available on this team yet.</p>}
+                  {!teamAbilities.some(a=>a.casterId!==selected||a.majorTrace)&&<p>None of the currently supported teammate effects are available on this team yet.</p>}
+                  {teamAbilities.some(a=>a.skillId==='1501103')&&<label>Current team Punchline (Sparxie trace)<input type="number" min="0" max="100000" value={mechanicSettings.punchline} onChange={e=>setMechanicSettings(old=>({...old,punchline:Math.max(0,Math.min(100000,Number(e.target.value)||0))}))}/></label>}
                   {teamEffects.warnings.map((w,i)=><p className="studio-warning" key={i}>{w}</p>)}
                   {teamEffects.otherEffects.length>0&&<div className="studio-team-damage-effects"><strong>Damage effects (outside sheet stats)</strong>
                     {teamEffects.otherEffects.map((e,i)=><p key={i}>{e.source}: {e.description}</p>)}

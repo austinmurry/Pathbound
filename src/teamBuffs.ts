@@ -3,8 +3,8 @@ import type {CombatEffect} from './combatStats';
 import type {GameData} from './hsrStats';
 import type {DamageEffect} from './damagePreview';
 
-export type TeamMember={id:string;name:string;trace_levels?:unknown;gameCharacterId?:string|null};
-export type TeamAbility={id:string;casterId:string;casterName:string;skillId:string;label:string;level:number;enabled:boolean;needsCasterSheet:boolean};
+export type TeamMember={id:string;name:string;trace_levels?:unknown;gameCharacterId?:string|null;ascension?:number|null};
+export type TeamAbility={id:string;casterId:string;casterName:string;skillId:string;label:string;level:number;enabled:boolean;needsCasterSheet:boolean;majorTrace?:boolean;automatic?:boolean;activePoints?:number};
 export type TeamResult={effects:CombatEffect[];damageEffects:DamageEffect[];otherEffects:{source:string;description:string}[];warnings:string[]};
 const canon=(v:string)=>{const n=v.toLowerCase().replace(/[^a-z0-9]/g,'');return n==='aha'?'aeonaha':n;};
 export const TEAM_ABILITIES=[
@@ -14,6 +14,22 @@ export const TEAM_ABILITIES=[
   {characterId:'1502',skillId:'150202',label:'Yao Guang · Skill Zone Elation buff',type:'yao_zone',needsCasterSheet:true},
   {characterId:'1502',skillId:'150203',label:'Yao Guang · Ultimate RES PEN',type:'yao_ult',needsCasterSheet:false}
 ] as const;
+export const TEAM_TRACES=[
+ {characterId:'1501',skillId:'1501103',label:'Sparxie · Punchline CRIT DMG',type:'sparxie',automatic:true},
+ {characterId:'1513',skillId:'1513102',label:'Waveflair · Team Elation (another Elation ally)',type:'wave_elation',automatic:true},
+ {characterId:'1513',skillId:'1513103',label:'Waveflair · CRIT DMG after teammate attack',type:'wave_crit',automatic:false},
+ {characterId:'1503',skillId:'1503102',label:'Pearl · Effect RES while holding Certified Banger',type:'pearl_res',automatic:false}
+] as const;
+type TeamTraceContext={punchline?:number;completeRoster?:boolean};
+function resolveMemberCharacter(member:TeamMember,data:GameData){
+ const matches=Object.values(data.characters).filter(c=>canon(c.name)===canon(member.name));
+ return member.gameCharacterId?data.characters[member.gameCharacterId]:matches.length===1?matches[0]:undefined;
+}
+function traceUnlocked(member:TeamMember,id:string,data:GameData){
+ const node=data.character_skill_trees?.[id],v=member.trace_levels&&typeof member.trace_levels==='object'?(member.trace_levels as Record<string,unknown>)[id]:undefined;
+ const promotion=node?.levels?.[0]?.promotion;
+ return typeof promotion==='number'&&typeof member.ascension==='number'&&Number.isInteger(member.ascension)&&member.ascension>=promotion&&(v===true||v===1||v==='true'||(!!v&&typeof v==='object'&&(v as Record<string,unknown>).unlocked===true))&&!!node?.params?.[0]?.length;
+}
 function recordedLevel(traceLevels:unknown,skillId:string,label:string,max:number):number{
   if(!traceLevels||typeof traceLevels!=='object'||Array.isArray(traceLevels))return 0;
   const values=traceLevels as Record<string,unknown>;
@@ -21,11 +37,10 @@ function recordedLevel(traceLevels:unknown,skillId:string,label:string,max:numbe
   const n=Number(values[skillId]??(kind?values[kind]:undefined));
   return Number.isInteger(n)&&n>=1&&n<=max?n:0;
 }
-export function getTeamAbilities(members:TeamMember[],data:GameData,saved:TeamAbility[]):TeamAbility[]{
+export function getTeamAbilities(members:TeamMember[],data:GameData,saved:TeamAbility[],context:TeamTraceContext={}):TeamAbility[]{
   const found:TeamAbility[]=[];
   for(const member of members){
-    const matches=Object.values(data.characters).filter(c=>canon(c.name)===canon(member.name));
-    const char=member.gameCharacterId?data.characters[member.gameCharacterId]:matches.length===1?matches[0]:undefined;
+    const char=resolveMemberCharacter(member,data);
     if(!char)continue;
     for(const def of TEAM_ABILITIES){
       if(def.characterId!==char.id)continue;
@@ -38,6 +53,12 @@ export function getTeamAbilities(members:TeamMember[],data:GameData,saved:TeamAb
         skillId:def.skillId,label:def.label,level:old?.level&&Number.isInteger(old.level)&&old.level>=1&&old.level<=max?old.level:recordedLevel(member.trace_levels,def.skillId,def.label,max),
         enabled:old?.enabled===true,needsCasterSheet:def.needsCasterSheet
       });
+    }
+    for(const def of TEAM_TRACES){
+      if(def.characterId!==char.id||!char.skill_trees?.includes(def.skillId)||!traceUnlocked(member,def.skillId,data))continue;
+      if(def.type==='wave_elation'&&!members.some(m=>m.id!==member.id&&resolveMemberCharacter(m,data)?.path?.toLowerCase()==='elation'))continue;
+      const old=saved.find(s=>s.casterId===member.id&&s.skillId===def.skillId);
+      found.push({id:member.id+':'+def.skillId,casterId:member.id,casterName:member.name,skillId:def.skillId,label:def.label,level:1,enabled:def.automatic||old?.enabled===true,needsCasterSheet:false,majorTrace:true,automatic:def.automatic,activePoints:context.punchline});
     }
   }
   return found;
@@ -54,6 +75,25 @@ export function calculateTeamEffects(args:{
     const key=JSON.stringify([ability.casterId,ability.skillId]);
     if(seen.has(key)){warnings.push(ability.label+': duplicate active ability excluded.');continue;}
     seen.add(key);
+    const trace=TEAM_TRACES.find(x=>x.skillId===ability.skillId);
+    if(trace){
+      const p=data.character_skill_trees?.[trace.skillId]?.params?.[0];
+      if(!ability.majorTrace||ability.level!==1||!p||!p.every(v=>Number.isFinite(v)&&v>=0)){warnings.push(ability.label+': unlocked trace data unavailable.');continue;}
+      let value:number|undefined,stat:CombatEffect['stat'];
+      switch(trace.type){
+        case 'sparxie':{
+          stat='CRIT DMG';const points=ability.activePoints;
+          if(typeof points!=='number'||!Number.isFinite(points)||points<0){warnings.push(ability.label+': enter current team Punchline.');continue;}
+          value=Math.min(p[1],points*p[0])*100;break;
+        }
+        case 'wave_elation':stat='Elation';value=(p[4]+(targetId===ability.casterId?p[0]:0))*100;break;
+        case 'wave_crit':stat='CRIT DMG';value=p[1]*100;break;
+        case 'pearl_res':stat='Effect RES';value=p[2]*100;break;
+      }
+      if(!Number.isFinite(value)){warnings.push(ability.label+': invalid trace coefficients.');continue;}
+      if(value!==0)effects.push({stat,value,source:ability.label});
+      continue;
+    }
     const skill=data.character_skills[ability.skillId];
     const params=skill?.params?.[ability.level-1];
     if(!params){warnings.push(ability.label+': select a verified skill level before enabling.');continue;}
@@ -90,7 +130,7 @@ export function readTeamAbilityState(input:unknown):TeamAbility[]{
   return input.slice(0,24).flatMap(item=>{
     if(!item||typeof item!=='object'||Array.isArray(item))return [];
     const obj=item as Record<string,unknown>;
-    if(typeof obj.casterId!=='string'||typeof obj.skillId!=='string'||!Number.isInteger(obj.level)||!TEAM_ABILITIES.some(x=>x.skillId===obj.skillId))return [];
+    if(typeof obj.casterId!=='string'||typeof obj.skillId!=='string'||!Number.isInteger(obj.level)||![...TEAM_ABILITIES,...TEAM_TRACES].some(x=>x.skillId===obj.skillId))return [];
     return [{id:obj.casterId+':'+obj.skillId,casterId:obj.casterId,casterName:'',skillId:obj.skillId,label:'',level:Number(obj.level),enabled:obj.enabled===true,needsCasterSheet:false}];
   });
 }

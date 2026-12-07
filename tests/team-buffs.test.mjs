@@ -74,3 +74,23 @@ test('Robin Concerto affects Robin herself and duplicate activation does not sta
  assert.equal(res.effects[0].value,506);
  assert.ok(res.warnings.some(x=>x.includes('duplicate')));
 });
+
+test('Elation trace team buffs require unlocked ascension and composition, with explicit timed states',()=>{
+ const defs={'1501103':[.08,.8],'1513102':[.8,2,25,1,.2],'1513103':[.48,.48,3,2,6],'1503102':[5,50,.5,1]};
+ const fixture={...data,characters:{...data.characters,'1501':{id:'1501',name:'Sparxie',path:'Elation',skill_trees:['1501103']},'1513':{id:'1513',name:'Waveflair',path:'Elation',skill_trees:['1513102','1513103']},'1503':{id:'1503',name:'Pearl',path:'Elation',skill_trees:['1503102']}},character_skill_trees:Object.fromEntries(Object.entries(defs).map(([id,p])=>[id,{id,params:[p],levels:[{promotion:id.endsWith('103')?6:4}]}]))};
+ const members=[{id:'s',name:'Sparxie',ascension:6,trace_levels:{'1501103':true}},{id:'w',name:'Waveflair',ascension:6,trace_levels:{'1513102':true,'1513103':true}},{id:'p',name:'Pearl',ascension:4,trace_levels:{'1503102':true}}];
+ const abilities=getTeamAbilities(members,fixture,[],{punchline:12});
+ const evaluate=(targetId,abilities)=>calculateTeamEffects({targetId,abilities,data:fixture,casterStats:{}}).effects;
+ assert.equal(abilities.length,4);
+ assert.equal(evaluate('s',abilities).find(x=>x.stat==='CRIT DMG').value,80);
+ assert.equal(evaluate('s',abilities).find(x=>x.stat==='Elation').value,20);
+ assert.equal(evaluate('w',abilities).find(x=>x.stat==='Elation').value,100);
+ assert.equal(evaluate('s',abilities).some(x=>x.stat==='Effect RES'),false);
+ const active=abilities.map(a=>({...a,enabled:true}));
+ assert.equal(evaluate('s',active).find(x=>x.stat==='Effect RES').value,50);
+ assert.equal(evaluate('s',active).filter(x=>x.stat==='CRIT DMG').reduce((n,x)=>n+x.value,0),128);
+ assert.equal(getTeamAbilities([members[1]],fixture,[]).some(x=>x.skillId==='1513102'),false);
+ assert.equal(getTeamAbilities([{...members[0],ascension:5}],fixture,[]).length,0);
+ assert.equal(readTeamAbilityState([{casterId:'p',skillId:'1503102',level:1,enabled:true}]).length,1);
+ assert.equal(evaluate('s',getTeamAbilities(members,fixture,[],{punchline:3})).find(x=>x.stat==='CRIT DMG').value,24);
+});
