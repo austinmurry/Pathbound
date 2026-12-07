@@ -4,10 +4,14 @@
 import {advanceTeamResources,type TeamResourceState,type TeamResourceEvent,type ResourceTalent,type ResourceActionRequest,type ResourceSignal,type AscendedResourceContext} from './elationResources';
 import {replayActionEffects,type ReplayStep,type ActiveEffect,type EffectDefinition,validateActionPacket} from './combatAdapter';
 import {evaluateLootSequence,type LootAttempt,type LootRow} from './lootSequence';
+import {buildResourceAction} from './resourceActionBuilder';
+import type {TeammateProfile} from './mechanicSequences';
+import type {GameData} from './hsrStats';
+export type RankedReplayContext={profiles:Readonly<Record<string,TeammateProfile>>;skills:GameData['character_skills'];};
 export type ResourceDispatchProfile={characterId:string;enemyId:string;maxEnergy?:number;bangerDuration?:number};
 export type ResourceDispatchOptions={profiles:Readonly<Record<string,ResourceDispatchProfile>>;buildAction:(request:ResourceActionRequest,state:TeamResourceState)=>readonly import('./combatAdapter').ActionPacket[];maxActions?:number};
-export type ResourceReplayStep=ReplayStep|{kind:'resource';event:TeamResourceEvent}|{kind:'loot';unitId:string;params:readonly number[];attempt:LootAttempt;enemyCount:number;skillPointCap:number;startingSkillPoints:number;startingChance:number;resetChance?:boolean};
-export function replayResourceEffects(initial:TeamResourceState,steps:readonly ResourceReplayStep[],talents:Readonly<Record<string,ResourceTalent>>,initialEffects:readonly ActiveEffect[]=[],dispatch?:ResourceDispatchOptions,ascended?:AscendedResourceContext){
+export type ResourceReplayStep=ReplayStep|{kind:'rankedAction';unitId:string;mechanicId:string;enemyId:string;maxEnergy?:number}|{kind:'resource';event:TeamResourceEvent}|{kind:'loot';unitId:string;params:readonly number[];attempt:LootAttempt;enemyCount:number;skillPointCap:number;startingSkillPoints:number;startingChance:number;resetChance?:boolean};
+export function replayResourceEffects(initial:TeamResourceState,steps:readonly ResourceReplayStep[],talents:Readonly<Record<string,ResourceTalent>>,initialEffects:readonly ActiveEffect[]=[],dispatch?:ResourceDispatchOptions,ascended?:AscendedResourceContext,ranked?:RankedReplayContext){
  let state=initial;
  const timeline:ReplayStep[]=[],warnings:string[]=[],requests:{step:number;action:ResourceActionRequest}[]=[],signals:{step:number;signal:ResourceSignal}[]=[];
  const lootRows:{step:number;unitId:string;row:LootRow;skillPoints:number;chance:number}[]=[];
@@ -31,6 +35,17 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
   }
  };
  for(const [index,step] of steps.entries()){
+  if(step.kind==='rankedAction'){
+   const sequence=ranked?buildResourceAction({state,unitId:step.unitId,mechanicId:step.mechanicId,profiles:ranked.profiles,skills:ranked.skills,context:ascended,maxEnergy:step.maxEnergy}):null;
+   if(!sequence?.events.length||!step.enemyId||sequence.events.some(packet=>validateActionPacket(packet)||packet.target!=='inspected')){warnings.push('Ranked action unavailable or requires explicit target allocation: '+step.mechanicId);continue;}
+   for(const packet of sequence.events){
+    const actor=packet.attackerUnitId??step.unitId;
+    timeline.push({kind:'hit',packet:{...packet,attackerUnitId:actor},attackerId:actor,enemyId:step.enemyId});
+   }
+   // Deliberately no implicit resource spend or completion; caller provides
+   // those boundaries after the action has sampled its pre-action state.
+   continue;
+  }
   if(step.kind==='loot'){
    const unit=state.units.find(u=>u.id===step.unitId&&u.characterId==='1506');
    if(!unit){warnings.push('Loot Box requires an owned Silver Wolf profile.');continue;}

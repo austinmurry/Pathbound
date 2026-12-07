@@ -366,7 +366,7 @@ test('explicit Banger grants tick only on their owner boundary; Pearl indefinite
 test('resource replay activates Aha CRIT DMG for each recipient and expires independently',async()=>{
  const resources=url('elationResources');
  const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
- const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence')}));
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence'),resourceActionBuilder:url('resourceActionBuilder',{mechanicSequences:url('mechanicSequences')})}));
  const unit=(id,characterId)=>({id,characterId,resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]});
  const initial={punchline:39,units:[unit('aha','1511'),unit('ev','1505')]};
  const talents={aha:{characterId:'1511',params:[1,40,1,0,20,8,1,8,.4,3,10]}};
@@ -388,7 +388,7 @@ test('resource replay activates Aha CRIT DMG for each recipient and expires inde
 test('resource replay refreshes existing Aha buff instead of stacking and rejects duplicate clocks',async()=>{
  const resources=url('elationResources');
  const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
- const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence')}));
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence'),resourceActionBuilder:url('resourceActionBuilder',{mechanicSequences:url('mechanicSequences')})}));
  const initial={punchline:39,units:[{id:'a',characterId:'1511',resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]}]};
  const talents={a:{characterId:'1511',params:[1,40,1,0,20,8,1,8,.4,3,10]}};
  const steps=[{kind:'punchlineGain',unitId:'a',amount:1},{kind:'turnEnded',unitId:'a'},{kind:'punchlineSpend',amount:1},{kind:'punchlineGain',unitId:'a',amount:1}].map(event=>({kind:'resource',event}));
@@ -400,7 +400,7 @@ test('resource replay refreshes existing Aha buff instead of stacking and reject
 test('bounded resource dispatch executes Fox then Waveflair, grants Fox Energy once, and activates Aha buff before later hits',async()=>{
  const resources=url('elationResources');
  const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
- const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence')}));
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence'),resourceActionBuilder:url('resourceActionBuilder',{mechanicSequences:url('mechanicSequences')})}));
  const make=(id,characterId,values={})=>({id,characterId,resources:{...EMPTY_RESOURCES,...values},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]});
  const initial={punchline:39,units:[make('e','1505',{accumulatedEnergy:230}),make('w','1513',{fervor:9}),make('a','1511',{wishpower:7})]};
  const talents={e:{characterId:'1505',params:[1,.25,240,10,.2,.24,.16,.28]},w:{characterId:'1513',params:[10,.4,.72,30,20,1,1]},a:{characterId:'1511',params:[1,40,1,0,20,8,1,8,.4,3,10]}};
@@ -431,7 +431,7 @@ test('bounded resource dispatch executes Fox then Waveflair, grants Fox Energy o
 test('Loot Bean propagates to shared ledger, MMR and Aha timed buff; failed roll preserves chance',async()=>{
  const resources=url('elationResources');
  const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
- const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence')}));
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence'),resourceActionBuilder:url('resourceActionBuilder',{mechanicSequences:url('mechanicSequences')})}));
  const initial={punchline:39,units:[{id:'s',characterId:'1506',resources:{...EMPTY_RESOURCES,banger:10,mmr:59},control:{...EMPTY_CONTROL_STATE,godmode:true},bangerGrants:[{points:10,remainingTurns:2}]},{id:'a',characterId:'1511',resources:{...EMPTY_RESOURCES,wishpower:7},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]}]};
  const talents={s:{characterId:'1506',params:[60,240,.4,.004,3,.008]},a:{characterId:'1511',params:[1,40,1,0,20,8,1,8,.4,3,10]}};
  const event={kind:'loot',unitId:'s',params:[60,0,.9,.2,.2,3,2],enemyCount:1,skillPointCap:5,startingSkillPoints:5,startingChance:1};
@@ -609,4 +609,43 @@ test('Pearl retention floor does not duplicate existing holdings or extra turn c
  const retained=advanceTeamResources(spent,end,talents,context);
  assert.equal(retained.state.punchline,4);assert.equal(retained.state.units[1].resources.banger,10);
  assert.ok(advanceTeamResources(retained.state,end,talents,context).warnings.length);
+});
+
+test('ranked resource action sampling overrides stale scenario values and preserves fixed point rules',async()=>{
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(url('elationResources'));
+ const {sampleResourceSettings,buildResourceAction}=await import(url('resourceActionBuilder',{mechanicSequences:url('mechanicSequences')}));
+ const make=(id,characterId,banger=0)=>({id,characterId,resources:{...EMPTY_RESOURCES,banger},control:{...EMPTY_CONTROL_STATE},bangerGrants:banger?[{points:banger,remainingTurns:null}]:[]});
+ const state={punchline:37,units:[make('a','1511'),make('e','1505',80),make('w','1513',100)],ascended:{rank:1,ahaUnitId:'a',evanesciaProgress:{},evanesciaReady:{e:true}}};
+ const context={rank:1,ahaUnitId:'a',params:{}};
+ const settings={...DEFAULT_MECHANIC_SETTINGS,punchline:999,certifiedBangerPoints:999,highestPartyTrick:999,ascendedUltimateReady:false,ascendedPath:false};
+ const profile={id:'e',name:'Evanescia',characterId:'1505',path:'Elation',element:'Physical',level:80,stats:[],baseStats:[],majorTraceParams:{},damageEffects:[],traceLevels:{'150503':1,'150504':1},settings};
+ const skills={'150503':{params:[[1,2,.5]]},'150504':{params:[[1,.25,240,10,.2,.24,.16,.28]]},'150529':{params:[[.75,.1,60,480]]}};
+ const sampled=sampleResourceSettings(state,'e',settings,context);
+ assert.equal(sampled.punchline,37);assert.equal(sampled.certifiedBangerPoints,80);assert.equal(sampled.highestPartyTrick,100);assert.equal(sampled.ascendedUltimateReady,true);
+ const args={state,unitId:'e',mechanicId:'evanesciaUltimate',profiles:{e:profile},skills,context,maxEnergy:240};
+ const sequence=buildResourceAction(args);
+ assert.equal(sequence.events[0].coefficient,175);
+ assert.ok(sequence.events.filter(e=>e.kind==='elation').every(e=>e.pointsOverride===240));
+ assert.ok(sequence.events.some(e=>e.kind==='elation'));
+ assert.equal(buildResourceAction({...args,context:undefined}),null);
+ assert.equal(buildResourceAction({...args,unitId:'missing'}),null);
+ assert.equal(settings.punchline,999);
+ const normal=sampleResourceSettings({...state,ascended:undefined},'e',settings);
+ assert.equal(normal.ascendedPath,false);assert.equal(normal.ascendedUltimateReady,false);assert.equal(normal.highestPartyTrick,undefined);
+});
+test('ranked replay samples before enhancement consumption and does not mutate saved settings',async()=>{
+ const resources=url('elationResources');
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence'),resourceActionBuilder:url('resourceActionBuilder',{mechanicSequences:url('mechanicSequences')})}));
+ const make=(id,characterId)=>({id,characterId,resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]});
+ const initial={punchline:37,units:[make('a','1511'),make('e','1505')],ascended:{rank:1,ahaUnitId:'a',evanesciaProgress:{},evanesciaReady:{e:true}}};
+ const context={rank:1,ahaUnitId:'a',params:{'1505':[.75,.1,60,480]}};
+ const profile={id:'e',name:'Evanescia',characterId:'1505',path:'Elation',element:'Physical',level:80,stats:[],baseStats:[],majorTraceParams:{},damageEffects:[],traceLevels:{'150503':1},settings:{...DEFAULT_MECHANIC_SETTINGS,ascendedUltimateReady:false}};
+ const ranked={profiles:{e:profile},skills:{'150503':{params:[[1,2,.5]]},'150529':{params:[[.75,.1,60,480]]}}};
+ const action={kind:'rankedAction',unitId:'e',mechanicId:'evanesciaUltimate',enemyId:'boss'};
+ const r=replayResourceEffects(initial,[action,{kind:'resource',event:{kind:'ascendedEvanesciaUltimate',unitId:'e'}},action],{},[],undefined,context,ranked);
+ assert.deepEqual(r.warnings,[]);
+ assert.equal(r.timeline.filter(x=>x.kind==='hit')[0].packet.coefficient,175);
+ assert.equal(r.timeline.filter(x=>x.kind==='hit')[2].packet.coefficient,100);
+ assert.equal(r.state.ascended.evanesciaReady.e,false);assert.equal(initial.ascended.evanesciaReady.e,true);
 });
