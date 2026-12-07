@@ -46,3 +46,9 @@ test('invalid runtime conditions and missing coefficients do not silently apply 
   assert.equal(evaluateRules(context,rules)[0].value,20);
   assert.equal(evaluateRules({...context,conditions:{longevousStacks:NaN}},rules).length,0);
 });
+
+test('stable numeric set IDs drive existing conditional bonuses',()=>{
+ assert.equal(evaluateRules({sets:['113','113','113','113'],conditions:{longevousStacks:2}})[0].value,16);
+ assert.equal(evaluateRules({sets:['314','314'],conditions:{izumoSamePath:true}})[0].value,12);
+ assert.equal(rulesForSource('relic','318')[0].legacyName,'The Wondrous BananAmusement Park');
+});

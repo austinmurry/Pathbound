@@ -1,4 +1,4 @@
-import { relicContributions, type RelicLike, normalizeStat, PERCENT_STATS } from './relicRules';
+import { relicContributions, type RelicLike, normalizeStat, PERCENT_STATS, resolveEquippedSets } from './relicRules';
 import {propertyEffects,traceEffects,coneEffects,type TraceTreeNode,type ConeRank,type Effect} from './hsrEffects';
 
 // Live, version-specific game data. The API is a public static game-data
@@ -57,7 +57,7 @@ function numeric(v:unknown):number|null{
 }
 export function calculateSheet(args:{
   catalogue:GameData;characterName:string;characterId?:string|null;level:number;characterAscension:number|null;
-  coneName?:string|null;coneId?:string|null;coneLevel?:number|null;coneAscension?:number|null;coneSuperimposition?:number|null;eidolons?:number|null;traceLevels?:unknown;relics:(RelicLike & {set_name?:string})[];
+  coneName?:string|null;coneId?:string|null;coneLevel?:number|null;coneAscension?:number|null;coneSuperimposition?:number|null;eidolons?:number|null;traceLevels?:unknown;relics:(RelicLike & {set_name?:string;game_relic_set_id?:string|null})[];
 }):Calculation|null{
   const {catalogue,characterName,characterId,level,characterAscension,coneName,coneId,coneLevel,coneAscension,relics,traceLevels,coneSuperimposition,eidolons}=args;
   const character=characterId?catalogue.characters[characterId]:matchGameCharacter(catalogue.characters,characterName);
@@ -76,13 +76,15 @@ export function calculateSheet(args:{
   }
   const bonus=Object.fromEntries(relicContributions(relics).map(s=>[normalizeStat(s.stat),s.value]));
   const pieceCounts=new Map<string,number>();
-  relics.forEach(r=>{const key=N(r.set_name);if(key)pieceCounts.set(key,(pieceCounts.get(key)||0)+1);});
+  const resolvedSets=resolveEquippedSets(relics,catalogue.relic_sets);
+  notes.push(...resolvedSets.warnings);
+  resolvedSets.ids.forEach(id=>pieceCounts.set(id,(pieceCounts.get(id)||0)+1));
   const effects:Effect[]=[];
   const apply=(items:Effect[])=>{
     for(const e of items){bonus[e.stat]=(bonus[e.stat]||0)+e.value;effects.push(e);}
   };
   for(const set of Object.values(catalogue.relic_sets)){
-    const count=pieceCounts.get(N(set.name))||0;
+    const count=pieceCounts.get(set.id)||0;
     if(count<2)continue;
     apply(propertyEffects(set.properties?.[0],set.name+' (2-piece)'));
     // Only stat properties explicitly identified in the data as static

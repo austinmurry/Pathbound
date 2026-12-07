@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeftRight, BarChart3, BookOpen, Check, ChevronDown, CircleHelp, Gem, Pencil, Plus, RefreshCw, Search, Settings2, ShieldCheck, Sparkles, Sword, Target, Users, X } from 'lucide-react';
 import { supabase } from './supabase';
-import {MAIN_STATS, SUBSTAT_OPTIONS, PERCENT_STATS, normalizeStat, readSubstats, validateRelic, relicContributions, formatStat} from './relicRules';
+import {MAIN_STATS, SUBSTAT_OPTIONS, PERCENT_STATS, normalizeStat, readSubstats, validateRelic, relicContributions, formatStat, resolveEquippedSets} from './relicRules';
 import {mainStatValue, mainStatText} from './relicMainStats';
 import {GAME_DATA_ROOT, GAME_ART_ROOT, calculateSheet, effectiveAscension, legalAscension, matchGameCone, sheetStatText, userAscension, type GameData} from './hsrStats';
 import {isStatTrace,unlockedTraceIds,type TraceTreeNode} from './hsrEffects';
@@ -166,7 +166,8 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     if(ownSheet)casterStats[member.id]=Object.fromEntries(ownSheet.stats.filter(v=>v.stat==='ATK'||v.stat==='Elation').map(v=>[v.stat,v.value]));
   }
   const teamEffects=gameData&&teamMembers.some(m=>m.id===selected)?calculateTeamEffects({targetId:selected,abilities:teamAbilities,data:gameData,casterStats}):{effects:[],damageEffects:[],otherEffects:[],warnings:[]};
-  const combatResult=calculated?calculateCombat(calculated,equippedRelics.map(r=>r.set_name),combatConditions,combatBuffs,{characterId:calculated.character.id,eidolons:Number(character?.eidolons)||0,lightConeId:calculated.lightCone?.id,superimposition:cone?.superimposition,lightConePathEligible:!calculated.lightCone||calculated.lightCone.path===calculated.character.path,gameData:gameData||undefined},teamEffects.effects):null;
+  const resolvedRelicSets=gameData?resolveEquippedSets(equippedRelics,gameData.relic_sets):{ids:[],warnings:[]};
+  const combatResult=calculated?calculateCombat(calculated,resolvedRelicSets.ids,combatConditions,combatBuffs,{characterId:calculated.character.id,eidolons:Number(character?.eidolons)||0,lightConeId:calculated.lightCone?.id,superimposition:cone?.superimposition,lightConePathEligible:!calculated.lightCone||calculated.lightCone.path===calculated.character.path,gameData:gameData||undefined},teamEffects.effects):null;
   const hitProfiles=calculated?HIT_PROFILES.filter(p=>p.characterId===calculated.character.id):[];
   const resolvedHit=calculated&&gameData&&selectedHit!=='manual'
     ?resolveHitProfile(selectedHit,calculated.character.id,gameData.character_skills,character?.trace_levels):null;
@@ -190,7 +191,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     ?calculateSpecialDamage({stats:combatResult.stats,enemy:damageInput,scenario:specialInput,effects:teamEffects.damageEffects})
     :null;
   const availableCombatRules=COMBAT_RULES.filter(rule=>rule.source==='relic'
-    ?equippedRelics.filter(r=>simplify(r.set_name)===simplify(rule.sourceId)).length>=(rule.requiredPieces||2)
+    ?resolvedRelicSets.ids.filter(id=>id===rule.sourceId).length>=(rule.requiredPieces||2)
     :calculated?.lightCone?.id===rule.sourceId&&calculated.lightCone.path===calculated.character.path);
   const setCombatCondition=(condition:RuleCondition,value:boolean|number)=>setCombatConditions(prev=>({...prev,[condition]:value}));
   const statNodes=(gameData&&metadata?.id?metadata.id:null)?(gameData?.characters[metadata!.id]?.skill_trees||[]).map(id=>gameData?.character_skill_trees[id]).filter((node):node is TraceTreeNode=>!!node&&isStatTrace(node))||[]:[];
@@ -555,6 +556,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
                   </div>;
                 })}
               </div>
+              {!!resolvedRelicSets.warnings.length&&<div className="alert error">{resolvedRelicSets.warnings.join(' · ')}</div>}
               {!!combatResult?.errors.length&&<div className="alert error">{combatResult.errors.join(' · ')}</div>}
               <div className="studio-special-damage">
                 <div className="studio-card-header"><span><Sparkles size={15}/> SPECIAL DAMAGE ENGINE</span><span className="studio-honest-tag">Single-instance preview</span></div>

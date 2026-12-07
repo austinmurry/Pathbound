@@ -65,3 +65,24 @@ export function formatStat(stat:string,value:number){
   const digits=stat==='SPD'?1:PERCENT_STATS.has(stat)?1:0;
   return new Intl.NumberFormat('en-US',{minimumFractionDigits:digits,maximumFractionDigits:digits}).format(value)+(PERCENT_STATS.has(stat)?'%':'');
 }
+
+/** Resolve legacy names only when unique; explicit stable IDs take precedence. */
+export type RelicSetIdentity={id:string;name:string};
+export type RelicSetReference={set_name?:string|null;game_relic_set_id?:string|null};
+const setKey=(v:string)=>v.toLowerCase().replace(/[^a-z0-9]/g,'');
+export function resolveRelicSet(ref:RelicSetReference,catalogue:Record<string,RelicSetIdentity>):RelicSetIdentity|null{
+  if(ref.game_relic_set_id)return catalogue[ref.game_relic_set_id]??null;
+  const name=ref.set_name?.trim();
+  if(!name)return null;
+  const matches=Object.values(catalogue).filter(x=>setKey(x.name)===setKey(name));
+  return matches.length===1?matches[0]:null;
+}
+export function resolveEquippedSets(relics:readonly RelicSetReference[],catalogue:Record<string,RelicSetIdentity>):{ids:string[];warnings:string[]}{
+  const ids:string[]=[],warnings:string[]=[];
+  for(const relic of relics){
+    const set=resolveRelicSet(relic,catalogue);
+    if(set)ids.push(set.id);
+    else warnings.push('Unresolved relic set: '+(relic.game_relic_set_id||relic.set_name||'(missing name)')+'; set bonus excluded.');
+  }
+  return {ids,warnings:[...new Set(warnings)]};
+}

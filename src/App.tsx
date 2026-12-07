@@ -171,7 +171,7 @@ export default function App() {
       <div className="brand"><Orbit size={30}/><div><strong>PATHBOUND</strong><small>BUILD PLANNER / COMBAT DEVELOPMENT</small></div></div>
       <div className="account-pick"><label>GAME ACCOUNT</label><select value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Select an account</option>{accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select><button className="ghost full" onClick={addAccount} disabled={busy}><Plus size={16}/> Add Game Account</button></div>
       <nav>{navigation.map(n=><button className={view===n.id?'nav active':'nav'} onClick={()=>setView(n.id)} key={n.id}><n.icon size={18}/>{n.label}</button>)}</nav>
-      <div className="sidebar-footer"><Check size={16}/> Private cloud data · Phase 6</div>
+      <div className="sidebar-footer"><Check size={16}/> <div>Private cloud data · Phase 6C<br/><small className="sidebar-build">Build: {import.meta.env.VITE_BUILD_SHA?.slice(0,7)||'local'}{import.meta.env.VITE_BUILD_DATE?' · '+import.meta.env.VITE_BUILD_DATE:''}</small></div></div>
     </aside>
     <main>
       <header><div><span className="eyebrow">PATHBOUND / {view.replace('-',' ').toUpperCase()}</span><h1>{navigation.find(n=>n.id===view)?.label}</h1></div><div className="session-actions"><span className="status">{session.user.email}</span><button className="ghost" onClick={()=>void supabase?.auth.signOut()}>Sign out</button></div></header>

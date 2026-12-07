@@ -1,5 +1,5 @@
 import type {Calculation,StatValue,GameData} from './hsrStats';
-import {evaluateRules} from './effectRules';
+import {evaluateRules,evaluateRulesDetailed} from './effectRules';
 
 export type CombatStat='HP%'|'HP'|'ATK%'|'ATK'|'DEF%'|'DEF'|'SPD%'|'SPD'|'CRIT Rate'|'CRIT DMG'|'Effect Hit Rate'|'Effect RES'|'Break Effect'|'Outgoing Healing Boost'|'Energy Regeneration Rate'|'Physical DMG'|'Fire DMG'|'Ice DMG'|'Lightning DMG'|'Wind DMG'|'Quantum DMG'|'Imaginary DMG'|'Elation';
 export const COMBAT_STATS:CombatStat[]=['HP%','HP','ATK%','ATK','DEF%','DEF','SPD%','SPD','CRIT Rate','CRIT DMG','Effect Hit Rate','Effect RES','Break Effect','Outgoing Healing Boost','Energy Regeneration Rate','Physical DMG','Fire DMG','Ice DMG','Lightning DMG','Wind DMG','Quantum DMG','Imaginary DMG','Elation'];
@@ -46,8 +46,12 @@ export function sanitizeScenario(value:unknown):{conditions:CombatConditions;buf
 }
 export function calculateCombat(sheet:Calculation,sets:string[],conditions:CombatConditions,buffs:CombatBuff[],context?:CharacterContext,teammateEffects:CombatEffect[]=[]):CombatResult{
   const errors:string[]=[];
-  const effects=combatSetConditions(sets,conditions);
-  if(context)effects.push(...conditionalConeEffects(context,conditions),...characterEidolonEffects(context));
+  const evaluated=evaluateRulesDetailed({sets,conditions,lightConeId:context?.lightConeId,
+    lightConePathEligible:context?.lightConePathEligible,superimposition:context?.superimposition,
+    lightConeRanks:context?.gameData?.light_cone_ranks});
+  const effects:CombatEffect[]=evaluated.applied.map(({stat,value,source})=>({stat,value,source}));
+  errors.push(...evaluated.diagnostics);
+  if(context)effects.push(...characterEidolonEffects(context));
   for(const effect of teammateEffects){
     if(COMBAT_STATS.includes(effect.stat)&&Number.isFinite(effect.value)&&Math.abs(effect.value)<100000)effects.push(effect);
     else errors.push('Invalid teammate effect: '+effect.source);

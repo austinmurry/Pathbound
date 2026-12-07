@@ -21,8 +21,11 @@ jobs:
           node-version: '22'
       - run: npm install
       - run: npm test
+      - name: Record build date (UTC)
+        run: echo "VITE_BUILD_DATE=$(date -u +%F)" >> "$GITHUB_ENV"
       - run: npm run build
         env:
+          VITE_BUILD_SHA: ${{ github.sha }}
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
       - uses: actions/configure-pages@v5

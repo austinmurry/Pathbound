@@ -22,7 +22,7 @@ Phase 6 is under way: the private Supabase-backed account, team, equipment, and 
 
 - 6A: Fribbels feasibility and license audit (documented).
 - 6B: Stable character/Light Cone IDs, measured reference coverage, nine-index validation and independent source comparison are implemented. See [Source Reconciliation & Safe Updates](docs/phase-6b-source-reconciliation.md). The read-only GitHub Actions audit checks sources weekly; it never replaces a pinned revision automatically.
-- 6C–6H: Shared combat adapter; complete characters, Eidolons, Light Cones, relic effects and numerical cross-validation (not complete).
+- 6C in progress: shared typed effect adapter, existing action packet routing, runtime stable set IDs and coverage diagnostics. 6D–6H: complete characters, Eidolons, Light Cones, relic effects and numerical cross-validation (not complete).
 - The obsolete empty Combat Lab destination and the inert optimizer teaser are hidden. Suggested Builds remains a permanent, separate tab from My Builds and Build Studio; its recommendation engine is a required Phase 8 feature, currently labeled in development. Actual cloud-backed management screens and saved data are retained.
 
 ## Tech plan

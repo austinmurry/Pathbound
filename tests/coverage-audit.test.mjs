@@ -47,3 +47,10 @@ test('broken source references are counted separately from unimplemented mechani
   assert.equal(audit.missingConeRanks,1);
   assert.equal(audit.mappedSkillReferences,0);
 });
+
+test('conditional set coverage counts only source IDs present in catalogue',()=>{
+ const result=auditCatalogueCoverage({...data,relic_sets:{'113':{id:'113'},'314':{id:'314'}}},{skillIds:new Set(),eidolonIds:new Set(),conditionalConeIds:new Set(),conditionalSetIds:new Set(['113','318'])});
+ assert.equal(result.relicSets,2);
+ assert.equal(result.conditionalSetEntries,1);
+ assert.deepEqual(result.unresolvedConditionalSetIds,['318']);
+});

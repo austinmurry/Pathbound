@@ -52,7 +52,8 @@ export default function HsrCatalogue({data,onClose,onAddCharacter,onAddCone,owne
   const audit=useMemo(()=>auditCatalogueCoverage(data,{
     skillIds:new Set([...TEAM_ABILITIES.map(x=>x.skillId),...MECHANIC_TEMPLATES.map(x=>x.skillId),...HIT_PROFILES.map(x=>x.skillId)]),
     eidolonIds:new Set(data.characters['1505']?.ranks?.[1]?[data.characters['1505'].ranks![1]]:[]),
-    conditionalConeIds:new Set(COMBAT_RULES.filter(x=>x.source==='light_cone').map(x=>x.sourceId))
+    conditionalConeIds:new Set(COMBAT_RULES.filter(x=>x.source==='light_cone').map(x=>x.sourceId)),
+    conditionalSetIds:new Set(COMBAT_RULES.filter(x=>x.source==='relic').map(x=>x.sourceId))
   }),[data]);
   const chars=useMemo(()=>Object.values(data.characters).filter(c=>[c.name,c.id,gamePathLabel(c.path),gameElementLabel(c.element)].some(v=>sim(v).includes(sim(search)))).sort((a,b)=>displayName(a).localeCompare(displayName(b))||a.id.localeCompare(b.id)),[data,search]);
   const cones=useMemo(()=>Object.values(data.light_cones).filter(c=>sim(c.name).includes(sim(search))).sort((a,b)=>a.name.localeCompare(b.name)),[data,search]);
@@ -125,6 +126,15 @@ export default function HsrCatalogue({data,onClose,onAddCharacter,onAddCone,owne
           </tr>)}</tbody></table>
         </div>
       </details>
+      <h4>Phase 6C — Shared adapter coverage</h4>
+      <div className="catalogue-metrics">
+        <div><strong>{audit.conditionalSetEntries}/{audit.relicSets}</strong><span>Relic / planar sets with conditional adapter rules</span></div>
+        <div><strong>{COMBAT_RULES.length}</strong><span>Conditional equipment rules</span></div>
+        <div><strong>{TEAM_ABILITIES.length}</strong><span>Teammate ability rules</span></div>
+        <div><strong>{MECHANIC_TEMPLATES.length}</strong><span>Typed action templates</span></div>
+      </div>
+      <p>Existing conditional set bonuses resolve by pinned numeric ID. Full kits, automatic rotations and independent numerical validation remain in development.</p>
+      {audit.unresolvedConditionalSetIds.length>0&&<p className="alert error">Missing conditional set IDs: {audit.unresolvedConditionalSetIds.join(', ')}.</p>}
       <h4>Phase 6B — Indexed source integrity and freshness</h4>
       <p>Selected indexed snapshot: <b>{GAME_DATA_INDEXED_DATE}</b> · commit <code>{GAME_DATA_VERSION.slice(0,12)}</code>. All nine index files are pinned to the same revision.</p>
       <p>{integrity.safeToUse?'All required character, Light Cone, skill, trace and Eidolon links passed validation.':'Source integrity failed: this catalogue must not be used for combat calculations.'} {integrity.errors.length} errors; {integrity.warnings.length} notices.</p>

@@ -11,6 +11,7 @@ export type CoverageRegistry={
   skillIds:ReadonlySet<string>;
   eidolonIds:ReadonlySet<string>;
   conditionalConeIds:ReadonlySet<string>;
+  conditionalSetIds?:ReadonlySet<string>;
 };
 export type CharacterCoverage={
   id:string;name:string;path:string;
@@ -22,6 +23,7 @@ export type CharacterCoverage={
 export type CatalogueCoverage={
   snapshotCharacters:number;namedCharacters:number;trailblazerVariants:number;
   lightCones:number;
+  relicSets:number;conditionalSetEntries:number;unresolvedConditionalSetIds:string[];
   skillReferences:number;mappedSkillReferences:number;
   eidolonReferences:number;mappedEidolonReferences:number;
   traceReferences:number;conditionalConeEntries:number;
@@ -45,7 +47,11 @@ export function auditCatalogueCoverage(data:GameData,registry:CoverageRegistry):
     };
   }).sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
   const cones=Object.values(data.light_cones);
+  const sets=data.relic_sets||{};
+  const conditionalIds=registry.conditionalSetIds??new Set<string>();
   return {
+    relicSets:Object.keys(sets).length,conditionalSetEntries:Object.keys(sets).filter(id=>conditionalIds.has(id)).length,
+    unresolvedConditionalSetIds:[...conditionalIds].filter(id=>!sets[id]),
     snapshotCharacters:characters.length,
     namedCharacters:characters.filter(c=>!c.placeholder).length,
     trailblazerVariants:characters.filter(c=>c.placeholder).length,

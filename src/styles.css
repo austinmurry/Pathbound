@@ -382,3 +382,5 @@
 .catalogue-coverage-matrix th{position:sticky;top:0;background:#2a3755;color:#eef0ff;padding:10px;z-index:1}
 .catalogue-coverage-matrix td{padding:9px 10px;border-bottom:1px solid #ffffff17;color:#c8d5e9}
 .catalogue-coverage-matrix td small{display:block;color:#99aaca;font-size:9px}
+
+.sidebar-build{font-size:10px;color:#9aa8c7;overflow-wrap:anywhere;line-height:1.5}
