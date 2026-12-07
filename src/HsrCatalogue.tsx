@@ -6,8 +6,9 @@ import {TEAM_ABILITIES} from './teamBuffs';
 import {MECHANIC_TEMPLATES} from './mechanicSequences';
 import {COVERAGE_LABEL,skillCoverage,eidolonCoverage,traceCoverage,lightConeCoverage} from './hsrCoverage';
 
-type Props={data:GameData;onClose:()=>void;onAddCharacter?:(id:string)=>void;onAddCone?:(id:string)=>void;ownedCharacterNames?:string[];busy?:boolean};
+type Props={data:GameData;onClose:()=>void;onAddCharacter?:(id:string)=>void;onAddCone?:(id:string)=>void;ownedCharacterNames?:string[];ownedCharacterIds?:string[];busy?:boolean};
 const sim=(v:string)=>v.toLowerCase().replace(/[^a-z0-9]/g,'');
+const displayName=(c:{id:string;name:string;path?:string;element?:string})=>c.name.includes('{')?`Trailblazer · ${c.path||'?'} / ${c.element||'?'} (${c.id})`:c.name;
 const numeric=(n:number)=>Number.isInteger(n)?String(n):n.toFixed(3).replace(/0+$/,'').replace(/\.$/,'');
 const formatted=(type:string,value:number)=>type==='SpeedDelta'?numeric(value):numeric(value*100)+'%';
 function propertyList(properties:{type:string;value:number}[]|undefined){
@@ -35,7 +36,7 @@ function rate(data:GameData){
     sequenceCharacters:new Set(MECHANIC_TEMPLATES.map(x=>x.characterId)).size
   };
 }
-export default function HsrCatalogue({data,onClose,onAddCharacter,onAddCone,ownedCharacterNames=[],busy=false}:Props){
+export default function HsrCatalogue({data,onClose,onAddCharacter,onAddCone,ownedCharacterNames=[],ownedCharacterIds=[],busy=false}:Props){
   const [tab,setTab]=useState<'characters'|'cones'|'coverage'>('characters');
   const [search,setSearch]=useState('');
   const [selectedChar,setSelectedChar]=useState('');
@@ -62,8 +63,8 @@ export default function HsrCatalogue({data,onClose,onAddCharacter,onAddCone,owne
     </nav>
     {tab!=='coverage'&&<label className="catalogue-search"><Search size={15}/><input placeholder={'Search '+(tab==='characters'?'characters':'Light Cones')} value={search} onChange={e=>setSearch(e.target.value)}/></label>}
     {tab==='characters'&&<div className="catalogue-split">
-      <div className="catalogue-index">{chars.map(c=><button className={character?.id===c.id?'active':''} key={c.id} onClick={()=>{setSelectedChar(c.id);setSkillLevel(10);}}>{c.icon&&<img src={GAME_ART_ROOT+c.icon} alt=""/>}<span>{c.name}<small>{c.path} · {c.element}</small></span></button>)}</div>
-      <div className="catalogue-detail">{character?<><h4>{character.name}</h4>{onAddCharacter&&<button className="catalogue-add" disabled={busy||ownedCharacterNames.some(n=>sim(n)===sim(character.name))} onClick={()=>onAddCharacter(character.id)}>{ownedCharacterNames.some(n=>sim(n)===sim(character.name))?'Already in this account':'Add character to this account'}</button>}<p>{character.path} · {character.element} · {character.rarity}-star · ID {character.id}</p>
+      <div className="catalogue-index">{chars.map(c=><button className={character?.id===c.id?'active':''} key={c.id} onClick={()=>{setSelectedChar(c.id);setSkillLevel(10);}}>{c.icon&&<img src={GAME_ART_ROOT+c.icon} alt=""/>}<span>{displayName(c)}<small>{c.path} · {c.element}</small></span></button>)}</div>
+      <div className="catalogue-detail">{character?<><h4>{displayName(character)}</h4>{onAddCharacter&&<button className="catalogue-add" disabled={busy||ownedCharacterIds.includes(character.id)||(!character.name.includes('{')&&ownedCharacterNames.some(n=>sim(n)===sim(character.name)))} onClick={()=>onAddCharacter(character.id)}>{ownedCharacterIds.includes(character.id)||(!character.name.includes('{')&&ownedCharacterNames.some(n=>sim(n)===sim(character.name)))?'Already in this account':'Add character to this account'}</button>}<p>{character.path} · {character.element} · {character.rarity}-star · ID {character.id}</p>
         <h5>Abilities & skill scaling</h5>
         <label className="catalogue-level">View ability level <input type="number" min={1} max={15} value={skillLevel} onChange={e=>setSkillLevel(Math.max(1,Math.min(15,Number(e.target.value)||1)))}/></label>
         {skills.map(x=><article key={x.id}><strong>{x.name}</strong><small>{x.type_text||'Ability'} · {x.id} · {COVERAGE_LABEL[skillCoverage(x.id)]}</small><p>{x.desc||x.simple_desc||'No description available in catalogue.'}</p>{coefficientList(x.params?.[visibleSkillLevel(x.params.length)-1])}<small>Coefficients are shown in raw game-data units. Ability text tokens refer to the numbered coefficients.</small></article>)}
