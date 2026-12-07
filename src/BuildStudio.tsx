@@ -16,7 +16,7 @@ import {DEFAULT_MECHANIC_SETTINGS,sanitizeMechanicSettings,type MechanicSettings
 import MechanicsPanel from './MechanicsPanel';
 
 type Row = {id:string;[key:string]:unknown};
-type Character = Row & {name:string;level?:number|null;eidolons?:number|null;path?:string|null;element?:string|null;trace_levels?:unknown;progress?:unknown};
+type Character = Row & {name:string;level?:number|null;eidolons?:number|null;path?:string|null;element?:string|null;trace_levels?:unknown;progress?:unknown;source_metadata?:unknown};
 type Cone = Row & {name:string;level?:number|null;superimposition?:number|null;equipped_character_id?:string|null;source_metadata?:unknown};
 type Relic = Row & {set_name:string;slot:string;level?:number|null;rarity?:number|null;main_stat?:string|null;main_stat_value?:number|null;substats?:unknown;equipped_character_id?:string|null};
 type Build = Row & {name:string;character_id?:string|null;sheet_stats?:unknown;target_stats?:unknown;status?:string|null;notes?:string|null;source_metadata?:unknown};
@@ -104,7 +104,9 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   useEffect(()=>{if(!characters.some(c=>c.id===selected))setSelected(characters[0]?.id||'');},[characters,selected]);
 
   const character=characters.find(c=>c.id===selected);
-  const metadata=character?catalogue.find(c=>simplify(c.name)===simplify(character.name)):undefined;
+  const charMeta=isObject(character?.source_metadata)?character.source_metadata:{};
+  const characterGameId=typeof charMeta.game_character_id==='string'?charMeta.game_character_id:null;
+  const metadata=character?(characterGameId?gameData?.characters[characterGameId]:undefined)||catalogue.find(c=>simplify(c.name)===simplify(character.name)):undefined;
   const portrait=metadata?.portrait?GAME_ART_ROOT+metadata.portrait:asset(metadata?.icon);
   const icon=metadata?.icon?GAME_ART_ROOT+metadata.icon:undefined;
   const visible=useMemo(()=>characters.filter(c=>c.name.toLowerCase().includes(query.toLowerCase())),[characters,query]);
@@ -134,9 +136,10 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const bonuses=relicContributions(equippedRelics);
   const characterProgress=isObject(character?.progress)?character.progress:{};
   const coneMeta=isObject(cone?.source_metadata)?cone.source_metadata:{};
+  const coneGameId=typeof coneMeta.game_light_cone_id==='string'?coneMeta.game_light_cone_id:null;
   const charAscension=character?effectiveAscension(Number(character.level),userAscension(characterProgress.ascension)):null;
   const coneAscension=cone?effectiveAscension(Number(cone.level),userAscension(coneMeta.ascension)):null;
-  const calculated=gameData&&character?calculateSheet({catalogue:gameData,characterName:character.name,level:Number(character.level),characterAscension:charAscension,coneName:cone?.name,coneLevel:cone?.level,coneAscension,coneSuperimposition:cone?.superimposition,eidolons:character.eidolons,traceLevels:character.trace_levels,relics:equippedRelics}):null;
+  const calculated=gameData&&character?calculateSheet({catalogue:gameData,characterName:character.name,characterId:characterGameId,level:Number(character.level),characterAscension:charAscension,coneName:cone?.name,coneId:coneGameId,coneLevel:cone?.level,coneAscension,coneSuperimposition:cone?.superimposition,eidolons:character.eidolons,traceLevels:character.trace_levels,relics:equippedRelics}):null;
   const computedSheet=calculated?.stats||[];
   const currentTeam=teams.find(t=>t.id===selectedTeam);
   const teamMembers=resolveTeamMembers(currentTeam?.members,characters);
@@ -150,9 +153,9 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     const ownProgress=isObject(owned.progress)?owned.progress:{};
     const ownConeData=isObject(ownCone?.source_metadata)?ownCone.source_metadata:{};
     const ownSheet=calculateSheet({
-      catalogue:gameData,characterName:owned.name,level:Number(owned.level),
+      catalogue:gameData,characterName:owned.name,characterId:typeof (isObject(owned.source_metadata)?owned.source_metadata.game_character_id:null)==='string'?String((owned.source_metadata as Record<string,unknown>).game_character_id):null,level:Number(owned.level),
       characterAscension:effectiveAscension(Number(owned.level),userAscension(ownProgress.ascension)),
-      coneName:ownCone?.name,coneLevel:ownCone?.level,
+      coneName:ownCone?.name,coneId:typeof ownConeData.game_light_cone_id==='string'?ownConeData.game_light_cone_id:null,coneLevel:ownCone?.level,
       coneAscension:ownCone?effectiveAscension(Number(ownCone.level),userAscension(ownConeData.ascension)):null,
       coneSuperimposition:ownCone?.superimposition,eidolons:owned.eidolons,traceLevels:owned.trace_levels,
       relics:relics.filter(r=>r.equipped_character_id===member.id)
@@ -355,15 +358,21 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     if(!gameData||!supabase||busy)return;
     const entry=gameData.characters[id];
     if(!entry)return;
-    if(characters.some(c=>simplify(c.name)===simplify(entry.name))){setNotice('Character already in this account.');return;}
+    if(characters.some(c=>isObject(c.source_metadata)&&c.source_metadata.game_character_id===id)){
+      setNotice('This exact character form is already in this account.');return;
+    }
+    if(!entry.name.includes('{')&&characters.some(c=>simplify(c.name)===simplify(entry.name))){
+      setNotice('Character already in this account.');return;
+    }
     setBusy(true);setError('');setNotice('');
+    const displayName=entry.name.includes('{')?`Trailblazer (${entry.path} · ${entry.element}) [${entry.id}]`:entry.name;
     const result=await supabase.from('characters').insert({
-      user_id:userId,game_account_id:accountId,name:entry.name,level:1,eidolons:0,
+      user_id:userId,game_account_id:accountId,name:displayName,level:1,eidolons:0,
       path:entry.path,element:entry.element,progress:{ascension:0},trace_levels:{},
       source_metadata:{game_character_id:id}
     }).select('id').single();
     if(result.error)setError(result.error.message);
-    else{await reload();setSelected(result.data.id);setCatalogueOpen(false);setNotice(entry.name+' added to your private character roster.');}
+    else{await reload();setSelected(result.data.id);setCatalogueOpen(false);setNotice(displayName+' added to your private character roster.');}
     setBusy(false);
   };
   const addCatalogueCone=async(id:string)=>{
@@ -408,7 +417,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
       </div>
       <div className="studio-top-actions"><button className="ghost" disabled={!gameData} onClick={()=>setCatalogueOpen(v=>!v)}><BookOpen size={15}/> {catalogueOpen?'Hide game library':'Game library'}</button><label className="studio-search"><Search size={15}/><input aria-label="Search character roster" placeholder="Search characters" value={query} onChange={e=>setQuery(e.target.value)}/></label><button className="ghost" onClick={()=>void reload()} disabled={busy||loading}><RefreshCw size={15}/> Refresh</button></div>
     </div>
-    {gameData&&catalogueOpen&&<HsrCatalogue data={gameData} onClose={()=>setCatalogueOpen(false)} onAddCharacter={id=>void addCatalogueCharacter(id)} onAddCone={id=>void addCatalogueCone(id)} ownedCharacterNames={characters.map(c=>c.name)} busy={busy}/>}
+    {gameData&&catalogueOpen&&<HsrCatalogue data={gameData} onClose={()=>setCatalogueOpen(false)} onAddCharacter={id=>void addCatalogueCharacter(id)} onAddCone={id=>void addCatalogueCone(id)} ownedCharacterNames={characters.map(c=>c.name)} ownedCharacterIds={characters.flatMap(c=>isObject(c.source_metadata)&&typeof c.source_metadata.game_character_id==='string'?[c.source_metadata.game_character_id]:[])} busy={busy}/>}
     {notice&&<div className="notice"><Check size={15}/>{notice}</div>}
     {error&&!modal&&<div className="alert error" role="alert">{error}</div>}
     <div className="studio-roster-strip" aria-label="Character roster">
