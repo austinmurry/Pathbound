@@ -354,3 +354,22 @@
 .studio-special-total span{font-size:12px;color:#bccbe3}
 .studio-special-total strong{font-size:23px;color:#dfddff;font-variant-numeric:tabular-nums}
 .studio-special-damage .studio-warning{font-size:11px;color:#ffd09b}
+
+/* Character-specific action sequences: each hit auditable, no fictitious rotation */
+.studio-mechanic-engine{margin:13px 0;padding:14px;background:linear-gradient(155deg,#1c2443,#26223d);border:1px solid #68639c;border-radius:10px}
+.studio-mechanic-engine>.studio-card-header{margin-bottom:9px}
+.studio-mechanic-engine>p{font-size:11px;line-height:1.55;color:#bdc8e3}
+.studio-mechanic-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.studio-mechanic-fields>label:not(.studio-damage-broken){display:flex;flex-direction:column;gap:5px;color:#c8d4eb;font-size:10px}
+.studio-mechanic-fields input[type=number]{width:100%;padding:8px;background:#141c36;border:1px solid #5c608a;border-radius:6px;color:#fff;min-width:0}
+.studio-mechanic-fields .studio-damage-broken{margin:3px 0;align-self:center}
+.studio-mechanic-results{border:1px solid #455779;border-radius:8px;padding:6px 10px;margin:10px 0;background:#141e32}
+.studio-mechanic-results>div{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 3px;border-bottom:1px solid #ffffff1a}
+.studio-mechanic-results>div:last-child{border-bottom:0}
+.studio-mechanic-results span{min-width:0}
+.studio-mechanic-results b{display:block;font-size:11px;color:#ede7ff}
+.studio-mechanic-results small{display:block;margin-top:5px;font-size:10px;color:#9cafd2}
+.studio-mechanic-results strong{font-variant-numeric:tabular-nums;white-space:nowrap;color:#ceeced}
+.studio-mechanic-results>p{font-size:11px;color:#b8c7e4}
+.studio-mechanic-elation{display:flex;align-items:center;flex-wrap:wrap;gap:5px;font-size:11px;padding:10px;border:1px solid #666097;background:#302b4c;border-radius:7px;margin:7px 0}
+@media(max-width:540px){.studio-mechanic-fields{grid-template-columns:1fr}.studio-mechanic-engine{padding:10px}}
