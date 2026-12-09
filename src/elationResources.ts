@@ -129,6 +129,7 @@ export type TeamResourceEvent=
  |{kind:'turnEnded';unitId:string}
  |{kind:'attack';unitId:string}
  |{kind:'ahaActionCompleted';unitId:string}
+ |{kind:'silverWolfElationMMR';unitId:string;amount:number}
  |{kind:'ascendedStraightFire';unitId:string}
  |{kind:'ascendedYaoUltimate';unitId:string;maxEnergy:number}
  |{kind:'ascendedEvanesciaUltimate';unitId:string;maxEnergy?:number}
@@ -313,6 +314,13 @@ export function advanceTeamResources(input:TeamResourceState,event:TeamResourceE
    const bliss=Math.max(0,turn.punchline*p[2]-state.punchline);
    if(banger){u.resources.banger+=banger;u.bangerGrants.push({points:banger,remainingTurns:null});}
    gain(u,bliss);delete a.pearlTurns![u.id];a.closedPearlTurns!.push(event.turnId);break;
+  }
+  case 'silverWolfElationMMR':{
+   const u=unit!,p=params(u);
+   if(u.characterId!=='1506'||u.control.godmode||!p||![p[0],p[1],event.amount].every(valid)||p[0]<=0)return warn('Regular Silver Wolf Elation Skill unavailable.');
+   const overflow=state.ascended?ap('1506')?.[0]:p[1];
+   if(overflow===undefined||!valid(overflow))return warn('Silver Wolf MMR overflow cap unavailable.');
+   update(u,{kind:'silverWolfPunchline',unitId:u.id,amount:event.amount,cap:p[0]+overflow,threshold:p[0]});break;
   }
   case 'ahaActionCompleted':{
    const u=unit!,p=params(u);if(u.characterId!=='1511'||!p||![p[6],p[7],p[10]].every(valid))return warn('Aha action or Talent unavailable.');

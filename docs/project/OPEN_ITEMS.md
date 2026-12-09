@@ -24,3 +24,6 @@ Broaden participant tests; handle Pearl and regular Silver Wolf non-damage parti
 
 ## Closure
 Record evidence, regression cases, commit, CI outcome and remaining unsupported conditions. Never mark an item resolved merely because a foundation or CI run passes. PR items are consolidated tracking entries, not newly approved scope. See [6D log](../phase-6d-elation.md), [coverage](../phase-6-coverage-audit.md), [blueprint](../BUILD_STUDIO_BLUEPRINT.md).
+
+## Second batch update (CI pending)
+Regular SW MMR and enhanced Loot reset, inspected-target Yao Woe and staged completion signal/buff publication implemented; no closure of EL-R08. Pearl delayed next-attack effect/consumption, Evanescia Banger grant and Fox boundary, enemy allocation and timing remain open.

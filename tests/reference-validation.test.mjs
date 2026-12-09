@@ -743,3 +743,35 @@ test('Aha Instant snapshots consumed points, executes selected participants in o
  const normal=replayResourceEffects({...initial,ascended:undefined},[action],talents,[],undefined,context,ranked);
  assert.equal(normal.state.punchline,10);assert.equal(normal.instants.length,1);
 });
+
+test('Instant mixed participants: regular SW MMR, Woe before hits, enhanced Waveflair and atomic rejection',async()=>{
+ const resources=url('elationResources');
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence'),resourceActionBuilder:url('resourceActionBuilder',{mechanicSequences:url('mechanicSequences')})}));
+ const make=(id,characterId)=>({id,characterId,resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]});
+ const a=make('a','1511'),s=make('s','1506'),y=make('y','1502'),w=make('w','1513'),p=make('p','1503');
+ a.resources.wishpower=7;s.resources.mmr=50;w.resources.fervor=3;w.control.waveflairEnhancedReady=true;
+ const initial={punchline:50,units:[a,s,y,w,p]};
+ const talents={a:{characterId:'1511',params:[1,40,1,0,20,8,1,8,.4,3,10]},s:{characterId:'1506',params:[60,240,.2,.002,3,.004]}};
+ const profile=(unit,element,traceLevels)=>({id:unit.id,name:unit.id,characterId:unit.characterId,path:'Elation',element,level:80,stats:[],baseStats:[],majorTraceParams:{},damageEffects:[],traceLevels,settings:{...DEFAULT_MECHANIC_SETTINGS,punchline:999,instantDamage:99999}});
+ const ranked={profiles:{a:profile(a,'Quantum',{'151120':1}),s:profile(s,'Imaginary',{'150620':1,'150621':1}),y:profile(y,'Physical',{'150220':1}),w:profile(w,'Quantum',{'151321':1}),p:profile(p,'Ice',{'150320':1})},skills:{'151120':{params:[[.3,.2]]},'150620':{params:[[15]]},'150621':{params:[[.45,6]]},'150220':{params:[[1,.5,.16,3,5,.1]]},'151321':{params:[[.3,.105,10,.09]]},'150320':{params:[[.05,.075,.1,.2]]}}};
+ const step={kind:'ahaInstant',instantId:'mix',ahaUnitId:'a',participants:['a','s','y','w'],consumed:40,enemyId:'boss',enemyCount:1};
+ const r=replayResourceEffects(initial,[step],talents,[],undefined,undefined,ranked);
+ assert.equal(r.complete,true,r.warnings.join('; '));assert.deepEqual(r.instants[0].participants,['s','y','w','a']);
+ assert.equal(r.state.units[1].resources.mmr,65);assert.equal(r.state.units[3].resources.fervor,0);assert.equal(r.state.units[3].control.waveflairEnhancedReady,false);
+ assert.deepEqual(r.signals.map(x=>x.signal.unitId),['s','a']);
+ const hits=r.timeline.filter(x=>x.kind==='hit');assert.deepEqual(hits.map(h=>h.attackerId),['y','y','w','w','w','a']);
+ assert.ok(hits.every(h=>h.packet.pointsOverride===40));assert.equal(hits.at(-1).instantEligible,false);
+ assert.ok(r.replay.hits.every(h=>h.effects.some(e=>e.status==='applied'&&e.definition.id==='150220:woe'&&e.value===16)));
+ assert.equal(r.replay.hits.filter(h=>h.attackerId==='w').length,14);
+ assert.equal(initial.units[1].resources.mmr,50);assert.equal(initial.units[3].resources.fervor,3);
+ const bad=replayResourceEffects(initial,[{...step,participants:['s','y','w','p']}],talents,[],undefined,undefined,ranked);
+ assert.equal(bad.complete,false);assert.deepEqual(bad.state,initial);assert.equal(bad.timeline.length,0);assert.equal(bad.signals.length,0);assert.equal(bad.instants.length,0);
+ const missing={...ranked,skills:{...ranked.skills,'150220':{params:[[1,.5,.16,3]]}}};
+ const incomplete=replayResourceEffects(initial,[step],talents,[],undefined,undefined,missing);
+ assert.equal(incomplete.complete,false);assert.deepEqual(incomplete.state,initial);assert.equal(incomplete.timeline.length,0);
+ const god={...initial,units:initial.units.map(u=>u.id==='s'?{...u,control:{...u.control,godmode:true}}:u)};
+ const enhanced=replayResourceEffects(god,[{...step,participants:['s']}],talents,[],undefined,undefined,ranked);
+ assert.equal(enhanced.complete,true,enhanced.warnings.join('; '));assert.deepEqual(enhanced.lootResetPending,['s']);assert.equal(enhanced.replay.hits.filter(h=>h.attackerId==='s').length,6);
+ assert.equal(enhanced.state.units[1].resources.mmr,50);
+});

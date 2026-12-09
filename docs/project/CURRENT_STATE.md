@@ -15,3 +15,6 @@ Continue 6D.1D.5E: inspect resourceReplay.ts, resourceActionBuilder.ts, elationR
 Read this file, MASTER_ROADMAP.md, DECISION_LOG.md, OPEN_ITEMS.md and relevant technical docs. Verify real branch HEAD and Actions status before edits. If docs lag, reconcile rather than blindly trust this snapshot. Keep focused commits with tests, preserve existing saved data and UI requirements, update docs in the same change where possible. Record owner decisions and test confirmations in subsequent relevant commits; do not claim background synchronization.
 
 Historical archive: four exported active-branch conversations (Nov 22–Dec 7, 2026), published at repository root with explicit owner approval; see [combined transcript](../../PATHBOUND_Project_Handoff_Combined.md). Text only; omitted attachments/tools and later messages are not reconstructed. Archive commit ffe29ad passed CI. Do not publish additional private data without approval.
+
+## 6D.1D.5E second batch — implementation submitted
+Mixed SW MMR/readiness, enhanced Loot reset, inspected-target Woe, staged outcome publication and rollback fixtures added. Previous validated implementation remains 361272b until CI confirms this batch. Documentation commits through b67ff54 passed. Next: resolve remaining Pearl delayed-effect and Evanescia Banger boundaries or explicitly classify before 5F. CI pending.

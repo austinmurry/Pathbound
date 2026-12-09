@@ -18,6 +18,7 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
  const facesTransitions:{step:number;transition:NonNullable<ReturnType<typeof advanceTeamResources>['facesTransition']>}[]=[];
  const lootRows:{step:number;unitId:string;row:LootRow;skillPoints:number;chance:number}[]=[];
  const lootStates:Record<string,{chance:number;skillPoints:number}>={};
+ const lootResetPending=new Set<string>();
  const executed:{step:number;action:ResourceActionRequest}[]=[];
  const pending:{step:number;action:ResourceActionRequest}[]=[];
  const limit=dispatch?.maxActions??32;
@@ -40,20 +41,26 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
   }
  };
  if(initial.ascended)syncFaces(initial);
- const process=(event:TeamResourceEvent,index:number)=>{
-  const previous=state;
-  const result=advanceTeamResources(state,event,talents,ascended);
-  state=result.state;
+ const publish=(result:ReturnType<typeof advanceTeamResources>,index:number,previous:TeamResourceState,event?:TeamResourceEvent)=>{
   warnings.push(...result.warnings);
   for(const action of result.actions){const entry={step:index,action};requests.push(entry);pending.push(entry);}
   for(const signal of result.signals)signals.push({step:index,signal});
   if(result.facesTransition){facesTransitions.push({step:index,transition:result.facesTransition});syncFaces(state,previous);}
-  if((event.kind==='turnEnded'||event.kind==='turnStarted')&&!result.warnings.length)timeline.push({kind:'turn',event:event.kind==='turnEnded'?'turn_end':'turn_start',unitId:event.unitId});
+  if((event?.kind==='turnEnded'||event?.kind==='turnStarted')&&!result.warnings.length)timeline.push({kind:'turn',event:event.kind==='turnEnded'?'turn_end':'turn_start',unitId:event.unitId});
   for(const buff of result.buffs){
    if(!state.units.some(u=>u.id===buff.unitId&&u.characterId==='1511')||!Number.isFinite(buff.value)||buff.value<0||!Number.isInteger(buff.turns)||buff.turns<1||buff.turns>1000){warnings.push('Invalid Aha buff request excluded.');continue;}
    const definition:EffectDefinition={id:'151104:punchline-crit',label:'Aha Talent · Punchline CRIT DMG',source:{kind:'character',id:'1511',characterId:'1511',abilityId:'151104'},trigger:'status_applied',recipient:'allies',channel:{kind:'stat',stat:'CRIT DMG'},formula:{kind:'constant',value:buff.value},validation:'verified',stacking:{max:1,mode:'replace',refresh:'reset'},lifetime:{kind:'turns',count:buff.turns,clock:'recipient',boundary:'turn_end'},sampling:'snapshot',order:0};
    for(const target of state.units)timeline.push({kind:'activate',definition,input:{sourceUnitId:buff.unitId,sourceCharacterId:'1511',targetUnitId:target.id,targetSide:'ally',event:'status_applied'}});
   }
+ };
+ const process=(event:TeamResourceEvent,index:number)=>{
+  const previous=state,result=advanceTeamResources(state,event,talents,ascended);
+  state=result.state;publish(result,index,previous,event);
+ };
+ const rankedParams=(id:string,ability:string)=>{
+  const levels=ranked?.profiles[id]?.traceLevels as Record<string,unknown>|undefined;
+  const level=Number(levels?.[ability]);
+  return Number.isInteger(level)&&level>=1?ranked?.skills[ability]?.params?.[level-1]:undefined;
  };
  for(const [index,step] of steps.entries()){
   if(step.kind==='ahaInstant'){
@@ -69,15 +76,30 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
    if(start.warnings.length){warnings.push(...start.warnings);continue;}
    let staged=start.state;
    const hits:ReplayStep[]=[];
+   const stagedResults:ReturnType<typeof advanceTeamResources>[]=[start];
+   const stagedResets:string[]=[];
    let shareCoefficient:number|undefined,failed=false;
    for(const id of ordered){
     const u=staged.units.find(x=>x.id===id)!;
     const ids:Record<string,string>={'1501':'sparxieElationSkill','1502':'yaoElationSkill','1505':'evanesciaElationSkill','8009':'tb8009ElationSkill','8010':'tb8010ElationSkill','1511':'ahaElationSkill'};
     const mechanicId=u.characterId==='1513'?(u.control.waveflairEnhancedReady?'waveflairEnhancedElation':'waveflairElationSkill'):u.characterId==='1506'?(u.control.godmode?'sw999EnhancedElation':'sw999ElationSkill'):ids[u.characterId];
-    // Regular SW and Pearl are not damage-only actions; do not silently drop them.
-    if(!mechanicId||u.characterId==='1506'&&!u.control.godmode){failed=true;warnings.push('Instant participant requires unresolved non-damage resource transition: '+id);break;}
+    if(!mechanicId){failed=true;warnings.push('Instant participant requires unresolved non-damage resource transition: '+id);break;}
     const seq=buildResourceAction({state:staged,unitId:id,mechanicId,profiles:ranked.profiles,skills:ranked.skills,context:ascended,instantPoints:consumed,instantEnemyCount:enemyCount});
-    if(!seq?.events.length||seq.events.some(packet=>validateActionPacket(packet)||packet.target!=='inspected'||packet.kind!=='elation')){failed=true;warnings.push('Instant participant action unavailable: '+id);break;}
+    if(u.characterId==='1506'&&!u.control.godmode){
+     const amount=rankedParams(id,'150620')?.[0];
+     if(!seq||amount===undefined||!Number.isFinite(amount)||amount<0||seq.events.length||!seq.state?.some(x=>x.label==='Hidden MMR gained'&&x.value===amount)){failed=true;warnings.push('Regular Silver Wolf Elation Skill unavailable: '+id);break;}
+     const result=advanceTeamResources(staged,{kind:'silverWolfElationMMR',unitId:id,amount},talents,ascended);
+     if(result.warnings.length){failed=true;warnings.push(...result.warnings);break;}
+     staged=result.state;stagedResults.push(result);continue;
+    }
+    if(!seq?.events.length||seq.notes.some(note=>note.includes('invalid or missing coefficient/hit count')||note.includes('base action only'))||seq.events.some(packet=>validateActionPacket(packet)||packet.target!=='inspected'||packet.kind!=='elation'||packet.source?.characterId!==u.characterId||packet.source.actionId!==mechanicId)){failed=true;warnings.push('Instant participant action unavailable: '+id);break;}
+    if(u.characterId==='1502'){
+     const p=rankedParams(id,'150220');
+     if(!p||!Number.isFinite(p[2])||p[2]<0||p[2]>100||!Number.isInteger(p[3])||p[3]<1||p[3]>1000){failed=true;warnings.push('Recorded Woe’s Whisper coefficients unavailable: '+id);break;}
+     const definition:EffectDefinition={id:'150220:woe',label:'Yao Guang · Woe’s Whisper',source:{kind:'character',id:'1502',characterId:'1502',abilityId:'150220'},trigger:'status_applied',recipient:'enemy',channel:{kind:'damage',stat:'vulnerability'},formula:{kind:'constant',value:p[2]*100},validation:'verified',stacking:{max:1,mode:'replace',refresh:'reset'},lifetime:{kind:'turns',count:p[3],clock:'recipient',boundary:'turn_end'},sampling:'snapshot',order:0};
+     hits.push({kind:'activate',definition,input:{sourceUnitId:id,sourceCharacterId:'1502',targetUnitId:enemyId,targetSide:'enemy',event:'status_applied'}});
+    }
+    if(u.characterId==='1506'&&u.control.godmode)stagedResets.push(id);
     if(id===ahaUnitId)shareCoefficient=seq.instantShare?.coefficient;
     for(const packet of seq.events)hits.push({kind:'hit',packet:{...packet,attackerUnitId:id},attackerId:id,enemyId,instantEligible:id!==ahaUnitId});
     if(u.characterId==='1513'&&u.control.waveflairEnhancedReady){
@@ -89,7 +111,15 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
    if(end?.warnings.length){warnings.push(...end.warnings);continue;}
    const completed=advanceTeamResources(end?.state??staged,{kind:'ahaActionCompleted',unitId:ahaUnitId},talents,ascended);
    if(completed.warnings.length){warnings.push(...completed.warnings);continue;}
+   const previous=state;
    state=completed.state;timeline.push(...hits);
+   // Publish only after the entire staged action succeeds. Regular MMR
+   // readiness does not auto-cast; refund/completion buffs apply after hits.
+   for(const result of [...stagedResults,...(end?[end]:[]),completed])publish(result,index,previous);
+   for(const id of stagedResets){
+    if(lootStates[id])lootStates[id]={...lootStates[id],chance:1};
+    else lootResetPending.add(id);
+   }
    instants.push({id:instantId,participants:ordered,points:consumed,ascended:active,shareCoefficient,enemyCount,enemyId,ahaUnitId});
    continue;
   }
@@ -118,10 +148,11 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
   if(step.kind==='loot'){
    const unit=state.units.find(u=>u.id===step.unitId&&u.characterId==='1506');
    if(!unit){warnings.push('Loot Box requires an owned Silver Wolf profile.');continue;}
-   const previous=lootStates[unit.id]??{chance:step.startingChance,skillPoints:step.startingSkillPoints};
+   const previous=lootStates[unit.id]??{chance:lootResetPending.has(unit.id)?1:step.startingChance,skillPoints:step.startingSkillPoints};
    const result=evaluateLootSequence({state:{...previous,punchline:state.punchline},params:step.params,godmode:unit.control.godmode,banger:unit.resources.banger>0,enemyCount:step.enemyCount,skillPointCap:step.skillPointCap,attempts:[step.attempt],resetChance:step.resetChance});
    warnings.push(...result.warnings);
    if(!result.rows.length)continue;
+   lootResetPending.delete(unit.id);
    const row=result.rows[0];
    if(row.punchlineGained){const before=state.punchline;process({kind:'punchlineGain',unitId:unit.id,amount:row.punchlineGained},index);if(state.punchline!==before+row.punchlineGained)warnings.push('Loot reward ledger mismatch; replay incomplete.');}
    lootStates[unit.id]={chance:result.state.chance,skillPoints:result.state.skillPoints};
@@ -153,5 +184,5 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
   }
  }
  const replay=replayActionEffects(timeline,initialEffects);
- return {state,timeline,requests,executed,signals,facesTransitions,instants,lootRows,lootStates,complete:warnings.length===0&&replay.diagnostics.length===0&&(!dispatch||executed.length===requests.length),warnings:[...warnings,...replay.diagnostics],replay};
+ return {state,timeline,requests,executed,signals,facesTransitions,instants,lootRows,lootStates,lootResetPending:[...lootResetPending],complete:warnings.length===0&&replay.diagnostics.length===0&&(!dispatch||executed.length===requests.length),warnings:[...warnings,...replay.diagnostics],replay};
 }
