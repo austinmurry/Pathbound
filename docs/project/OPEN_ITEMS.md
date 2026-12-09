@@ -1,0 +1,26 @@
+# PATHBOUND open items
+Baseline 2026-12-09. The authoritative detailed Elation acceptance criteria are in [calculator-open-items.md](../calculator-open-items.md); this index does not close or replace them.
+
+| ID | Open work | Milestone |
+|---|---|---|
+| EL-R01 | Shared global SP balance, caps, affordability, refunds | 6D.1D.6 |
+| EL-R02 | Sword reward from actual mitigated multi-target Loot damage, single True DMG to resolved highest-HP target | 6D.1D.6 |
+| EL-R03 | Verify buff/Banger duration, refresh and expiry clocks | 6D.1D.6 / 6D.1E |
+| EL-R04 | Loot reward distribution evidence; explicit outcome mode if unavailable | 6D.1E |
+| EL-R05 | Godmode entry, enhanced Basic count, exit, MMR clear, chance reset | 6D.1D.6 |
+| EL-R06 | Failed automatic action rollback and budget truncation consistency | 6D.1D.6 |
+| EL-R07 | Owned team replay, ranked actions and actionable UI diagnostics | 6D.1D.6 / 6I |
+| EL-R08 | Instant participants/tally, Ascended resources, Fox, Waveflair, Pearl and secondary mechanics | 6D.1D.5–6 / 6D.1E |
+| EL-R09 | Independent Elation level scaling and modifier routing | 6D.1E |
+| PR-01 | Full roster kits and forms, all rank/equipment effects, numerical coverage | 6D–6H |
+| PR-02 | Automatic action scheduling, separate enemy profiles in real UI, actual rotation simulation and independent parity | 6D–6H / 6I |
+| PR-03 | Private HTML migration completion and cross-device/offline/conflict handling verification | 4 / backend gates; audit required |
+| PR-04 | Optional legacy set-ID backfill execution not verified | 6C follow-up; not a runtime prerequisite |
+| PR-05 | Real optimizer, recommendations and final UI organization | 6I / 7 / 8 / 9 |
+| PR-06 | Alternate saved loadouts | Deferred; no date approved |
+
+## Immediate 6D.1D.5E gaps
+Broaden participant tests; handle Pearl and regular Silver Wolf non-damage participation explicitly; verify enhanced Waveflair and Godmode variants, ordered mixed participants, staged completion effects/signals and rollback. Current implementation rejects unsupported participants rather than silently skipping. Automatic selection, no-owned-Aha teams, actual target allocation, Yao Woe/SW reset and timing remain open. 5F must accumulate actual eligible damage and emit correct True DMG, not user-entered substitute damage. Exact carryover/rounding and expiry assumptions remain provisional.
+
+## Closure
+Record evidence, regression cases, commit, CI outcome and remaining unsupported conditions. Never mark an item resolved merely because a foundation or CI run passes. PR items are consolidated tracking entries, not newly approved scope. See [6D log](../phase-6d-elation.md), [coverage](../phase-6-coverage-audit.md), [blueprint](../BUILD_STUDIO_BLUEPRINT.md).

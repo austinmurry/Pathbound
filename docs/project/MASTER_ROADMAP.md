@@ -1,0 +1,31 @@
+# PATHBOUND master roadmap
+Baseline: 2026-12-09. This is a navigation and status index; detailed engineering evidence remains in the linked documents.
+
+| Phase | Scope | Status |
+|---|---|---|
+| 1–2 | React/TypeScript/Vite foundation, GitHub Pages, Supabase authentication | Live |
+| 3 | Account-scoped cloud CRUD, characters, equipment, teams, builds, roadmap | Five owner functional tests passed |
+| 4 | Private migration of original HTML data, preview/dedupe/backup/confirmation | Not established as completed; preserve requirement |
+| 5 | Visual Build Studio, authoritative equipped stats, catalogue selectors and layered calculations | Core implemented; remaining calculation coverage in Phase 6 |
+| 6A | Fribbels feasibility, licensing and source audit | Complete |
+| 6B | Pinned data reconciliation, integrity and guarded updates | Complete |
+| 6C | Typed shared effect/action adapter, reference validation | Architecture accepted at ed7f66b; full runtime parity remains downstream |
+| 6D | All playable forms' E0 kits, abilities, major traces and special interactions | Active: 6D.1D.5E |
+| 6E | E1–E6 effects, rank changes and applicable special Eidolons | Planned, partial foundations only |
+| 6F | Light Cone effects S1–S5 and off-path rules | Planned |
+| 6G | Relic and planar conditional effects | Planned |
+| 6H | Independent numerical and interaction regression | Planned |
+| 6I | Build Studio/calculator reorganization | Approved, planned |
+| 7 | Owned relic optimizer, constraints and explainable results | Planned |
+| 8 | Account-aware Suggested Builds | Required separate feature; recommendation engine planned |
+| 9 | Full UI/UX overhaul | Approved; mockup-first owner gate |
+
+## Active Phase 6D
+Elation first (6D.1), then DoT, follow-up/summons, Break, direct damage, supports, sustain and remaining forms; overlap is expected. Do not claim complete kits from mapped abilities. The detailed [Elation log](../phase-6d-elation.md) and [calculator gates](../calculator-open-items.md) control completion.
+
+6D.1D.5E first batch passed; next broader participant integration and regression tests. Then 6D.1D.5F Instant damage tally/True DMG, 6D.1D.6 shared resources and integration, 6D.1E audit. Resolve or explicitly classify evidence gaps before 6D.2.
+
+6I: Equipment, Progression, Combat Stats, Damage Calculator, Team Simulation (working labels); preserve selected account, character and scenario.
+9: mockups before code, owner approval; responsive accessible desktop/tablet/mobile; beginner-friendly workflows and actual validated data. Fix functional blockers now, defer cosmetic overhaul.
+
+Sources: [architecture](../ARCHITECTURE.md), [studio blueprint](../BUILD_STUDIO_BLUEPRINT.md), [coverage audit](../phase-6-coverage-audit.md), [6B](../phase-6b-source-reconciliation.md), [6C](../phase-6c-combat-adapter.md), [6D](../phase-6d-elation.md). Historical transcript (private) provides context; no private records belong here.
