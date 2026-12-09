@@ -16,7 +16,7 @@ Baseline 2026-12-09. Approved decisions supersede older conflicting plans. Sourc
 | D11 | Phase 6I reorganizes calculator; Phase 9 requires representative mockups and explicit owner approval before implementation, with responsive task-based acceptance | Approved Dec 7; blueprint / coverage audit |
 | D12 | Central open-item register with milestone, evidence and tests; E0 family exit gate; CI alone is not game parity | Approved Dec 7; calculator-open-items |
 | D13 | Ascended Path rank derived from owned Aha E0–E1 rank 1, E2–E6 rank 2; no manual Faces rank; fail closed on invalid/missing/ambiguous ownership | Approved Dec 7; phase-6d-elation |
-| D14 | Maintain curated project records with implementation commits and confirmed test outcomes; raw transcripts private, not public GitHub | Agreed handoff discussion Dec 7–9 |
+| D14 | Maintain curated project records with implementation commits and confirmed test outcomes; raw transcripts initially private; owner subsequently approved publication of the five existing exported Markdown files | Agreed handoff discussion Dec 7–9 |
 
 ## Maintenance
-Record new approvals with date, rationale, scope and superseded decision IDs. Distinguish proposed choices from owner-approved choices. Link technical evidence rather than duplicate formulas. Do not publish private account details, credentials or transcripts.
+Record new approvals with date, rationale, scope and superseded decision IDs. Distinguish proposed choices from owner-approved choices. Link technical evidence rather than duplicate formulas. Do not publish credentials or additional private data/transcripts without explicit approval. Existing archive publication approved Dec 9.
