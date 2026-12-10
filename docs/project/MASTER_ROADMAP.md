@@ -35,3 +35,6 @@ Sources: [architecture](../ARCHITECTURE.md), [studio blueprint](../BUILD_STUDIO_
 
 
 6D.1D.5E third participant batch submitted; 7b44373 passed. Explicit delayed charges and resource conversion added, remaining scheduling/target/timing gaps retained in OPEN_ITEMS. Next 5F after CI with scope restrictions.
+
+
+6D.1D.5E planned participant foundation batches passed at 9902cf5; unresolved timings tracked. 6D.1D.5F first batch submitted, scoped post-mitigation tally and explicit allocation; CI pending.

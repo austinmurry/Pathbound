@@ -803,3 +803,35 @@ test('Instant Pearl charges are delayed, per recipient, once per explicit attack
  const fox=replayResourceEffects(threshold,[step],talents,[],undefined,undefined,ranked);
  assert.equal(fox.state.units[2].resources.accumulatedEnergy,3);assert.equal(fox.pendingActions.length,1);assert.equal(fox.pendingActions[0].action.mechanicId,'evanesciaFox');assert.equal(fox.complete,false);
 });
+
+test('Scoped Instant tally allocates actual heterogeneous enemy hits and never mixes consecutive Instants',async()=>{
+ const resources=url('elationResources');
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence'),resourceActionBuilder:url('resourceActionBuilder',{mechanicSequences:url('mechanicSequences')})}));
+ const make=(id,characterId)=>({id,characterId,resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]});
+ const initial={punchline:80,units:[make('a','1511'),make('y','1502')]};
+ const talents={a:{characterId:'1511',params:[1,40,1,0,20,8,1,8,.4,3,10]}};
+ const profile=(id,characterId,element,traceLevels)=>({id,name:id,characterId,path:'Elation',element,level:80,stats:[{stat:'Elation',value:100},{stat:'CRIT Rate',value:0},{stat:'CRIT DMG',value:0}],baseStats:[],majorTraceParams:{},damageEffects:[],traceLevels,settings:DEFAULT_MECHANIC_SETTINGS});
+ const ranked={profiles:{a:profile('a','1511','Quantum',{'151120':1}),y:profile('y','1502','Physical',{'150220':1})},skills:{'151120':{params:[[.3,.2]]},'150220':{params:[[1,.5,.16,3,5,.1]]}}};
+ const step={kind:'ahaInstant',instantId:'one',ahaUnitId:'a',participants:['y'],consumed:40,enemyId:'boss',enemyCount:2,enemyIds:['boss','add'],randomTargets:{y:['boss','boss','boss','add','add']}};
+ const replay=replayResourceEffects(initial,[step,{...step,instantId:'two',participants:[],randomTargets:{}}],talents,[],undefined,undefined,ranked);
+ assert.equal(replay.complete,true,replay.warnings.join('; '));assert.deepEqual(replay.instantGroups.map(g=>g.expectedHits),[9,2]);
+ const enemy={...DEFAULT_DAMAGE_SCENARIO,attackerLevel:80,enemyLevel:80,enemyRes:0,defReduction:0,defIgnore:0,resPen:0,vulnerability:0,broken:false};
+ const args={sequence:{title:'replay',notes:[],events:[]},stats:[],enemy,settings:DEFAULT_MECHANIC_SETTINGS,timeline:replay.timeline,attackerProfiles:ranked.profiles,enemyProfiles:{boss:enemy,add:{...enemy,enemyRes:20}},instantGroups:replay.instantGroups};
+ const result=evaluateMechanicSequence(args);
+ assert.equal(result.instantTallies.length,2);assert.ok(result.instantTallies.every(x=>x.complete));
+ // 0.5 area + 3x0.1 on boss; 0.5 + 2x0.1 on add.
+ const base=7535.107*2*(1+40*5/280)*.5*.9*1.16;
+ const expected=base*(.8+.7*.8);
+ assert.ok(Math.abs(result.instantTallies[0].eligibleDamage-expected)<.02);
+ assert.equal(result.instantTallies[1].eligibleDamage,0);
+ const shares=result.rows.filter(x=>x.kind==='true');assert.equal(shares.length,4);
+ assert.deepEqual(shares.map(x=>x.enemyId),['boss','add','boss','add']);
+ assert.ok(Math.abs(shares[0].average-expected*.1)<.02);assert.equal(shares[0].average,shares[1].average);assert.equal(shares[2].average,0);
+ const absent=evaluateMechanicSequence({...args,enemyProfiles:{boss:enemy}});assert.ok(absent.instantTallies.every(x=>!x.complete));assert.equal(absent.rows.filter(x=>x.kind==='true').length,0);
+ const duplicate=evaluateMechanicSequence({...args,instantGroups:[...replay.instantGroups,replay.instantGroups[0]]});assert.equal(duplicate.rows.filter(x=>x.kind==='true').length,0);
+ const rejected=replayResourceEffects(initial,[{...step,randomTargets:{y:['boss']}}],talents,[],undefined,undefined,ranked);
+ assert.equal(rejected.instants.length,0);assert.deepEqual(rejected.state,initial);
+ const legacy=replayResourceEffects(initial,[{...step,enemyIds:undefined,randomTargets:undefined}],talents,[],undefined,undefined,ranked);
+ assert.equal(legacy.instantGroups[0].complete,false);
+});

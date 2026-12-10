@@ -31,3 +31,6 @@ Regular SW MMR and enhanced Loot reset, inspected-target Yao Woe and staged comp
 
 ## Third batch (CI pending)
 Pearl delayed charge and explicit consumption, Evanescia Banger/energy and Fox readiness implemented for bounded replay. EL-R08 remains open: exact Pearl refresh/sampling/eligibility, Fox scheduling relative to Instant, Sparxie Thrill/SP offset, full enemy allocation, automatic participant selection. EL-R06 pending requests explicitly incomplete. No closure until evidence/tests.
+
+
+6D.1D.5F first batch: explicit allocation and per-ID tally implemented, CI pending. EL-R08/R09 remain open: actual crit outcomes vs expected damage, exact intra-Instant triggers, death/HP and scheduling, ordered share emission, complete UI and independent validation. Unallocated multi-enemy previews cannot emit scoped shares.

@@ -22,3 +22,7 @@ Mixed SW MMR/readiness, enhanced Loot reset, inspected-target Woe, staged outcom
 
 ## 6D.1D.5E third batch submitted
 7b44373 independently verified successful. Added explicit Pearl delayed next-attack charges and Evanescia ranked Banger conversion/Fox readiness. CI pending. Remaining precise timing, secondary Fox dispatch within Instant, Sparxie Thrill and multi-enemy allocation explicitly open; next 5F scoped actual damage tally with fail-closed unresolved boundaries. Latest validated implementation 7b44373.
+
+
+## 6D.1D.5F first batch submitted
+9902cf5 independently passed. Scoped Instant IDs, explicit enemy/random allocation and numerical equal True DMG shares implemented in replay calculator. CI pending. Next audit scoped tally fail-closed behavior, emission ordering and remaining integration gaps before 6D.1D.6. Latest validated implementation 9902cf5.
