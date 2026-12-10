@@ -26,3 +26,7 @@ Mixed SW MMR/readiness, enhanced Loot reset, inspected-target Woe, staged outcom
 
 ## 6D.1D.5F first batch submitted
 9902cf5 independently passed. Scoped Instant IDs, explicit enemy/random allocation and numerical equal True DMG shares implemented in replay calculator. CI pending. Next audit scoped tally fail-closed behavior, emission ordering and remaining integration gaps before 6D.1D.6. Latest validated implementation 9902cf5.
+
+
+## 6D.1D.5F second batch submitted
+93240da independently verified passing. Ordered share result rows, per-hit identities, strict finishing sequence checks and explicit crit outcome mode added. CI pending. Next review 5F validation and remaining gaps before 6D.1D.6 global resource integration. Latest validated implementation 93240da.

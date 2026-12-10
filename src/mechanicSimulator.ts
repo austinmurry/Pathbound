@@ -6,7 +6,7 @@ import {calculateElationDamage} from './elationDamage';
 import type {MechanicSequence,MechanicSettings} from './mechanicSequences';
 export type SequenceHitResult={
   label:string;kind:string;count:number;average:number;nonCrit:number;crit:number|null;
-  element:string;isFollowUp:boolean;attackerId?:string;enemyId?:string;instantId?:string;target:'inspected'|'adjacent';
+  element:string;isFollowUp:boolean;attackerId?:string;enemyId?:string;instantId?:string;instantHitIndex?:number;resolvedDamage?:number;target:'inspected'|'adjacent';
 };
 export type SequenceResult={
   rows:SequenceHitResult[];
@@ -17,7 +17,7 @@ export type SequenceResult={
   activeEffects?:ActiveEffect[];
   supportResults?:{label:string;value:number}[];
   instantTally?:number;
-  instantTallies?:{id:string;eligibleDamage:number;sharePerEnemy:number|null;complete:boolean}[];
+  instantTallies?:{id:string;eligibleDamage:number;sharePerEnemy:number|null;complete:boolean;mode:'expected'|'explicit'}[];
 };
 const rounded=(n:number)=>Math.round(n*100)/100;
 export function evaluateMechanicSequence(input:{
@@ -28,6 +28,8 @@ export function evaluateMechanicSequence(input:{
   attackerProfiles?:Readonly<Record<string,{stats:DamageStat[];baseStats?:DamageStat[];level:number;additionalElation?:number;damageEffects?:DamageEffect[]}>>;
   enemyProfiles?:Readonly<Record<string,DamageScenario>>;
   instantGroups?:readonly InstantDamageGroup[];
+  /** Optional per-Instant critical outcomes, indexed by zero-based hit identity. */
+  instantCritOutcomes?:Readonly<Record<string,readonly boolean[]>>;
 }):SequenceResult{
   const {sequence,stats,enemy,settings,effects=[]}=input;
   const rows:SequenceHitResult[]=[];
@@ -35,18 +37,36 @@ export function evaluateMechanicSequence(input:{
   const prepared=prepareActionPackets(input.timeline?[]:sequence.events);
   const replay=input.timeline?replayActionEffects(input.timeline,input.initialEffects):null;
   if(replay)notes.push(...replay.diagnostics);
-  const packets=replay?replay.hits.map(hit=>({event:hit.packet,active:hit.effects,attackerId:hit.attackerId,enemyId:hit.enemyId,instantEligible:hit.instantEligible,instantId:hit.instantId})):prepared.packets.map(event=>({event,active:[],attackerId:event.attackerUnitId,enemyId:undefined,instantEligible:false,instantId:undefined}));
+  const packets=replay?replay.hits.map(hit=>({event:hit.packet,active:hit.effects,attackerId:hit.attackerId,enemyId:hit.enemyId,instantEligible:hit.instantEligible,instantId:hit.instantId,instantHitIndex:hit.instantHitIndex})):prepared.packets.map(event=>({event,active:[],attackerId:event.attackerUnitId,enemyId:undefined,instantEligible:false,instantId:undefined,instantHitIndex:undefined}));
   let instantTally=0;
   const scoped=input.instantGroups!==undefined;
   const totals=new Map<string,number>(),seen=new Map<string,number>(),invalidGroups=new Set<string>();
+  const closed=new Set<string>(),finishing=new Set<string>(),lastRow=new Map<string,number>();
+  const ahaTargets=new Map<string,Set<string>>();
+  let previousInstant:string|undefined;
   const instantTallies:NonNullable<SequenceResult['instantTallies']>=[];
   const groupMap=new Map(input.instantGroups?.map(g=>[g.id,g])??[]);
   if(scoped&&groupMap.size!==input.instantGroups!.length)notes.push('Duplicate Instant manifest identities; shares unavailable.');
   const diagnostics=[...prepared.diagnostics];
   for(const d of diagnostics)notes.push(d.label+': '+d.reason);
-  for(const {event,active,attackerId,enemyId,instantEligible,instantId} of packets){
+  for(const {event,active,attackerId,enemyId,instantEligible,instantId,instantHitIndex} of packets){
     const group=instantId?groupMap.get(instantId):undefined;
-    if(instantId)seen.set(instantId,(seen.get(instantId)??0)+event.count);
+    if(previousInstant!==instantId&&previousInstant)closed.add(previousInstant);
+    previousInstant=instantId;
+    if(instantId){
+      const next=seen.get(instantId)??0;
+      if(scoped&&(closed.has(instantId)||instantHitIndex!==next||event.count!==1))invalidGroups.add(instantId);
+      seen.set(instantId,next+event.count);
+      if(group){
+        if(attackerId===group.ahaUnitId){
+          finishing.add(instantId);
+          const targets=ahaTargets.get(instantId)??new Set<string>();
+          if(!enemyId||targets.has(enemyId)||instantEligible!==false||event.kind!=='elation'||event.preMitigatedInput!==undefined)invalidGroups.add(instantId);
+          if(enemyId)targets.add(enemyId);
+          ahaTargets.set(instantId,targets);
+        }else if(finishing.has(instantId)||instantEligible!==true)invalidGroups.add(instantId);
+      }
+    }
     if(scoped&&instantId&&(!group||!enemyId||!group.enemyIds.includes(enemyId)||!attackerId||!input.attackerProfiles?.[attackerId]||!input.enemyProfiles?.[enemyId]))invalidGroups.add(instantId);
     const attacker=attackerId?input.attackerProfiles?.[attackerId]:undefined;
     const selectedEnemyProfile=enemyId?input.enemyProfiles?.[enemyId]:undefined;
@@ -70,7 +90,7 @@ export function evaluateMechanicSequence(input:{
       const percent=amounts.get(s.stat+'%')||0;
       const flat=amounts.get(s.stat)||0;
       const base=actorBase?.find(b=>b.stat===s.stat)?.value;
-      if(percent&&base===undefined)notes.push('Base '+s.stat+' is unavailable; percentage lifecycle buff excluded.');
+      if(percent&&base===undefined){notes.push('Base '+s.stat+' is unavailable; percentage lifecycle buff excluded.');if(instantId)invalidGroups.add(instantId);}
       return {...s,value:s.value+flat+(base===undefined?0:base*percent/100)};
     });
     if(event.critRateBonus!==undefined||event.critDamageBonus!==undefined||event.useCasterElationFloor||event.minimumElation!==undefined||event.critRateOverride!==undefined||event.critDamageOverride!==undefined||event.elationOverride!==undefined||event.critOverflowPoints!==undefined){
@@ -94,6 +114,7 @@ export function evaluateMechanicSequence(input:{
     const routed=routeDamageModifiers(modifiers,event);
     const hitEffects=routed.effects;
     notes.push(...routed.warnings);
+    if(instantId&&routed.warnings.length)invalidGroups.add(instantId);
     const hitEnemy={...enemyProfile,attackerLevel:attacker?.level??enemyProfile.attackerLevel,element:event.element,scalingStat:event.scalingStat==='none'?'ATK':event.scalingStat,
       vulnerability:enemyProfile.vulnerability+(event.vulnerabilityBonus??0),multiplier:event.coefficient+(event.elationAtkCoefficient??0)*(hitStats.find(s=>s.stat==='Elation')?.value??0)/100,defIgnore:enemyProfile.defIgnore+(event.defIgnoreBonus||0)};
     let average:number|null=null,nonCrit:number|null=null,crit:number|null=null;
@@ -126,28 +147,43 @@ export function evaluateMechanicSequence(input:{
       const reason='Damage unavailable for this coefficient or scenario.';
       diagnostics.push({order:event.order??0,label:event.label,status:'unsupported',reason});notes.push(event.label+': '+reason);continue;
     }
+    let resolvedDamage:number|undefined;
+    const outcomes=group?input.instantCritOutcomes?.[group.id]:undefined;
+    if(outcomes&&group){
+      const outcome=instantHitIndex===undefined?undefined:outcomes[instantHitIndex];
+      const rate=hitStats.find(s=>s.stat==='CRIT Rate')?.value??0;
+      if(typeof outcome!=='boolean'||(outcome&&(crit===null||rate<=0))||(!outcome&&crit!==null&&rate>=100))invalidGroups.add(group.id);
+      else resolvedDamage=outcome?crit!:nonCrit;
+    }
     if(instantEligible===true&&event.preMitigatedInput===undefined){
       if(!scoped&&!instantId)instantTally+=average*event.count;
-      if(group&&attackerId!==group.ahaUnitId)totals.set(group.id,(totals.get(group.id)??0)+average*event.count);
+      if(group&&attackerId!==group.ahaUnitId)totals.set(group.id,(totals.get(group.id)??0)+(resolvedDamage??average)*event.count);
     }
     const target=event.target;
     rows.push({label:event.label,kind:event.preMitigatedInput!==undefined?'true':event.kind,count:event.count,
       average:rounded(average*event.count),nonCrit:rounded(nonCrit*event.count),
       crit:crit===null?null:rounded(crit*event.count),element:event.element,
-      isFollowUp:event.isFollowUp===true,target,attackerId,enemyId,instantId});
+      isFollowUp:event.isFollowUp===true,target,attackerId,enemyId,instantId,instantHitIndex,...(resolvedDamage!==undefined?{resolvedDamage:rounded(resolvedDamage*event.count)}:{})});
+    if(instantId)lastRow.set(instantId,rows.length-1);
   }
   if(scoped){
     // Any failed damage calculation or replay diagnostic makes this batch
     // unsafe for an authoritative share. No fallback to manual damage.
+    const insertions:{after:number;rows:SequenceHitResult[]}[]=[];
+    const unknownOutcomes=Object.keys(input.instantCritOutcomes??{}).some(id=>!groupMap.has(id));
     for(const group of groupMap.values()){
       const total=totals.get(group.id)??0;
-      const complete=!!replay&&group.complete&&groupMap.size===input.instantGroups!.length&&!invalidGroups.has(group.id)&&diagnostics.length===0&&replay.diagnostics.length===0&&group.enemyIds.length>=1&&group.enemyIds.length<=5&&new Set(group.enemyIds).size===group.enemyIds.length&&group.enemyIds.every(id=>!!input.enemyProfiles?.[id])&&Number.isFinite(group.shareCoefficient)&&group.shareCoefficient>=0&&Number.isInteger(group.expectedHits)&&group.expectedHits>0&&seen.get(group.id)===group.expectedHits&&rows.filter(row=>row.instantId===group.id).some(row=>row.attackerId===group.ahaUnitId);
+      const outcomes=input.instantCritOutcomes?.[group.id];
+      const mode=outcomes===undefined?'expected':'explicit';
+      const complete=!!replay&&!unknownOutcomes&&group.complete&&(!outcomes||outcomes.length===group.expectedHits)&&ahaTargets.get(group.id)?.size===group.enemyIds.length&&groupMap.size===input.instantGroups!.length&&!invalidGroups.has(group.id)&&diagnostics.length===0&&replay.diagnostics.length===0&&group.enemyIds.length>=1&&group.enemyIds.length<=5&&new Set(group.enemyIds).size===group.enemyIds.length&&group.enemyIds.every(id=>!!input.enemyProfiles?.[id])&&Number.isFinite(group.shareCoefficient)&&group.shareCoefficient>=0&&Number.isInteger(group.expectedHits)&&group.expectedHits>0&&seen.get(group.id)===group.expectedHits&&rows.filter(row=>row.instantId===group.id).some(row=>row.attackerId===group.ahaUnitId);
       const share=complete?rounded(total*group.shareCoefficient/100/group.enemyIds.length):null;
-      instantTallies.push({id:group.id,eligibleDamage:rounded(total),sharePerEnemy:share,complete});
+      instantTallies.push({id:group.id,eligibleDamage:rounded(total),sharePerEnemy:share,complete,mode});
       if(share===null){notes.push('Instant '+group.id+': True DMG unavailable; incomplete allocation, profiles or replay.');continue;}
       instantTally+=total;
-      for(const enemyId of group.enemyIds)rows.push({label:'Instant · accumulated eligible ally damage share',kind:'true',count:1,average:share,nonCrit:share,crit:null,element:'Quantum',isFollowUp:false,target:'inspected',attackerId:group.ahaUnitId,enemyId,instantId:group.id});
+      insertions.push({after:lastRow.get(group.id)!,rows:group.enemyIds.map(enemyId=>({label:'Instant · accumulated eligible ally damage share',kind:'true',count:1,average:share,nonCrit:share,crit:null,element:'Quantum',isFollowUp:false,target:'inspected',attackerId:group.ahaUnitId,enemyId,instantId:group.id,...(mode==='explicit'?{resolvedDamage:share}:{})}))});
     }
+    for(const entry of insertions.sort((a,b)=>b.after-a.after))rows.splice(entry.after+1,0,...entry.rows);
+    if(input.instantCritOutcomes)notes.push('Explicit Instant outcomes use supplied crit/non-crit results; totals use resolved damage where supplied, expected damage otherwise.');
   }
   if(!scoped&&replay&&sequence.instantShare&&instantTally>0){
     const share=sequence.instantShare;
@@ -174,7 +210,7 @@ export function evaluateMechanicSequence(input:{
     supportResults.push({label:'Repellency capacity',value:rounded(capacity)},{label:'Damage absorbed (assumed reduction first)',value:rounded(absorbed)},{label:'Remaining incoming damage',value:rounded(reduced-absorbed)});
   }
   return {rows,supportResults,instantTallies:scoped?instantTallies:undefined,instantTally:replay?rounded(instantTally):undefined,
-    inspectedTotal:rounded(rows.filter(x=>x.target==='inspected').reduce((n,x)=>n+x.average,0)),
-    adjacentTotal:rounded(rows.filter(x=>x.target==='adjacent').reduce((n,x)=>n+x.average,0)),
+    inspectedTotal:rounded(rows.filter(x=>x.target==='inspected').reduce((n,x)=>n+(x.resolvedDamage??x.average),0)),
+    adjacentTotal:rounded(rows.filter(x=>x.target==='adjacent').reduce((n,x)=>n+(x.resolvedDamage??x.average),0)),
     notes:[...new Set(notes)],diagnostics,activeEffects:replay?.active};
 }

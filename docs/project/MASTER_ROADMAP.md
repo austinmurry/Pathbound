@@ -38,3 +38,6 @@ Sources: [architecture](../ARCHITECTURE.md), [studio blueprint](../BUILD_STUDIO_
 
 
 6D.1D.5E planned participant foundation batches passed at 9902cf5; unresolved timings tracked. 6D.1D.5F first batch submitted, scoped post-mitigation tally and explicit allocation; CI pending.
+
+
+6D.1D.5F second batch submitted: chronological share rows, identity validation and explicit critical outcomes. 93240da passed. CI pending; actual action scheduling/HP remains downstream.

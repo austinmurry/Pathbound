@@ -138,8 +138,9 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
     // Preserve legacy inspected-only previews when the roster is unknown,
     // but never certify them for a multi-enemy tally.
     const emit=(packet:typeof seq.events[number],targetId:string,count:number)=>{
+     const instantHitIndex=expectedHits;
      expectedHits+=count;
-     hits.push({kind:'hit',packet:{...packet,count,attackerUnitId:id},attackerId:id,enemyId:targetId,instantEligible:id!==ahaUnitId,instantId});
+     hits.push({kind:'hit',packet:{...packet,count,attackerUnitId:id},attackerId:id,enemyId:targetId,instantEligible:id!==ahaUnitId,instantId,instantHitIndex});
     };
     let randomIndex=0;
     const allocation=step.randomTargets?.[id];

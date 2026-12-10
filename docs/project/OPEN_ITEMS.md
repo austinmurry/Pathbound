@@ -34,3 +34,6 @@ Pearl delayed charge and explicit consumption, Evanescia Banger/energy and Fox r
 
 
 6D.1D.5F first batch: explicit allocation and per-ID tally implemented, CI pending. EL-R08/R09 remain open: actual crit outcomes vs expected damage, exact intra-Instant triggers, death/HP and scheduling, ordered share emission, complete UI and independent validation. Unallocated multi-enemy previews cannot emit scoped shares.
+
+
+6D.1D.5F second batch: chronological result rows, per-hit identity checks and explicit crit outcomes added, CI pending. EL-R08/R09 remain open for HP/defeat, ordered combat-event dispatch (not merely rows), exact intra-Instant triggers, rounding, per-unit modifier coverage and independent parity.
