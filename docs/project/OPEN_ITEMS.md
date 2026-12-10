@@ -40,3 +40,6 @@ Pearl delayed charge and explicit consumption, Evanescia Banger/energy and Fox r
 
 
 5F final bounded audit: packet substitution, orphan hits, missing stats and enemy-specific routing regression added. CI pending. EL-R01/R02/R03/R05/R06/R07/R08/R09 remain open; EL-R04 probability evidence remains open. Caller must forward replay completeness. Actual combat-event dispatch/HP, secondary action timing, per-unit modifiers and independent runtime parity remain downstream. No item closed solely by CI.
+
+
+6A first batch: shared SP optional ledger and prepaid Loot credits implemented, CI pending. EL-R01 remains open for ranked action cost/reward binding, Straight Fire, Thrill exact priority/cap, shared action timing and legacy mode separation. EL-R05/06 remain open for free enhanced Basic Loot triggers, paid credit provenance across sessions and atomic scheduling. No closure.

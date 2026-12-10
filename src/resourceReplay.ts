@@ -10,7 +10,7 @@ import type {GameData} from './hsrStats';
 export type RankedReplayContext={profiles:Readonly<Record<string,TeammateProfile>>;skills:GameData['character_skills'];instantResourceProfiles?:Readonly<Record<string,{maxEnergy:number;bangerDuration:number}>>;};
 export type ResourceDispatchProfile={characterId:string;enemyId:string;maxEnergy?:number;bangerDuration?:number};
 export type ResourceDispatchOptions={profiles:Readonly<Record<string,ResourceDispatchProfile>>;buildAction:(request:ResourceActionRequest,state:TeamResourceState)=>readonly import('./combatAdapter').ActionPacket[];maxActions?:number};
-export type ResourceReplayStep=ReplayStep|{kind:'pearlNextAttack';attackId:string;unitId:string;enemyId:string}|{kind:'ahaInstant';instantId:string;ahaUnitId:string;participants:readonly string[];consumed:number;enemyId:string;enemyCount:number;enemyIds?:readonly string[];randomTargets?:Readonly<Record<string,readonly string[]>>}|{kind:'rankedAction';unitId:string;mechanicId:string;enemyId:string;maxEnergy?:number}|{kind:'resource';event:TeamResourceEvent}|{kind:'loot';unitId:string;params:readonly number[];attempt:LootAttempt;enemyCount:number;skillPointCap:number;startingSkillPoints:number;startingChance:number;resetChance?:boolean};
+export type ResourceReplayStep=ReplayStep|{kind:'pearlNextAttack';attackId:string;unitId:string;enemyId:string}|{kind:'ahaInstant';instantId:string;ahaUnitId:string;participants:readonly string[];consumed:number;enemyId:string;enemyCount:number;enemyIds?:readonly string[];randomTargets?:Readonly<Record<string,readonly string[]>>}|{kind:'rankedAction';unitId:string;mechanicId:string;enemyId:string;maxEnergy?:number}|{kind:'resource';event:TeamResourceEvent}|{kind:'loot';unitId:string;params:readonly number[];attempt:LootAttempt;enemyCount:number;skillPointCap:number;startingSkillPoints:number;startingChance:number;resetChance?:boolean;spEventId?:string;attemptId?:string};
 export function replayResourceEffects(initial:TeamResourceState,steps:readonly ResourceReplayStep[],talents:Readonly<Record<string,ResourceTalent>>,initialEffects:readonly ActiveEffect[]=[],dispatch?:ResourceDispatchOptions,ascended?:AscendedResourceContext,ranked?:RankedReplayContext){
  let state=initial;
  const timeline:ReplayStep[]=[],warnings:string[]=[],requests:{step:number;action:ResourceActionRequest}[]=[],signals:{step:number;signal:ResourceSignal}[]=[];
@@ -20,6 +20,8 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
  const lootRows:{step:number;unitId:string;row:LootRow;skillPoints:number;chance:number}[]=[];
  const lootStates:Record<string,{chance:number;skillPoints:number}>={};
  const lootResetPending=new Set<string>();
+ const consumedLootCredits=new Map<string,number>();
+ const lootAttemptIds=new Set<string>();
  type PearlCharge={sourceId:string;recipientId:string;coefficient:number;level:number};
  let pearlCharges:PearlCharge[]=[];
  const pearlAttacks=new Set<string>();
@@ -159,6 +161,13 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
     }
     if(failed)break;
     if(allocation&&randomIndex!==allocation.length){failed=true;warnings.push('Extra Instant random hit targets: '+id);break;}
+    if(u.characterId==='1501'&&staged.skillPoints){
+     const amount=rankedParams(id,'150120')?.[3];
+     if(amount===undefined){failed=true;warnings.push('Recorded Sparxie Thrill coefficient unavailable.');break;}
+     const grant=advanceTeamResources(staged,{kind:'sparxieThrillGrant',unitId:id,eventId:'instant:'+JSON.stringify([instantId,id,'thrill']),amount},talents,ascended);
+     if(grant.warnings.length){failed=true;warnings.push(...grant.warnings);break;}
+     staged=grant.state;stagedResults.push(grant);
+    }
     if(u.characterId==='1505'){
      const amount=rankedParams(id,'150520')?.[0],config=ranked.instantResourceProfiles?.[id];
      if(amount===undefined||!Number.isFinite(amount)||amount<0||!config||!Number.isFinite(config.maxEnergy)||config.maxEnergy<=0||!Number.isInteger(config.bangerDuration)||config.bangerDuration<1||config.bangerDuration>100){failed=true;warnings.push('Evanescia Instant requires ranked Banger gain, actual Max Energy and explicit Banger duration.');break;}
@@ -215,14 +224,33 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
   if(step.kind==='loot'){
    const unit=state.units.find(u=>u.id===step.unitId&&u.characterId==='1506');
    if(!unit){warnings.push('Loot Box requires an owned Silver Wolf profile.');continue;}
+   const shared=state.skillPoints;
+   const credit=step.spEventId&&shared?shared.transactions[step.spEventId]:undefined;
+   if(shared&&(!step.spEventId||!step.attemptId?.trim()||lootAttemptIds.has(step.attemptId)||!credit||(consumedLootCredits.get(step.spEventId)??0)>=credit.spent+credit.thrillSpent)){warnings.push('Shared Loot attempt requires unused paid Skill Point credit and unique attempt identity.');continue;}
    const previous=lootStates[unit.id]??{chance:lootResetPending.has(unit.id)?1:step.startingChance,skillPoints:step.startingSkillPoints};
-   const result=evaluateLootSequence({state:{...previous,punchline:state.punchline},params:step.params,godmode:unit.control.godmode,banger:unit.resources.banger>0,enemyCount:step.enemyCount,skillPointCap:step.skillPointCap,attempts:[step.attempt],resetChance:step.resetChance});
+   const result=evaluateLootSequence({state:{...previous,skillPoints:shared?.balance??previous.skillPoints,punchline:state.punchline},params:step.params,godmode:unit.control.godmode,banger:unit.resources.banger>0,enemyCount:step.enemyCount,skillPointCap:shared?.cap??step.skillPointCap,attempts:[step.attempt],resetChance:step.resetChance,prepaid:!!shared});
    warnings.push(...result.warnings);
    if(!result.rows.length)continue;
-   lootResetPending.delete(unit.id);
    const row=result.rows[0];
-   if(row.punchlineGained){const before=state.punchline;process({kind:'punchlineGain',unitId:unit.id,amount:row.punchlineGained},index);if(state.punchline!==before+row.punchlineGained)warnings.push('Loot reward ledger mismatch; replay incomplete.');}
-   lootStates[unit.id]={chance:result.state.chance,skillPoints:result.state.skillPoints};
+   if(shared){
+    let staged=state;
+    const outcomes:ReturnType<typeof advanceTeamResources>[]=[];
+    if(row.skillPointsRecovered){
+     const refund=advanceTeamResources(staged,{kind:'skillPointChange',unitId:unit.id,eventId:'loot:'+step.attemptId,spend:0,gain:row.skillPointsRecovered},talents,ascended);
+     if(refund.warnings.length){warnings.push(...refund.warnings);continue;}
+     staged=refund.state;outcomes.push(refund);
+    }
+    if(row.punchlineGained){
+     const gain=advanceTeamResources(staged,{kind:'punchlineGain',unitId:unit.id,amount:row.punchlineGained},talents,ascended);
+     if(gain.warnings.length){warnings.push(...gain.warnings);continue;}
+     staged=gain.state;outcomes.push(gain);
+    }
+    const before=state;state=staged;
+    for(const outcome of outcomes)publish(outcome,index,before);
+    lootAttemptIds.add(step.attemptId!);consumedLootCredits.set(step.spEventId!,(consumedLootCredits.get(step.spEventId!)??0)+1);
+   }else if(row.punchlineGained){const before=state.punchline;process({kind:'punchlineGain',unitId:unit.id,amount:row.punchlineGained},index);if(state.punchline!==before+row.punchlineGained)warnings.push('Loot reward ledger mismatch; replay incomplete.');}
+   lootResetPending.delete(unit.id);
+   lootStates[unit.id]={chance:result.state.chance,skillPoints:state.skillPoints?.balance??result.state.skillPoints};
    lootRows.push({step:index,unitId:unit.id,row,...lootStates[unit.id]});
    continue;
   }
@@ -251,5 +279,6 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
   }
  }
  const replay=replayActionEffects(timeline,initialEffects);
+ if(state.skillPoints)for(const id of Object.keys(lootStates))lootStates[id]={...lootStates[id],skillPoints:state.skillPoints.balance};
  return {state,timeline,requests,executed,signals,facesTransitions,instants,instantGroups,lootRows,lootStates,lootResetPending:[...lootResetPending],pearlCharges,pendingActions:requests.filter(r=>!executed.includes(r)),complete:warnings.length===0&&replay.diagnostics.length===0&&(!dispatch||executed.length===requests.length)&&!requests.some(r=>steps[r.step]?.kind==='ahaInstant'&&!executed.includes(r)),warnings:[...warnings,...replay.diagnostics],replay};
 }

@@ -859,3 +859,26 @@ test('Scoped Instant tally allocates actual heterogeneous enemy hits and never m
  const legacy=replayResourceEffects(initial,[{...step,enemyIds:undefined,randomTargets:undefined}],talents,[],undefined,undefined,ranked);
  assert.equal(legacy.instantGroups[0].complete,false);
 });
+
+test('Shared SP ledger caps refunds, offsets Sparxie costs and consumes Loot credits only once',async()=>{
+ const resources=url('elationResources');
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE,advanceTeamResources}=await import(resources);
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence'),resourceActionBuilder:url('resourceActionBuilder',{mechanicSequences:url('mechanicSequences')})}));
+ const make=(id,characterId)=>({id,characterId,resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]});
+ const s=make('s','1506');s.control.godmode=true;s.resources.banger=1;s.bangerGrants=[{points:1,remainingTurns:2}];
+ const initial={punchline:0,skillPoints:{balance:2,cap:5,thrill:{p:2},transactions:{}},units:[s,make('p','1501'),make('e','1505')]};
+ const spend={kind:'skillPointChange',unitId:'p',eventId:'paid',spend:3,gain:0,useThrill:true};
+ const paid=advanceTeamResources(initial,spend,{});
+ assert.deepEqual(paid.warnings,[]);assert.equal(paid.state.skillPoints.balance,1);assert.equal(paid.state.skillPoints.thrill.p,0);
+ assert.deepEqual(paid.state.skillPoints.transactions.paid,{unitId:'p',spent:1,thrillSpent:2,gained:0});
+ assert.equal(initial.skillPoints.balance,2);
+ const duplicate=advanceTeamResources(paid.state,spend,{});assert.ok(duplicate.warnings.length);assert.deepEqual(duplicate.state,paid.state);
+ const unaffordable=advanceTeamResources(paid.state,{...spend,eventId:'bad',spend:2},{});
+ assert.ok(unaffordable.warnings.length);assert.deepEqual(unaffordable.state,paid.state);
+ const loot={kind:'loot',unitId:'s',spEventId:'paid',attemptId:'l1',params:[60,0,.45,.2,.2,3,2],enemyCount:1,skillPointCap:99,startingSkillPoints:99,startingChance:1,attempt:{roll:0,reward:'egg'}};
+ const result=replayResourceEffects(initial,[{kind:'resource',event:spend},loot,{...loot,attemptId:'l2'},{...loot,attemptId:'l3'},{kind:'resource',event:{kind:'skillPointChange',unitId:'e',eventId:'basic',spend:0,gain:1}}],{});
+ assert.equal(result.complete,true,result.warnings.join('; '));assert.equal(result.state.skillPoints.balance,5);assert.equal(result.lootStates.s.skillPoints,5);
+ assert.deepEqual(result.lootRows.map(x=>x.row.skillPointsRecovered),[2,2,0]);
+ const invalid=replayResourceEffects(initial,[{kind:'resource',event:spend},loot,loot,{...loot,attemptId:'l2'},{...loot,attemptId:'l3'},{...loot,attemptId:'l4'}],{});
+ assert.equal(invalid.complete,false);assert.equal(invalid.lootRows.length,3);assert.equal(invalid.state.skillPoints.balance,5);
+});

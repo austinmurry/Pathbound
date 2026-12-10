@@ -5,14 +5,14 @@ export type LootReward='sword'|'egg'|'bean';
 export type LootState={chance:number;skillPoints:number;punchline:number};
 export type LootAttempt={roll:number;reward?:LootReward;totalDamage?:number;highestHpEnemyId?:string};
 export type LootRow={index:number;chance:number;triggered:boolean;reward?:LootReward;coefficient?:number;trueDamage?:number;targetId?:string;skillPointsRecovered?:number;punchlineGained?:number};
-export function evaluateLootSequence(input:{state:LootState;params:readonly number[];godmode:boolean;banger:boolean;enemyCount:number;skillPointCap:number;attempts:readonly LootAttempt[];resetChance?:boolean}){
+export function evaluateLootSequence(input:{state:LootState;params:readonly number[];godmode:boolean;banger:boolean;enemyCount:number;skillPointCap:number;attempts:readonly LootAttempt[];resetChance?:boolean;prepaid?:boolean}){
  const state={...input.state},rows:LootRow[]=[],warnings:string[]=[];
  const {params:p}=input;
  const valid=(v:number,min:number,max:number)=>Number.isFinite(v)&&v>=min&&v<=max;
  if(!valid(state.chance,0,1)||!Number.isInteger(state.skillPoints)||!Number.isInteger(input.skillPointCap)||!valid(state.skillPoints,0,input.skillPointCap)||!valid(state.punchline,0,100000)||!Number.isInteger(input.enemyCount)||!valid(input.enemyCount,1,5)||!valid(p[2],0,100)||!valid(p[3],0,1)||!valid(p[4],0,1)||!Number.isInteger(p[5])||!valid(p[5],0,100)||!Number.isInteger(p[6])||!valid(p[6],0,100)||input.attempts.length>100){warnings.push('Invalid Loot Box coefficients, state or event count.');return {state,rows,warnings};}
  if(input.resetChance){if(!input.godmode){warnings.push('Chance reset requires enhanced skill or Godmode entry.');return {state,rows,warnings};}state.chance=1;}
  for(const [index,attempt] of input.attempts.entries()){
-  if(state.skillPoints<1){warnings.push('Insufficient Skill Points at event '+(index+1));break;}
+  if(!input.prepaid&&state.skillPoints<1){warnings.push('Insufficient Skill Points at event '+(index+1));break;}
   if(!valid(attempt.roll,0,1)||attempt.roll===1){warnings.push('Roll must be in [0,1) at event '+(index+1));break;}
   const triggered=input.godmode&&input.banger&&attempt.roll<state.chance;
   const row:LootRow={index,chance:state.chance,triggered};
@@ -21,7 +21,7 @@ export function evaluateLootSequence(input:{state:LootState;params:readonly numb
    if(attempt.reward==='sword'&&(!valid(attempt.totalDamage??NaN,0,1e12)||!attempt.highestHpEnemyId)){warnings.push('Sword requires total post-mitigation damage and highest-HP enemy identity.');break;}
    if(attempt.reward==='bean'&&state.punchline+p[5]>100000){warnings.push('Punchline limit exceeded.');break;}
   }
-  state.skillPoints--;
+  if(!input.prepaid)state.skillPoints--;
   if(triggered){
    state.chance*=p[3];row.reward=attempt.reward;row.coefficient=p[2]*100/input.enemyCount;
    if(attempt.reward==='sword'){row.trueDamage=Math.round(attempt.totalDamage!*p[4]*100)/100;row.targetId=attempt.highestHpEnemyId;}

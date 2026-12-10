@@ -34,3 +34,7 @@ Mixed SW MMR/readiness, enhanced Loot reset, inspected-target Woe, staged outcom
 
 ## 6D.1D.5F final audit submitted
  e04c88b independently passed. Hit plan validation, orphan rejection, stat completeness and enemy-specific resistance/effect routing hardened; CI pending. Next 6D.1D.6 first batch shared SP ledger after acceptance. Latest validated implementation e04c88b.
+
+
+## 6D.1D.6A first batch submitted
+ ee3abb4 passed; bounded 5F scope accepted. Shared SP/Thrill ledger, explicit paid credit and Loot refunds integrated; CI pending. Next 6A follow-up action-specific cost/reward integration and regression audit before 6B. Latest validated implementation ee3abb4.

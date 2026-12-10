@@ -20,3 +20,6 @@ Baseline 2026-12-09. Approved decisions supersede older conflicting plans. Sourc
 
 ## Maintenance
 Record new approvals with date, rationale, scope and superseded decision IDs. Distinguish proposed choices from owner-approved choices. Link technical evidence rather than duplicate formulas. Do not publish credentials or additional private data/transcripts without explicit approval. Existing archive publication approved Dec 9.
+
+
+D15 — Owner approved 6D.1D.6A–F focused sequence (global SP, Godmode, Loot damage, secondary scheduling, unified combat, resource audit). Keep 6D.1E independent accuracy gate.

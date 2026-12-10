@@ -113,12 +113,15 @@ export function controlResources(unit:ResourceUnit,state:ResourceControlState,ev
 /** Explicit shared ledger. No inferred baseline duration or automatic Aha turn. */
 export type BangerGrant={points:number;remainingTurns:number|null};
 export type TeamResourceUnit=ResourceUnit & {control:ResourceControlState;bangerGrants:BangerGrant[]};
-export type TeamResourceState={punchline:number;lastTurnStarts?:Record<string,string>;seenTurnStarts?:Record<string,string[]>;units:TeamResourceUnit[];ascended?:{rank:1|2;ahaUnitId:string;remainingTurns?:number;evanesciaProgress:Record<string,number>;evanesciaReady:Record<string,boolean>;overflowEnergy?:Record<string,number>;instant?:{id:string;consumed:number};closedInstants?:string[];pearlTurns?:Record<string,{id:string;banger:number;punchline:number}>;closedPearlTurns?:string[]}};
+export type SkillPointLedger={balance:number;cap:number;thrill:Record<string,number>;transactions:Record<string,{unitId:string;spent:number;thrillSpent:number;gained:number}>};
+export type TeamResourceState={punchline:number;skillPoints?:SkillPointLedger;lastTurnStarts?:Record<string,string>;seenTurnStarts?:Record<string,string[]>;units:TeamResourceUnit[];ascended?:{rank:1|2;ahaUnitId:string;remainingTurns?:number;evanesciaProgress:Record<string,number>;evanesciaReady:Record<string,boolean>;overflowEnergy?:Record<string,number>;instant?:{id:string;consumed:number};closedInstants?:string[];pearlTurns?:Record<string,{id:string;banger:number;punchline:number}>;closedPearlTurns?:string[]}};
 export type AscendedResourceContext={rank:1|2;ahaUnitId:string;params:Readonly<Record<string,readonly number[]>>;waveflairTraceUnits?:readonly string[];completeRoster?:boolean;elationUnitIds?:readonly string[]};
 /** Bliss and Party Trick are aliases of the existing balances while ascended, never additive pools. */
 export function readAscendedBalances(state:TeamResourceState){return state.ascended?{bliss:state.punchline,partyTrick:Object.fromEntries(state.units.map(u=>[u.id,u.resources.banger])),highestPartyTrick:Math.max(0,...state.units.map(u=>u.resources.banger))}:null;}
 export type ResourceTalent={characterId:string;params:readonly number[]};
 export type TeamResourceEvent=
+ |{kind:'skillPointChange';unitId:string;eventId:string;spend:number;gain:number;useThrill?:boolean}
+ |{kind:'sparxieThrillGrant';unitId:string;eventId:string;amount:number}
  |{kind:'punchlineGain';unitId:string;amount:number}
  |{kind:'punchlineSpend';amount:number}
  |{kind:'fixedPunchlineAction';points:number}
@@ -139,12 +142,15 @@ export type TeamResourceEvent=
  |{kind:'ascendedPearlTurnEnd';unitId:string;turnId:string};
 export type TeamResourceResult={state:TeamResourceState;facesTransition?:{kind:'activated'|'refreshed'|'expired';unitId:string;remainingTurns:number;actionAdvance?:number};actions:ResourceActionRequest[];signals:ResourceSignal[];buffs:{unitId:string;stat:'CRIT DMG';value:number;turns:number}[];warnings:string[]};
 export function advanceTeamResources(input:TeamResourceState,event:TeamResourceEvent,talents:Readonly<Record<string,ResourceTalent>>,ascended?:AscendedResourceContext):TeamResourceResult{
- const state:TeamResourceState={...(input.ascended?{ascended:{...input.ascended,evanesciaProgress:{...input.ascended.evanesciaProgress},evanesciaReady:{...input.ascended.evanesciaReady},overflowEnergy:{...input.ascended.overflowEnergy},instant:input.ascended.instant?{...input.ascended.instant}:undefined,closedInstants:[...(input.ascended.closedInstants??[])],pearlTurns:{...input.ascended.pearlTurns},closedPearlTurns:[...(input.ascended.closedPearlTurns??[])]}}:{}),...(input.lastTurnStarts?{lastTurnStarts:{...input.lastTurnStarts}}:{}),...(input.seenTurnStarts?{seenTurnStarts:Object.fromEntries(Object.entries(input.seenTurnStarts).map(([id,ids])=>[id,[...ids]]))}:{}),punchline:input.punchline,units:input.units.map(u=>({...u,resources:{...u.resources},control:{...u.control},bangerGrants:u.bangerGrants.map(g=>({...g}))}))};
+ const state:TeamResourceState={...(input.ascended?{ascended:{...input.ascended,evanesciaProgress:{...input.ascended.evanesciaProgress},evanesciaReady:{...input.ascended.evanesciaReady},overflowEnergy:{...input.ascended.overflowEnergy},instant:input.ascended.instant?{...input.ascended.instant}:undefined,closedInstants:[...(input.ascended.closedInstants??[])],pearlTurns:{...input.ascended.pearlTurns},closedPearlTurns:[...(input.ascended.closedPearlTurns??[])]}}:{}),...(input.lastTurnStarts?{lastTurnStarts:{...input.lastTurnStarts}}:{}),...(input.seenTurnStarts?{seenTurnStarts:Object.fromEntries(Object.entries(input.seenTurnStarts).map(([id,ids])=>[id,[...ids]]))}:{}),...(input.skillPoints?{skillPoints:{...input.skillPoints,thrill:{...input.skillPoints.thrill},transactions:{...input.skillPoints.transactions}}}:{}),punchline:input.punchline,units:input.units.map(u=>({...u,resources:{...u.resources},control:{...u.control},bangerGrants:u.bangerGrants.map(g=>({...g}))}))};
  const result:TeamResourceResult={state,actions:[],signals:[],buffs:[],warnings:[]};
  const warn=(message:string)=>{result.warnings.push(message);return result;};
  if(!valid(state.punchline)||new Set(state.units.map(u=>u.id)).size!==state.units.length||state.units.some(u=>!Object.values(u.resources).every(valid)||u.bangerGrants.some(g=>!valid(g.points)||(g.remainingTurns!==null&&(!Number.isInteger(g.remainingTurns)||g.remainingTurns<1)))||Math.abs(u.bangerGrants.reduce((n,g)=>n+g.points,0)-u.resources.banger)>1e-6))return warn('Invalid team resource ledger or untracked starting Banger.');
  if(state.ascended&&(!ascended||ascended.rank!==state.ascended.rank||ascended.ahaUnitId!==state.ascended.ahaUnitId||!state.units.some(u=>u.id===ascended.ahaUnitId&&u.characterId==='1511')))return warn('Active Ascended Path requires matching Aha context.');
  if(state.ascended?.remainingTurns!==undefined&&(!Number.isInteger(state.ascended.remainingTurns)||state.ascended.remainingTurns<1||state.ascended.remainingTurns>100))return warn('Invalid Faces of Elation duration.');
+ const sp=state.skillPoints;
+ const integer=(n:number)=>Number.isInteger(n)&&n>=0&&n<=100000;
+ if(sp&&(!integer(sp.balance)||!integer(sp.cap)||sp.cap<1||sp.balance>sp.cap||Object.entries(sp.thrill).some(([id,n])=>!integer(n)||!state.units.some(u=>u.id===id&&u.characterId==='1501'))))return warn('Invalid shared Skill Point ledger.');
  const ap=(id:string)=>state.ascended?ascended?.params[id]:undefined;
  const beforeBanger=Object.fromEntries(state.units.map(u=>[u.id,u.resources.banger]));
  const unit='unitId' in event?state.units.find(u=>u.id===event.unitId):undefined;
@@ -188,6 +194,25 @@ export function advanceTeamResources(input:TeamResourceState,event:TeamResourceE
   }
  };
  switch(event.kind){
+  case 'skillPointChange':{
+   const e=event,u=unit!;
+   if(!sp||!e.eventId.trim()||Object.prototype.hasOwnProperty.call(sp.transactions,e.eventId)||!integer(e.spend)||!integer(e.gain)||e.useThrill&&u.characterId!=='1501')return warn('Invalid or duplicate Skill Point transaction.');
+   const thrillSpent=e.useThrill?Math.min(sp.thrill[u.id]??0,e.spend):0;
+   const spent=e.spend-thrillSpent;
+   if(spent>sp.balance)return warn('Insufficient shared Skill Points.');
+   const gained=Math.min(e.gain,sp.cap-(sp.balance-spent));
+   sp.balance+=gained-spent;
+   if(thrillSpent)sp.thrill[u.id]-=thrillSpent;
+   sp.transactions={...sp.transactions,[e.eventId]:{unitId:u.id,spent,thrillSpent,gained}};
+   break;
+  }
+  case 'sparxieThrillGrant':{
+   const e=event,u=unit!;
+   if(!sp||u.characterId!=='1501'||!e.eventId.trim()||Object.prototype.hasOwnProperty.call(sp.transactions,e.eventId)||!integer(e.amount)||!integer((sp.thrill[u.id]??0)+e.amount))return warn('Invalid or duplicate Thrill grant.');
+   sp.thrill[u.id]=(sp.thrill[u.id]??0)+e.amount;
+   sp.transactions={...sp.transactions,[e.eventId]:{unitId:u.id,spent:0,thrillSpent:0,gained:0}};
+   break;
+  }
   case 'punchlineGain':gain(unit!,event.amount);break;
   case 'punchlineSpend':
    if(!valid(event.amount)||event.amount>state.punchline)return warn('Insufficient Punchline or invalid spend.');
