@@ -31,3 +31,7 @@ Elation first (6D.1), then DoT, follow-up/summons, Break, direct damage, support
 Sources: [architecture](../ARCHITECTURE.md), [studio blueprint](../BUILD_STUDIO_BLUEPRINT.md), [coverage audit](../phase-6-coverage-audit.md), [6B](../phase-6b-source-reconciliation.md), [6C](../phase-6c-combat-adapter.md), [6D](../phase-6d-elation.md). [Historical transcript](../../PATHBOUND_Project_Handoff_Combined.md) provides context; existing archive published with owner approval. Keep new private records out of public documentation.
 
 6D.1D.5E second batch submitted: mixed participant effects/resources and rollback regression; CI pending, remaining participant boundaries tracked in OPEN_ITEMS.md before 5F.
+
+
+
+6D.1D.5E third participant batch submitted; 7b44373 passed. Explicit delayed charges and resource conversion added, remaining scheduling/target/timing gaps retained in OPEN_ITEMS. Next 5F after CI with scope restrictions.

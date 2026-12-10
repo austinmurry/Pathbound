@@ -27,3 +27,7 @@ Record evidence, regression cases, commit, CI outcome and remaining unsupported 
 
 ## Second batch update (CI pending)
 Regular SW MMR and enhanced Loot reset, inspected-target Yao Woe and staged completion signal/buff publication implemented; no closure of EL-R08. Pearl delayed next-attack effect/consumption, Evanescia Banger grant and Fox boundary, enemy allocation and timing remain open.
+
+
+## Third batch (CI pending)
+Pearl delayed charge and explicit consumption, Evanescia Banger/energy and Fox readiness implemented for bounded replay. EL-R08 remains open: exact Pearl refresh/sampling/eligibility, Fox scheduling relative to Instant, Sparxie Thrill/SP offset, full enemy allocation, automatic participant selection. EL-R06 pending requests explicitly incomplete. No closure until evidence/tests.

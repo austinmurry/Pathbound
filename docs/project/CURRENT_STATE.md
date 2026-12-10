@@ -18,3 +18,7 @@ Historical archive: four exported active-branch conversations (Nov 22–Dec 7, 2
 
 ## 6D.1D.5E second batch — implementation submitted
 Mixed SW MMR/readiness, enhanced Loot reset, inspected-target Woe, staged outcome publication and rollback fixtures added. Previous validated implementation remains 361272b until CI confirms this batch. Documentation commits through b67ff54 passed. Next: resolve remaining Pearl delayed-effect and Evanescia Banger boundaries or explicitly classify before 5F. CI pending.
+
+
+## 6D.1D.5E third batch submitted
+7b44373 independently verified successful. Added explicit Pearl delayed next-attack charges and Evanescia ranked Banger conversion/Fox readiness. CI pending. Remaining precise timing, secondary Fox dispatch within Instant, Sparxie Thrill and multi-enemy allocation explicitly open; next 5F scoped actual damage tally with fail-closed unresolved boundaries. Latest validated implementation 7b44373.

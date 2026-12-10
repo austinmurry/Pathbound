@@ -765,7 +765,7 @@ test('Instant mixed participants: regular SW MMR, Woe before hits, enhanced Wave
  assert.ok(r.replay.hits.every(h=>h.effects.some(e=>e.status==='applied'&&e.definition.id==='150220:woe'&&e.value===16)));
  assert.equal(r.replay.hits.filter(h=>h.attackerId==='w').length,14);
  assert.equal(initial.units[1].resources.mmr,50);assert.equal(initial.units[3].resources.fervor,3);
- const bad=replayResourceEffects(initial,[{...step,participants:['s','y','w','p']}],talents,[],undefined,undefined,ranked);
+ const bad=replayResourceEffects(initial,[{...step,participants:['s','y','w','p']}],talents,[],undefined,undefined,{...ranked,skills:{...ranked.skills,'150320':{params:[]}}});
  assert.equal(bad.complete,false);assert.deepEqual(bad.state,initial);assert.equal(bad.timeline.length,0);assert.equal(bad.signals.length,0);assert.equal(bad.instants.length,0);
  const missing={...ranked,skills:{...ranked.skills,'150220':{params:[[1,.5,.16,3]]}}};
  const incomplete=replayResourceEffects(initial,[step],talents,[],undefined,undefined,missing);
@@ -774,4 +774,32 @@ test('Instant mixed participants: regular SW MMR, Woe before hits, enhanced Wave
  const enhanced=replayResourceEffects(god,[{...step,participants:['s']}],talents,[],undefined,undefined,ranked);
  assert.equal(enhanced.complete,true,enhanced.warnings.join('; '));assert.deepEqual(enhanced.lootResetPending,['s']);assert.equal(enhanced.replay.hits.filter(h=>h.attackerId==='s').length,6);
  assert.equal(enhanced.state.units[1].resources.mmr,50);
+});
+
+test('Instant Pearl charges are delayed, per recipient, once per explicit attack and atomic',async()=>{
+ const resources=url('elationResources');
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence'),resourceActionBuilder:url('resourceActionBuilder',{mechanicSequences:url('mechanicSequences')})}));
+ const make=(id,characterId)=>({id,characterId,resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]});
+ const initial={punchline:50,units:[make('a','1511'),make('p','1503'),make('e','1505')]};
+ const talents={a:{characterId:'1511',params:[1,40,1,0,20,8,1,8,.4,3,10]},e:{characterId:'1505',params:[.5,.125,240,10,.2,.12,.08,.14]}};
+ const profile=(id,characterId,element,traceLevels)=>({id,name:id,characterId,path:'Elation',element,level:80,stats:[],baseStats:[],majorTraceParams:{},damageEffects:[],traceLevels,settings:{...DEFAULT_MECHANIC_SETTINGS,punchline:999}});
+ const ranked={profiles:{a:profile('a','1511','Quantum',{'151120':1}),p:profile('p','1503','Ice',{'150320':1}),e:profile('e','1505','Physical',{'150520':1,'150504':1})},skills:{'151120':{params:[[.3,.2]]},'150320':{params:[[.05,.075,.1,.2]]},'150520':{params:[[5,.55]]},'150504':{params:[[.5,.125,240,10,.2,.12,.08,.14]]}},instantResourceProfiles:{e:{maxEnergy:120,bangerDuration:2}}};
+ const step={kind:'ahaInstant',instantId:'pearl',ahaUnitId:'a',participants:['p','e'],consumed:40,enemyId:'boss',enemyCount:1};
+ const attack={kind:'pearlNextAttack',attackId:'atk1',unitId:'e',enemyId:'boss'};
+ const r=replayResourceEffects(initial,[step,attack,{...attack,attackId:'atk2'}],talents,[],undefined,undefined,ranked);
+ assert.equal(r.complete,true,r.warnings.join('; '));assert.deepEqual(r.instants[0].participants,['p','e','a']);
+ assert.equal(r.state.units[2].resources.banger,5);assert.equal(r.state.units[2].resources.energy,5);assert.equal(r.state.units[2].resources.accumulatedEnergy,5);
+ assert.deepEqual(r.state.units[2].bangerGrants,[{points:5,remainingTurns:2}]);
+ assert.equal(r.pearlCharges.length,2);assert.ok(r.pearlCharges.every(c=>c.recipientId!=='e'));
+ const hits=r.timeline.filter(x=>x.kind==='hit');assert.deepEqual(hits.map(h=>h.attackerId),['e','a','e']);
+ assert.equal(hits[2].packet.coefficient,10);assert.equal(hits[2].packet.pointsOverride,10);assert.equal(hits[2].instantEligible,false);
+ assert.equal(initial.units[2].resources.banger,0);
+ const invalid=replayResourceEffects(initial,[step],talents,[],undefined,undefined,{...ranked,instantResourceProfiles:{}});
+ assert.equal(invalid.complete,false);assert.deepEqual(invalid.state,initial);assert.equal(invalid.pearlCharges.length,0);assert.equal(invalid.timeline.length,0);
+ const dup=replayResourceEffects(initial,[step,attack,attack],talents,[],undefined,undefined,ranked);
+ assert.equal(dup.complete,false);assert.equal(dup.timeline.filter(h=>h.kind==='hit').length,3);
+ const threshold={...initial,units:initial.units.map(u=>u.id==='e'?{...u,resources:{...u.resources,accumulatedEnergy:238}}:u)};
+ const fox=replayResourceEffects(threshold,[step],talents,[],undefined,undefined,ranked);
+ assert.equal(fox.state.units[2].resources.accumulatedEnergy,3);assert.equal(fox.pendingActions.length,1);assert.equal(fox.pendingActions[0].action.mechanicId,'evanesciaFox');assert.equal(fox.complete,false);
 });

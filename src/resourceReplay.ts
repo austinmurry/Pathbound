@@ -7,10 +7,10 @@ import {evaluateLootSequence,type LootAttempt,type LootRow} from './lootSequence
 import {buildResourceAction} from './resourceActionBuilder';
 import type {TeammateProfile} from './mechanicSequences';
 import type {GameData} from './hsrStats';
-export type RankedReplayContext={profiles:Readonly<Record<string,TeammateProfile>>;skills:GameData['character_skills'];};
+export type RankedReplayContext={profiles:Readonly<Record<string,TeammateProfile>>;skills:GameData['character_skills'];instantResourceProfiles?:Readonly<Record<string,{maxEnergy:number;bangerDuration:number}>>;};
 export type ResourceDispatchProfile={characterId:string;enemyId:string;maxEnergy?:number;bangerDuration?:number};
 export type ResourceDispatchOptions={profiles:Readonly<Record<string,ResourceDispatchProfile>>;buildAction:(request:ResourceActionRequest,state:TeamResourceState)=>readonly import('./combatAdapter').ActionPacket[];maxActions?:number};
-export type ResourceReplayStep=ReplayStep|{kind:'ahaInstant';instantId:string;ahaUnitId:string;participants:readonly string[];consumed:number;enemyId:string;enemyCount:number}|{kind:'rankedAction';unitId:string;mechanicId:string;enemyId:string;maxEnergy?:number}|{kind:'resource';event:TeamResourceEvent}|{kind:'loot';unitId:string;params:readonly number[];attempt:LootAttempt;enemyCount:number;skillPointCap:number;startingSkillPoints:number;startingChance:number;resetChance?:boolean};
+export type ResourceReplayStep=ReplayStep|{kind:'pearlNextAttack';attackId:string;unitId:string;enemyId:string}|{kind:'ahaInstant';instantId:string;ahaUnitId:string;participants:readonly string[];consumed:number;enemyId:string;enemyCount:number}|{kind:'rankedAction';unitId:string;mechanicId:string;enemyId:string;maxEnergy?:number}|{kind:'resource';event:TeamResourceEvent}|{kind:'loot';unitId:string;params:readonly number[];attempt:LootAttempt;enemyCount:number;skillPointCap:number;startingSkillPoints:number;startingChance:number;resetChance?:boolean};
 export function replayResourceEffects(initial:TeamResourceState,steps:readonly ResourceReplayStep[],talents:Readonly<Record<string,ResourceTalent>>,initialEffects:readonly ActiveEffect[]=[],dispatch?:ResourceDispatchOptions,ascended?:AscendedResourceContext,ranked?:RankedReplayContext){
  let state=initial;
  const timeline:ReplayStep[]=[],warnings:string[]=[],requests:{step:number;action:ResourceActionRequest}[]=[],signals:{step:number;signal:ResourceSignal}[]=[];
@@ -19,6 +19,9 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
  const lootRows:{step:number;unitId:string;row:LootRow;skillPoints:number;chance:number}[]=[];
  const lootStates:Record<string,{chance:number;skillPoints:number}>={};
  const lootResetPending=new Set<string>();
+ type PearlCharge={sourceId:string;recipientId:string;coefficient:number;level:number};
+ let pearlCharges:PearlCharge[]=[];
+ const pearlAttacks=new Set<string>();
  const executed:{step:number;action:ResourceActionRequest}[]=[];
  const pending:{step:number;action:ResourceActionRequest}[]=[];
  const limit=dispatch?.maxActions??32;
@@ -63,6 +66,17 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
   return Number.isInteger(level)&&level>=1?ranked?.skills[ability]?.params?.[level-1]:undefined;
  };
  for(const [index,step] of steps.entries()){
+  if(step.kind==='pearlNextAttack'){
+   const profile=ranked?.profiles[step.unitId],unit=state.units.find(u=>u.id===step.unitId);
+   if(!step.attackId.trim()||pearlAttacks.has(step.attackId)||!step.enemyId||!profile||profile.id!==step.unitId||unit?.characterId!==profile.characterId){warnings.push('Invalid or duplicate Pearl attack boundary.');continue;}
+   const charges=pearlCharges.filter(c=>c.recipientId===step.unitId);
+   const packets=charges.map(c=>({label:'Pearl · next-attack Elation',kind:'elation' as const,coefficient:c.coefficient,count:1,element:profile.element,scalingStat:'none' as const,target:'inspected' as const,trigger:'attack' as const,pointsOverride:state.punchline,attackerUnitId:unit.id,source:{characterId:'1503',formId:'1503',abilityId:'150320',actionId:'pearlElationSkill',level:c.level}}));
+   if(packets.some(p=>validateActionPacket(p))){warnings.push('Invalid Pearl next-attack packet.');continue;}
+   pearlAttacks.add(step.attackId);
+   for(const packet of packets)timeline.push({kind:'hit',packet,attackerId:unit.id,enemyId:step.enemyId,instantEligible:false});
+   pearlCharges=pearlCharges.filter(c=>c.recipientId!==unit.id);
+   continue;
+  }
   if(step.kind==='ahaInstant'){
    const {instantId,ahaUnitId,participants,consumed,enemyId,enemyCount}=step;
    const aha=state.units.find(u=>u.id===ahaUnitId&&u.characterId==='1511');
@@ -78,10 +92,23 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
    const hits:ReplayStep[]=[];
    const stagedResults:ReturnType<typeof advanceTeamResources>[]=[start];
    const stagedResets:string[]=[];
+   let stagedPearl=[...pearlCharges];
    let shareCoefficient:number|undefined,failed=false;
    for(const id of ordered){
     const u=staged.units.find(x=>x.id===id)!;
     const ids:Record<string,string>={'1501':'sparxieElationSkill','1502':'yaoElationSkill','1505':'evanesciaElationSkill','8009':'tb8009ElationSkill','8010':'tb8010ElationSkill','1511':'ahaElationSkill'};
+    if(u.characterId==='1503'){
+     const p=rankedParams(id,'150320'),profile=ranked.profiles[id];
+     const roster=staged.units.map(x=>ranked.profiles[x.id]);
+     if(!profile||profile.id!==id||profile.characterId!=='1503'||roster.some((p,i)=>!p||p.id!==staged.units[i].id||p.characterId!==staged.units[i].characterId||!p.path)){failed=true;warnings.push('Pearl requires complete linked roster.');break;}
+     const count=roster.filter(p=>p.path.toLowerCase()==='elation').length;
+     const coefficient=p?.[Math.min(4,count)-1],level=Number((profile.traceLevels as Record<string,unknown>)?.['150320']);
+     if(coefficient===undefined||!Number.isFinite(coefficient)||coefficient<0||coefficient>1000||!Number.isInteger(level)||level<1||level>100){failed=true;warnings.push('Pearl next-attack coefficient unavailable.');break;}
+     // Refresh one pending charge per source/recipient; no immediate hit.
+     stagedPearl=stagedPearl.filter(c=>c.sourceId!==id);
+     for(const ally of staged.units)stagedPearl.push({sourceId:id,recipientId:ally.id,coefficient:coefficient*100,level});
+     continue;
+    }
     const mechanicId=u.characterId==='1513'?(u.control.waveflairEnhancedReady?'waveflairEnhancedElation':'waveflairElationSkill'):u.characterId==='1506'?(u.control.godmode?'sw999EnhancedElation':'sw999ElationSkill'):ids[u.characterId];
     if(!mechanicId){failed=true;warnings.push('Instant participant requires unresolved non-damage resource transition: '+id);break;}
     const seq=buildResourceAction({state:staged,unitId:id,mechanicId,profiles:ranked.profiles,skills:ranked.skills,context:ascended,instantPoints:consumed,instantEnemyCount:enemyCount});
@@ -102,6 +129,13 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
     if(u.characterId==='1506'&&u.control.godmode)stagedResets.push(id);
     if(id===ahaUnitId)shareCoefficient=seq.instantShare?.coefficient;
     for(const packet of seq.events)hits.push({kind:'hit',packet:{...packet,attackerUnitId:id},attackerId:id,enemyId,instantEligible:id!==ahaUnitId});
+    if(u.characterId==='1505'){
+     const amount=rankedParams(id,'150520')?.[0],config=ranked.instantResourceProfiles?.[id];
+     if(amount===undefined||!Number.isFinite(amount)||amount<0||!config||!Number.isFinite(config.maxEnergy)||config.maxEnergy<=0||!Number.isInteger(config.bangerDuration)||config.bangerDuration<1||config.bangerDuration>100){failed=true;warnings.push('Evanescia Instant requires ranked Banger gain, actual Max Energy and explicit Banger duration.');break;}
+     const result=advanceTeamResources(staged,{kind:'bangerGrant',unitId:id,amount,duration:config.bangerDuration,maxEnergy:config.maxEnergy},talents,ascended);
+     if(result.warnings.length){failed=true;warnings.push(...result.warnings);break;}
+     staged=result.state;stagedResults.push(result);
+    }
     if(u.characterId==='1513'&&u.control.waveflairEnhancedReady){
      staged={...staged,units:staged.units.map(x=>x.id===id?{...x,resources:{...x.resources,fervor:0},control:{...x.control,waveflairEnhancedReady:false}}:x)};
     }
@@ -112,7 +146,7 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
    const completed=advanceTeamResources(end?.state??staged,{kind:'ahaActionCompleted',unitId:ahaUnitId},talents,ascended);
    if(completed.warnings.length){warnings.push(...completed.warnings);continue;}
    const previous=state;
-   state=completed.state;timeline.push(...hits);
+   state=completed.state;pearlCharges=stagedPearl;timeline.push(...hits);
    // Publish only after the entire staged action succeeds. Regular MMR
    // readiness does not auto-cast; refund/completion buffs apply after hits.
    for(const result of [...stagedResults,...(end?[end]:[]),completed])publish(result,index,previous);
@@ -121,6 +155,7 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
     else lootResetPending.add(id);
    }
    instants.push({id:instantId,participants:ordered,points:consumed,ascended:active,shareCoefficient,enemyCount,enemyId,ahaUnitId});
+   // Fox requests from an Instant are dispatched only at an explicit later resource boundary.
    continue;
   }
   if(step.kind==='rankedAction'){
@@ -184,5 +219,5 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
   }
  }
  const replay=replayActionEffects(timeline,initialEffects);
- return {state,timeline,requests,executed,signals,facesTransitions,instants,lootRows,lootStates,lootResetPending:[...lootResetPending],complete:warnings.length===0&&replay.diagnostics.length===0&&(!dispatch||executed.length===requests.length),warnings:[...warnings,...replay.diagnostics],replay};
+ return {state,timeline,requests,executed,signals,facesTransitions,instants,lootRows,lootStates,lootResetPending:[...lootResetPending],pearlCharges,pendingActions:requests.filter(r=>!executed.includes(r)),complete:warnings.length===0&&replay.diagnostics.length===0&&(!dispatch||executed.length===requests.length)&&!requests.some(r=>steps[r.step]?.kind==='ahaInstant'&&!executed.includes(r)),warnings:[...warnings,...replay.diagnostics],replay};
 }
