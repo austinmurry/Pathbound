@@ -945,7 +945,13 @@ test('Ranked Silver Wolf Godmode entry and explicit Enhanced Basic completion pr
  const first=run(initial,[enter,basic('b1')]);
  assert.equal(first.complete,false);assert.equal(first.state.units[0].control.godmode,true);assert.equal(first.state.units[0].resources.mmr,60);assert.equal(first.state.skillPoints.balance,2);assert.equal(first.state.skillPoints.lootChance.s,1);
  assert.equal(first.godmodeTransitions[0].actionAdvance,100);
- const next=run(first.state,[finish('b1'),basic('b2'),finish('b2'),basic('b3'),finish('b3')]);
+ const free=id=>Array.from({length:3},(_,i)=>({kind:'loot',unitId:'s',freeBasicId:id,attemptId:id+'-loot-'+i,params:[],enemyCount:1,skillPointCap:5,startingSkillPoints:2,startingChance:1,attempt:{roll:.99,reward:'sword',totalDamage:0,highestHpEnemyId:'boss'}}));
+ const premature=run(first.state,[finish('b1')]);assert.equal(premature.complete,false);assert.deepEqual(premature.state,first.state);
+ const partial=run(first.state,[free('b1')[0]]);assert.equal(partial.state.units[0].silverWolfLifecycle.freeRemaining,2);assert.equal(partial.lootRows[0].row.triggered,true);assert.equal(partial.state.skillPoints.balance,2);
+ const dup=run(partial.state,[free('b1')[0]]);assert.equal(dup.lootRows.length,0);assert.deepEqual(dup.state,partial.state);
+ const next=run(partial.state,[...free('b1').slice(1),finish('b1'),basic('b2'),...free('b2'),finish('b2'),basic('b3'),...free('b3'),finish('b3')]);
+ assert.equal(next.state.units[0].silverWolfLifecycle.freeAttemptIds.length,9);
+ assert.equal(next.state.skillPoints.lootChance.s,1);
  assert.equal(next.complete,true,next.warnings.join('; '));assert.equal(next.state.units[0].control.godmode,false);assert.equal(next.state.units[0].resources.mmr,0);assert.equal(next.state.skillPoints.balance,2);
  assert.deepEqual(next.godmodeTransitions.map(x=>x.kind),['basicCompleted','basicCompleted','exited']);
  const repeat=run(first.state,[enter,basic('b1'),finish('wrong')]);assert.equal(repeat.complete,false);assert.deepEqual(repeat.state,first.state);

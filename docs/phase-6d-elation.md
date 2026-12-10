@@ -126,3 +126,7 @@ Owner confirmed 7b44373 passed. Pinned 150320 grants one delayed next-attack Ela
 
 
 6D.1D.6B first batch CI correction: b76a4de passed npm test but failed production TypeScript build (TS2345 at resourceReplay.ts:337). Split Silver Wolf replay step into separately discriminated union variants so handled steps narrow out before generic timeline append. No runtime behavior changes. Corrective CI pending; latest fully validated implementation remains f380658.
+
+
+### 6D.1D.6B — second batch: free Enhanced Basic Loot opportunities
+7c442dd passed. Ranked 150608 parameter 5 supplies free opportunity count; pending Basic retains remaining count and persistent free attempt IDs. Explicit freeBasicId Loot boundary uses ranked 150603 rewards, no SP debit or paid credit consumption; requires shared ledger, matching pending Basic, unique attempt. Completion gated on resolving all opportunities. Pinned description states Enhanced Basic triggers Loot directly; guaranteed free proc and no decay of paid probability are provisional interpretations, independently verify in 6D.1E. Existing Basic packets still emitted as inspected-target preview before separate reward boundaries; no bounce-position or wave scheduling claimed. Legacy no-shared free resolution unsupported, Sword manual damage remains 6C. Regression extends lifecycle fixture with free opportunity exhaustion, duplicate rejection, cross-replay resume and zero debit. CI pending.

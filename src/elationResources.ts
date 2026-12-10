@@ -112,7 +112,7 @@ export function controlResources(unit:ResourceUnit,state:ResourceControlState,ev
 
 /** Explicit shared ledger. No inferred baseline duration or automatic Aha turn. */
 export type BangerGrant={points:number;remainingTurns:number|null};
-export type TeamResourceUnit=ResourceUnit & {control:ResourceControlState;bangerGrants:BangerGrant[];silverWolfLifecycle?:{usedIds:string[];pendingBasic?:string;chance:number}};
+export type TeamResourceUnit=ResourceUnit & {control:ResourceControlState;bangerGrants:BangerGrant[];silverWolfLifecycle?:{usedIds:string[];pendingBasic?:string;chance:number;freeRemaining?:number;freeAttemptIds?:string[]}};
 export type SkillPointLedger={balance:number;cap:number;thrill:Record<string,number>;transactions:Record<string,{unitId:string;spent:number;thrillSpent:number;gained:number}>;lootCredits?:Record<string,{transactionId:string;unitId:string}>;lootChance?:Record<string,number>};
 export type TeamResourceState={punchline:number;skillPoints?:SkillPointLedger;lastTurnStarts?:Record<string,string>;seenTurnStarts?:Record<string,string[]>;units:TeamResourceUnit[];ascended?:{rank:1|2;ahaUnitId:string;remainingTurns?:number;evanesciaProgress:Record<string,number>;evanesciaReady:Record<string,boolean>;overflowEnergy?:Record<string,number>;instant?:{id:string;consumed:number};closedInstants?:string[];pearlTurns?:Record<string,{id:string;banger:number;punchline:number}>;closedPearlTurns?:string[]}};
 export type AscendedResourceContext={rank:1|2;ahaUnitId:string;params:Readonly<Record<string,readonly number[]>>;waveflairTraceUnits?:readonly string[];completeRoster?:boolean;elationUnitIds?:readonly string[]};
@@ -133,7 +133,8 @@ export type TeamResourceEvent=
  |{kind:'attack';unitId:string}
  |{kind:'ahaActionCompleted';unitId:string}
  |{kind:'silverWolfElationMMR';unitId:string;amount:number}
- |{kind:'silverWolfGodmodeEnter'|'silverWolfBasicStart'|'silverWolfBasicComplete';unitId:string;actionId:string}
+ |{kind:'silverWolfGodmodeEnter'|'silverWolfBasicComplete';unitId:string;actionId:string}
+ |{kind:'silverWolfBasicStart';unitId:string;actionId:string;freeCount?:number}
  |{kind:'ascendedStraightFire';unitId:string}
  |{kind:'ascendedYaoUltimate';unitId:string;maxEnergy:number}
  |{kind:'ascendedEvanesciaUltimate';unitId:string;maxEnergy?:number}
@@ -143,7 +144,7 @@ export type TeamResourceEvent=
  |{kind:'ascendedPearlTurnEnd';unitId:string;turnId:string};
 export type TeamResourceResult={state:TeamResourceState;facesTransition?:{kind:'activated'|'refreshed'|'expired';unitId:string;remainingTurns:number;actionAdvance?:number};actions:ResourceActionRequest[];signals:ResourceSignal[];buffs:{unitId:string;stat:'CRIT DMG';value:number;turns:number}[];warnings:string[]};
 export function advanceTeamResources(input:TeamResourceState,event:TeamResourceEvent,talents:Readonly<Record<string,ResourceTalent>>,ascended?:AscendedResourceContext):TeamResourceResult{
- const state:TeamResourceState={...(input.ascended?{ascended:{...input.ascended,evanesciaProgress:{...input.ascended.evanesciaProgress},evanesciaReady:{...input.ascended.evanesciaReady},overflowEnergy:{...input.ascended.overflowEnergy},instant:input.ascended.instant?{...input.ascended.instant}:undefined,closedInstants:[...(input.ascended.closedInstants??[])],pearlTurns:{...input.ascended.pearlTurns},closedPearlTurns:[...(input.ascended.closedPearlTurns??[])]}}:{}),...(input.lastTurnStarts?{lastTurnStarts:{...input.lastTurnStarts}}:{}),...(input.seenTurnStarts?{seenTurnStarts:Object.fromEntries(Object.entries(input.seenTurnStarts).map(([id,ids])=>[id,[...ids]]))}:{}),...(input.skillPoints?{skillPoints:{...input.skillPoints,thrill:{...input.skillPoints.thrill},transactions:{...input.skillPoints.transactions},...(input.skillPoints.lootCredits?{lootCredits:{...input.skillPoints.lootCredits}}:{}),...(input.skillPoints.lootChance?{lootChance:{...input.skillPoints.lootChance}}:{})}}:{}),punchline:input.punchline,units:input.units.map(u=>({...u,resources:{...u.resources},control:{...u.control},bangerGrants:u.bangerGrants.map(g=>({...g})),...(u.silverWolfLifecycle?{silverWolfLifecycle:{...u.silverWolfLifecycle,usedIds:[...u.silverWolfLifecycle.usedIds]}}:{})}))};
+ const state:TeamResourceState={...(input.ascended?{ascended:{...input.ascended,evanesciaProgress:{...input.ascended.evanesciaProgress},evanesciaReady:{...input.ascended.evanesciaReady},overflowEnergy:{...input.ascended.overflowEnergy},instant:input.ascended.instant?{...input.ascended.instant}:undefined,closedInstants:[...(input.ascended.closedInstants??[])],pearlTurns:{...input.ascended.pearlTurns},closedPearlTurns:[...(input.ascended.closedPearlTurns??[])]}}:{}),...(input.lastTurnStarts?{lastTurnStarts:{...input.lastTurnStarts}}:{}),...(input.seenTurnStarts?{seenTurnStarts:Object.fromEntries(Object.entries(input.seenTurnStarts).map(([id,ids])=>[id,[...ids]]))}:{}),...(input.skillPoints?{skillPoints:{...input.skillPoints,thrill:{...input.skillPoints.thrill},transactions:{...input.skillPoints.transactions},...(input.skillPoints.lootCredits?{lootCredits:{...input.skillPoints.lootCredits}}:{}),...(input.skillPoints.lootChance?{lootChance:{...input.skillPoints.lootChance}}:{})}}:{}),punchline:input.punchline,units:input.units.map(u=>({...u,resources:{...u.resources},control:{...u.control},bangerGrants:u.bangerGrants.map(g=>({...g})),...(u.silverWolfLifecycle?{silverWolfLifecycle:{...u.silverWolfLifecycle,usedIds:[...u.silverWolfLifecycle.usedIds],...(u.silverWolfLifecycle.freeAttemptIds?{freeAttemptIds:[...u.silverWolfLifecycle.freeAttemptIds]}:{})}}:{})}))};
  const result:TeamResourceResult={state,actions:[],signals:[],buffs:[],warnings:[]};
  const warn=(message:string)=>{result.warnings.push(message);return result;};
  if(!valid(state.punchline)||new Set(state.units.map(u=>u.id)).size!==state.units.length||state.units.some(u=>!Object.values(u.resources).every(valid)||u.bangerGrants.some(g=>!valid(g.points)||(g.remainingTurns!==null&&(!Number.isInteger(g.remainingTurns)||g.remainingTurns<1)))||Math.abs(u.bangerGrants.reduce((n,g)=>n+g.points,0)-u.resources.banger)>1e-6))return warn('Invalid team resource ledger or untracked starting Banger.');
@@ -367,17 +368,18 @@ export function advanceTeamResources(input:TeamResourceState,event:TeamResourceE
     const next=controlResources(u,u.control,{kind:'silverWolfUltimateRequested',threshold:p[0]});
     if(!next.accepted)return warn(next.warning??'Godmode entry rejected.');
     u.control=next.state;u.resources=next.unit.resources;
-    u.silverWolfLifecycle={usedIds:[...history.usedIds,event.actionId],chance:1};
+    u.silverWolfLifecycle={usedIds:[...history.usedIds,event.actionId],chance:1,freeAttemptIds:history.freeAttemptIds};
     if(sp)sp.lootChance={...sp.lootChance,[u.id]:1};
    }else if(event.kind==='silverWolfBasicStart'){
     if(!u.control.godmode||history.pendingBasic||history.usedIds.includes(event.actionId))return warn('Enhanced Basic cannot start.');
-    u.silverWolfLifecycle={...history,usedIds:[...history.usedIds,event.actionId],pendingBasic:event.actionId};
+    if(event.freeCount!==undefined&&(!Number.isInteger(event.freeCount)||event.freeCount<0||event.freeCount>100))return warn('Invalid Enhanced Basic Loot count.');
+    u.silverWolfLifecycle={...history,usedIds:[...history.usedIds,event.actionId],pendingBasic:event.actionId,freeRemaining:event.freeCount??0};
    }else{
-    if(history.pendingBasic!==event.actionId)return warn('No matching unfinished Enhanced Basic.');
+    if(history.pendingBasic!==event.actionId||(history.freeRemaining??0)!==0)return warn('No matching Enhanced Basic with all Loot opportunities resolved.');
     const next=controlResources(u,u.control,{kind:'silverWolfEnhancedBasicFinished',limit:p[4]});
     if(!next.accepted)return warn(next.warning??'Enhanced Basic completion rejected.');
     u.control=next.state;u.resources=next.unit.resources;
-    u.silverWolfLifecycle={usedIds:[...history.usedIds],chance:sp?.lootChance?.[u.id]??history.chance};
+    u.silverWolfLifecycle={usedIds:[...history.usedIds],chance:sp?.lootChance?.[u.id]??history.chance,freeAttemptIds:history.freeAttemptIds};
    }
    break;
   }

@@ -52,3 +52,6 @@ Pearl delayed charge and explicit consumption, Evanescia Banger/energy and Fox r
 
 
 6B first batch: ranked entry and matched Enhanced Basic completion implemented; EL-R05 remains open for free Loot opportunities, wave continuation, exact probability/credit timing, crowd control and action advance scheduling. CI pending.
+
+
+6B second batch: free opportunity count, unique receipts, completion gate added. EL-R05/R06 remain open: exact free probability interaction and Banger eligibility, bounce interleaving and wave resume, legacy no-shared lifecycle, paid-credit timing. Sword actual damage 6C. CI pending.

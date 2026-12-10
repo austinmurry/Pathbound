@@ -5,7 +5,7 @@ export type LootReward='sword'|'egg'|'bean';
 export type LootState={chance:number;skillPoints:number;punchline:number};
 export type LootAttempt={roll:number;reward?:LootReward;totalDamage?:number;highestHpEnemyId?:string};
 export type LootRow={index:number;chance:number;triggered:boolean;reward?:LootReward;coefficient?:number;trueDamage?:number;targetId?:string;skillPointsRecovered?:number;punchlineGained?:number};
-export function evaluateLootSequence(input:{state:LootState;params:readonly number[];godmode:boolean;banger:boolean;enemyCount:number;skillPointCap:number;attempts:readonly LootAttempt[];resetChance?:boolean;prepaid?:boolean}){
+export function evaluateLootSequence(input:{state:LootState;params:readonly number[];godmode:boolean;banger:boolean;enemyCount:number;skillPointCap:number;attempts:readonly LootAttempt[];resetChance?:boolean;prepaid?:boolean;guaranteed?:boolean}){
  const state={...input.state},rows:LootRow[]=[],warnings:string[]=[];
  const {params:p}=input;
  const valid=(v:number,min:number,max:number)=>Number.isFinite(v)&&v>=min&&v<=max;
@@ -14,8 +14,8 @@ export function evaluateLootSequence(input:{state:LootState;params:readonly numb
  for(const [index,attempt] of input.attempts.entries()){
   if(!input.prepaid&&state.skillPoints<1){warnings.push('Insufficient Skill Points at event '+(index+1));break;}
   if(!valid(attempt.roll,0,1)||attempt.roll===1){warnings.push('Roll must be in [0,1) at event '+(index+1));break;}
-  const triggered=input.godmode&&input.banger&&attempt.roll<state.chance;
-  const row:LootRow={index,chance:state.chance,triggered};
+  const triggered=input.godmode&&(input.guaranteed===true||input.banger&&attempt.roll<state.chance);
+  const row:LootRow={index,chance:input.guaranteed?1:state.chance,triggered};
   if(triggered){
    if(!attempt.reward||!['sword','egg','bean'].includes(attempt.reward)){warnings.push('Choose an explicit reward for successful event '+(index+1));break;}
    if(attempt.reward==='sword'&&(!valid(attempt.totalDamage??NaN,0,1e12)||!attempt.highestHpEnemyId)){warnings.push('Sword requires total post-mitigation damage and highest-HP enemy identity.');break;}
@@ -23,7 +23,7 @@ export function evaluateLootSequence(input:{state:LootState;params:readonly numb
   }
   if(!input.prepaid)state.skillPoints--;
   if(triggered){
-   state.chance*=p[3];row.reward=attempt.reward;row.coefficient=p[2]*100/input.enemyCount;
+   if(!input.guaranteed)state.chance*=p[3];row.reward=attempt.reward;row.coefficient=p[2]*100/input.enemyCount;
    if(attempt.reward==='sword'){row.trueDamage=Math.round(attempt.totalDamage!*p[4]*100)/100;row.targetId=attempt.highestHpEnemyId;}
    if(attempt.reward==='egg'){row.skillPointsRecovered=Math.min(p[6],input.skillPointCap-state.skillPoints);state.skillPoints+=row.skillPointsRecovered;}
    if(attempt.reward==='bean'){row.punchlineGained=p[5];state.punchline+=p[5];}

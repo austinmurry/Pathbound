@@ -53,3 +53,7 @@ Mixed SW MMR/readiness, enhanced Loot reset, inspected-target Woe, staged outcom
 
 
 6D.1D.6B first batch CI correction: b76a4de passed npm test but failed production TypeScript build (TS2345 at resourceReplay.ts:337). Split Silver Wolf replay step into separately discriminated union variants so handled steps narrow out before generic timeline append. No runtime behavior changes. Corrective CI pending; latest fully validated implementation remains f380658.
+
+
+## 6D.1D.6B second batch submitted
+7c442dd independently passed. Ranked free Loot opportunity counts and explicit shared-ledger reward boundaries; completion gated on exhaustion. CI pending. Next lifecycle audit including bounce/wave progression and probability scope. Latest validated implementation 7c442dd.

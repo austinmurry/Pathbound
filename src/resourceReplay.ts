@@ -10,7 +10,7 @@ import type {GameData} from './hsrStats';
 export type RankedReplayContext={profiles:Readonly<Record<string,TeammateProfile>>;skills:GameData['character_skills'];instantResourceProfiles?:Readonly<Record<string,{maxEnergy:number;bangerDuration:number}>>;};
 export type ResourceDispatchProfile={characterId:string;enemyId:string;maxEnergy?:number;bangerDuration?:number};
 export type ResourceDispatchOptions={profiles:Readonly<Record<string,ResourceDispatchProfile>>;buildAction:(request:ResourceActionRequest,state:TeamResourceState)=>readonly import('./combatAdapter').ActionPacket[];maxActions?:number};
-export type ResourceReplayStep=ReplayStep|{kind:'pearlNextAttack';attackId:string;unitId:string;enemyId:string}|{kind:'ahaInstant';instantId:string;ahaUnitId:string;participants:readonly string[];consumed:number;enemyId:string;enemyCount:number;enemyIds?:readonly string[];randomTargets?:Readonly<Record<string,readonly string[]>>}|{kind:'silverWolfUltimate';unitId:string;actionId:string}|{kind:'silverWolfBasicComplete';unitId:string;actionId:string}|{kind:'sparxieFarming';unitId:string;actionId:string;gift:'straightFire'|'unrealBanger';cost:number}|{kind:'rankedAction';unitId:string;mechanicId:string;enemyId:string;maxEnergy?:number;actionId?:string}|{kind:'resource';event:TeamResourceEvent}|{kind:'loot';unitId:string;params:readonly number[];attempt:LootAttempt;enemyCount:number;skillPointCap:number;startingSkillPoints:number;startingChance:number;resetChance?:boolean;spEventId?:string;attemptId?:string};
+export type ResourceReplayStep=ReplayStep|{kind:'pearlNextAttack';attackId:string;unitId:string;enemyId:string}|{kind:'ahaInstant';instantId:string;ahaUnitId:string;participants:readonly string[];consumed:number;enemyId:string;enemyCount:number;enemyIds?:readonly string[];randomTargets?:Readonly<Record<string,readonly string[]>>}|{kind:'silverWolfUltimate';unitId:string;actionId:string}|{kind:'silverWolfBasicComplete';unitId:string;actionId:string}|{kind:'sparxieFarming';unitId:string;actionId:string;gift:'straightFire'|'unrealBanger';cost:number}|{kind:'rankedAction';unitId:string;mechanicId:string;enemyId:string;maxEnergy?:number;actionId?:string}|{kind:'resource';event:TeamResourceEvent}|{kind:'loot';unitId:string;params:readonly number[];attempt:LootAttempt;enemyCount:number;skillPointCap:number;startingSkillPoints:number;startingChance:number;resetChance?:boolean;spEventId?:string;attemptId?:string;freeBasicId?:string};
 export function replayResourceEffects(initial:TeamResourceState,steps:readonly ResourceReplayStep[],talents:Readonly<Record<string,ResourceTalent>>,initialEffects:readonly ActiveEffect[]=[],dispatch?:ResourceDispatchOptions,ascended?:AscendedResourceContext,ranked?:RankedReplayContext){
  let state=initial;
  const timeline:ReplayStep[]=[],warnings:string[]=[],requests:{step:number;action:ResourceActionRequest}[]=[],signals:{step:number;signal:ResourceSignal}[]=[];
@@ -266,9 +266,9 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
    const sw=state.units.find(u=>u.id===step.unitId&&u.characterId==='1506');
    if(sw&&(['sw999Basic','sw999Skill'].includes(step.mechanicId)&&sw.control.godmode||step.mechanicId==='sw999EnhancedBasic'&&!sw.control.godmode)){warnings.push('Silver Wolf action variant does not match Godmode.');continue;}
    if(sw&&step.mechanicId==='sw999EnhancedBasic'){
-    const p=rankedParams(sw.id,'150604');
-    if(!p||!step.actionId?.trim()){warnings.push('Enhanced Basic requires recorded Talent and action identity.');continue;}
-    basicStart=advanceTeamResources(actionState,{kind:'silverWolfBasicStart',unitId:sw.id,actionId:step.actionId},{...talents,[sw.id]:{characterId:'1506',params:p}},ascended);
+    const p=rankedParams(sw.id,'150604'),basicParams=rankedParams(sw.id,'150608');
+    if(!p||!basicParams||!Number.isInteger(basicParams[4])||basicParams[4]<0||basicParams[4]>100||!step.actionId?.trim()){warnings.push('Enhanced Basic requires recorded Talent and action identity.');continue;}
+    basicStart=advanceTeamResources(actionState,{kind:'silverWolfBasicStart',unitId:sw.id,actionId:step.actionId,freeCount:basicParams[4]},{...talents,[sw.id]:{characterId:'1506',params:p}},ascended);
     if(basicStart.warnings.length){warnings.push(...basicStart.warnings);continue;}
     actionState=basicStart.state;
    }
@@ -295,17 +295,23 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
    const unit=state.units.find(u=>u.id===step.unitId&&u.characterId==='1506');
    if(!unit){warnings.push('Loot Box requires an owned Silver Wolf profile.');continue;}
    const shared=state.skillPoints;
+   const free=step.freeBasicId!==undefined,history=unit.silverWolfLifecycle;
+   const freeIds=state.units.flatMap(u=>u.silverWolfLifecycle?.freeAttemptIds??[]);
+   if(free&&(!shared||step.spEventId||!step.attemptId?.trim()||lootAttemptIds.has(step.attemptId)||freeIds.includes(step.attemptId)||!unit.control.godmode||history?.pendingBasic!==step.freeBasicId||!Number.isInteger(history?.freeRemaining)||history!.freeRemaining!<=0||step.resetChance)){warnings.push('Free Loot requires matching unfinished Basic, remaining opportunity, shared ledger and unique attempt.');continue;}
+   if(!free&&step.attemptId&&freeIds.includes(step.attemptId)){warnings.push('Duplicate Loot attempt identity.');continue;}
    const credit=step.spEventId&&shared&&Object.prototype.hasOwnProperty.call(shared.transactions,step.spEventId)?shared.transactions[step.spEventId]:undefined;
-   if(shared&&(!step.spEventId||!step.attemptId?.trim()||lootAttemptIds.has(step.attemptId)||!credit||(consumedLootCredits.get(step.spEventId)??0)>=credit.spent+credit.thrillSpent)){warnings.push('Shared Loot attempt requires unused paid Skill Point credit and unique attempt identity.');continue;}
+   if(shared&&!free&&(!step.spEventId||!step.attemptId?.trim()||lootAttemptIds.has(step.attemptId)||!credit||(consumedLootCredits.get(step.spEventId)??0)>=credit.spent+credit.thrillSpent)){warnings.push('Shared Loot attempt requires unused paid Skill Point credit and unique attempt identity.');continue;}
    if(shared){
     // Validate imported ledger history even for failed probability rolls / zero refunds.
     const check=advanceTeamResources(state,{kind:'fixedPunchlineAction',points:0},talents,ascended);
     if(check.warnings.length){warnings.push(...check.warnings);continue;}
-    if(!unit.control.godmode||unit.resources.banger<=0){warnings.push('Paid Loot credit requires active Godmode and Certified Banger.');continue;}
+    if(!unit.control.godmode||(!free&&unit.resources.banger<=0)){warnings.push('Paid Loot credit requires active Godmode and Certified Banger.');continue;}
     if(step.resetChance){warnings.push('Shared Loot chance reset requires a recorded action boundary.');continue;}
    }
    const previous=lootStates[unit.id]??{chance:lootResetPending.has(unit.id)?1:step.startingChance,skillPoints:step.startingSkillPoints};
-   const result=evaluateLootSequence({state:{...previous,skillPoints:shared?.balance??previous.skillPoints,punchline:state.punchline},params:step.params,godmode:unit.control.godmode,banger:unit.resources.banger>0,enemyCount:step.enemyCount,skillPointCap:shared?.cap??step.skillPointCap,attempts:[step.attempt],resetChance:step.resetChance,prepaid:!!shared});
+   const rankedLoot=free?rankedParams(unit.id,'150603'):undefined;
+   if(free&&!rankedLoot){warnings.push('Free Loot requires recorded Ultimate coefficients.');continue;}
+   const result=evaluateLootSequence({state:{...previous,skillPoints:shared?.balance??previous.skillPoints,punchline:state.punchline},params:rankedLoot??step.params,godmode:unit.control.godmode,banger:unit.resources.banger>0,enemyCount:step.enemyCount,skillPointCap:shared?.cap??step.skillPointCap,attempts:[step.attempt],resetChance:step.resetChance,prepaid:!!shared,guaranteed:free});
    warnings.push(...result.warnings);
    if(!result.rows.length)continue;
    const row=result.rows[0];
@@ -323,9 +329,11 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
      staged=gain.state;outcomes.push(gain);
     }
     const before=state;
-    state={...staged,skillPoints:{...staged.skillPoints!,lootCredits:{...staged.skillPoints!.lootCredits,[step.attemptId!]:{transactionId:step.spEventId!,unitId:unit.id}},lootChance:{...staged.skillPoints!.lootChance,[unit.id]:result.state.chance}}};
+    state={...staged,skillPoints:{...staged.skillPoints!,...(!free?{lootCredits:{...staged.skillPoints!.lootCredits,[step.attemptId!]:{transactionId:step.spEventId!,unitId:unit.id}}}:{}),lootChance:{...staged.skillPoints!.lootChance,[unit.id]:result.state.chance}}};
     for(const outcome of outcomes)publish(outcome,index,before);
-    lootAttemptIds.add(step.attemptId!);consumedLootCredits.set(step.spEventId!,(consumedLootCredits.get(step.spEventId!)??0)+1);
+    lootAttemptIds.add(step.attemptId!);
+    if(free){state={...state,units:state.units.map(u=>u.id===unit.id?{...u,silverWolfLifecycle:{...u.silverWolfLifecycle!,freeRemaining:u.silverWolfLifecycle!.freeRemaining!-1,freeAttemptIds:[...(u.silverWolfLifecycle!.freeAttemptIds??[]),step.attemptId!]}}:u)};}
+    else consumedLootCredits.set(step.spEventId!,(consumedLootCredits.get(step.spEventId!)??0)+1);
    }else if(row.punchlineGained){const before=state.punchline;process({kind:'punchlineGain',unitId:unit.id,amount:row.punchlineGained},index);if(state.punchline!==before+row.punchlineGained)warnings.push('Loot reward ledger mismatch; replay incomplete.');}
    lootResetPending.delete(unit.id);
    lootStates[unit.id]={chance:result.state.chance,skillPoints:state.skillPoints?.balance??result.state.skillPoints};

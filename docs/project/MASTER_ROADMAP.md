@@ -56,3 +56,6 @@ Owner approved 6D.1D.6 sequence: 6A global SP/Thrill; 6B Godmode; 6C Loot damage
 
 
 6D.1D.6A bounded audit passed at f380658. 6B first lifecycle batch submitted; CI pending.
+
+
+6D.1D.6B second batch submitted: separate free Enhanced Basic Loot opportunities; 7c442dd passed. CI pending.
