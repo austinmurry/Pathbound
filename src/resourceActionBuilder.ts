@@ -42,6 +42,6 @@ export function buildResourceAction(input:{state:TeamResourceState;unitId:string
  // snapshot the caster's selected resource pool before subsequent events.
  return {...sequence,events:sequence.events.map(packet=>packet.kind==='elation'?{...packet,pointsOverride:packet.pointsOverride??(packet.usingBanger?effective.certifiedBangerPoints:effective.punchline)}:packet)};
 }
-export function createRankedResourceDispatcher(input:{profiles:Readonly<Record<string,TeammateProfile>>;dispatchProfiles:Readonly<Record<string,ResourceDispatchProfile>>;skills:GameData['character_skills'];context?:AscendedResourceContext;maxActions?:number}):ResourceDispatchOptions{
- return {profiles:input.dispatchProfiles,maxActions:input.maxActions,buildAction:(request,state)=>buildResourceAction({state,unitId:request.unitId,mechanicId:request.mechanicId,profiles:input.profiles,skills:input.skills,context:input.context,request,maxEnergy:input.dispatchProfiles[request.unitId]?.maxEnergy})?.events??[]};
+export function createRankedResourceDispatcher(input:{profiles:Readonly<Record<string,TeammateProfile>>;dispatchProfiles:Readonly<Record<string,ResourceDispatchProfile>>;skills:GameData['character_skills'];context?:AscendedResourceContext;maxActions?:number;queueMode?:ResourceDispatchOptions['queueMode']}):ResourceDispatchOptions{
+ return {profiles:input.dispatchProfiles,maxActions:input.maxActions,queueMode:input.queueMode,buildAction:(request,state)=>buildResourceAction({state,unitId:request.unitId,mechanicId:request.mechanicId,profiles:input.profiles,skills:input.skills,context:input.context,request,maxEnergy:input.dispatchProfiles[request.unitId]?.maxEnergy})?.events??[]};
 }

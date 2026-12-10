@@ -70,3 +70,6 @@ Pearl delayed charge and explicit consumption, Evanescia Banger/energy and Fox r
 
 
 6D first batch: explicit persistent queue and staged existing Fox follow-up resource effects implemented, CI pending. EL-R06 remains open for trigger-source dedup, full damage/effect/HP atomicity, original resource boundary rollback, exact timing and scheduler integration. Legacy mode remains preview.
+
+
+6D second batch: Fox/Wave explicit queue execution and allocation added, CI pending. EL-R06/R08 still open for vulnerability timing, snapshot timing, game priority, attack-linked triggers, originating-event dedup and full transactionality. Legacy single-target dispatch remains preview.

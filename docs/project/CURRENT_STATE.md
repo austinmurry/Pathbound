@@ -77,3 +77,7 @@ ca0f240 independently passed. Provenance roundtrip, per-enemy totals, actor-spec
 
 ## 6D.1D.6D first batch submitted
 111c0c7 passed; bounded 6C accepted. Explicit persistent FIFO secondary queue, receipts and one-head execution boundary implemented. CI pending. Next Fox/Wave action-specific integration. Latest validated implementation 111c0c7.
+
+
+## 6D.1D.6D second batch submitted
+ e000848 independently passed. Fox/Wave threshold validation, delayed enhanced readiness and ranked multi-enemy dispatch allocation implemented. CI pending. Next Great Boon/Pearl/SP-linked Loot. Latest validated implementation e000848.

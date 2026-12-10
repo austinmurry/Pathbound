@@ -74,3 +74,6 @@ Owner approved 6D.1D.6 sequence: 6A global SP/Thrill; 6B Godmode; 6C Loot damage
 
 
 6D.1D.6C bounded audit passed at 111c0c7. 6D first queue batch submitted; CI pending. Proposed batches: shared queue; Fox/Wave; Great Boon/Pearl/SP Loot; intra-Instant/True DMG/wave requests; rollback/final audit.
+
+
+6D second batch submitted: Fox/Wave execution, ranked allocation and deferred Wave enhanced readiness. e000848 passed. CI pending.
