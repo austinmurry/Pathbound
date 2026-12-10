@@ -183,8 +183,8 @@ export type ReplayStep=
   |{kind:'deactivate';sourceUnitId:string;effectId:string}
   |{kind:'turn';event:'turn_start'|'turn_end';unitId:string}
   |{kind:'stats';unitId:string;stats:EffectInput['sourceStats']}
-  |{kind:'hit';packet:ActionPacket;attackerId:string;enemyId:string;instantEligible?:boolean;instantId?:string;instantHitIndex?:number};
-export type ReplayHit={packet:ActionPacket;attackerId:string;enemyId:string;effects:EffectEvaluation[];instantEligible?:boolean;instantId?:string;instantHitIndex?:number};
+  |{kind:'hit';packet:ActionPacket;attackerId:string;enemyId:string;instantEligible?:boolean;instantId?:string;instantHitIndex?:number;lootId?:string};
+export type ReplayHit={packet:ActionPacket;attackerId:string;enemyId:string;effects:EffectEvaluation[];instantEligible?:boolean;instantId?:string;instantHitIndex?:number;lootId?:string};
 export type ReplayResult={hits:ReplayHit[];active:ActiveEffect[];diagnostics:string[]};
 /** Explicit event stream only. A hit never guesses or recursively fires a kit trigger.
  * Effects apply to the exact recipient; each packet is split into single hits.
@@ -211,7 +211,7 @@ export function replayActionEffects(steps:readonly ReplayStep[],initial:readonly
       const relevant=active.filter(a=>a.input.targetSide==='enemy'?a.input.targetUnitId===step.enemyId:a.input.targetUnitId===step.attackerId);
       const effects=readActiveEffects(relevant,stats);
       for(const effect of effects)if(effect.status==='invalid'||effect.status==='unsupported')diagnostics.push(effect.definition.label+': '+effect.reason);
-      hits.push({packet:{...step.packet,count:1},attackerId:step.attackerId,enemyId:step.enemyId,effects,instantEligible:step.instantEligible,instantId:step.instantId,instantHitIndex:step.instantHitIndex===undefined?undefined:step.instantHitIndex+index});
+      hits.push({packet:{...step.packet,count:1},attackerId:step.attackerId,enemyId:step.enemyId,effects,instantEligible:step.instantEligible,instantId:step.instantId,instantHitIndex:step.instantHitIndex===undefined?undefined:step.instantHitIndex+index,lootId:step.lootId});
     }
   }
   return {hits,active,diagnostics:[...new Set(diagnostics)]};
@@ -219,3 +219,6 @@ export function replayActionEffects(steps:readonly ReplayStep[],initial:readonly
 
 /** Manifest for a fully allocated explicit Instant; no inferred targets. */
 export type InstantDamageGroup={id:string;ahaUnitId:string;enemyIds:readonly string[];shareCoefficient:number;expectedHits:number;complete:boolean;hitPlan:readonly {attackerId:string;enemyId:string;packet:ActionPacket;eligible:boolean}[]};
+
+/** One successful ranked Loot proc, with explicit post-hit HP snapshot for Sword. */
+export type LootDamageGroup={id:string;unitId:string;hitPlan:readonly {enemyId:string;packet:ActionPacket}[];swordCoefficient?:number;postHitHp?:Readonly<Record<string,number>>};

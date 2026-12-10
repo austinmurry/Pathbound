@@ -58,3 +58,6 @@ Pearl delayed charge and explicit consumption, Evanescia Banger/energy and Fox r
 
 
 6B third batch: explicit caller-supplied checkpoints and wave boundaries implemented, CI pending. EL-R05/R06/R08 remain open for exact game checkpoint positions, damage snapshot timing, free probability/Banger semantics, automatic HP/wave detection, once-per-turn buff extension and action scheduling. Legacy preview is not full combat. Sword actual tally 6C.
+
+
+6C first batch: EL-R02 ranked Loot damage and Sword expected tally implemented for explicit roster/HP snapshots. CI pending. Free regression, explicit crit outcomes, exact HP sampling/ties, dynamic HP/defeat, scheduler event emission, independent parity remain open. Legacy manual preview remains isolated.

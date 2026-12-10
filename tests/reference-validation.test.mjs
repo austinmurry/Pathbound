@@ -974,3 +974,28 @@ test('Ranked Silver Wolf Godmode entry and explicit Enhanced Basic completion pr
  assert.equal(tail.state.units[0].resources.mmr,60);assert.equal(tail.state.skillPoints.balance,2);
  const duplicateWave=run(part.state,[{...resume,waveId:'w1'}]);assert.deepEqual(duplicateWave.state,part.state);
 });
+
+test('Ranked paid Loot damage derives Sword from each mitigated enemy hit and ignores manual total',async()=>{
+ const resources=url('elationResources');
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence'),resourceActionBuilder:url('resourceActionBuilder',{mechanicSequences:url('mechanicSequences')})}));
+ const s={id:'s',characterId:'1506',resources:{...EMPTY_RESOURCES,banger:20},control:{...EMPTY_CONTROL_STATE,godmode:true},bangerGrants:[{points:20,remainingTurns:2}]};
+ const initial={punchline:0,skillPoints:{balance:2,cap:5,thrill:{},transactions:{}},units:[s]};
+ const talent=[60,240,.2,.002,3,.004];
+ const profile={id:'s',name:'SW',characterId:'1506',path:'Elation',element:'Imaginary',level:80,stats:[{stat:'Elation',value:100},{stat:'CRIT Rate',value:0},{stat:'CRIT DMG',value:0}],baseStats:[],majorTraceParams:{},damageEffects:[],traceLevels:{'150603':1,'150604':1},settings:DEFAULT_MECHANIC_SETTINGS};
+ const ranked={profiles:{s:profile},skills:{'150603':{params:[[60,0,.45,.2,.2,3,2]]},'150604':{params:[talent]}}};
+ const spend={kind:'resource',event:{kind:'skillPointChange',unitId:'s',eventId:'paid',spend:2,gain:0}};
+ const loot={kind:'loot',unitId:'s',spEventId:'paid',attemptId:'l1',params:[],enemyCount:2,skillPointCap:5,startingSkillPoints:2,startingChance:1,attempt:{roll:0,reward:'sword',totalDamage:999999,highestHpEnemyId:'boss'},damage:{enemyIds:['boss','add'],postHitHp:{boss:100,add:200}}};
+ const run=(steps)=>replayResourceEffects(initial,steps,{s:{characterId:'1506',params:talent}},[],undefined,undefined,ranked);
+ const result=run([spend,loot,{...loot,attemptId:'l2',attempt:{roll:0,reward:'egg'}}]);
+ assert.equal(result.complete,true,result.warnings.join('; '));assert.equal(result.lootGroups.length,2);assert.equal(result.state.skillPoints.balance,2);assert.equal(result.lootRows[0].row.trueDamage,undefined);
+ const enemy={...DEFAULT_DAMAGE_SCENARIO,attackerLevel:80,enemyLevel:80,enemyRes:0,defReduction:0,defIgnore:0,resPen:0,vulnerability:0,broken:false};
+ const args={sequence:{title:'loot',events:[],notes:[]},stats:[],enemy,settings:DEFAULT_MECHANIC_SETTINGS,timeline:result.timeline,attackerProfiles:{s:profile},enemyProfiles:{boss:enemy,add:{...enemy,enemyRes:20}},lootGroups:result.lootGroups,resourceReplayComplete:result.complete};
+ const out=evaluateMechanicSequence(args);
+ const expected=7535.107*.225*2*(1+20*5/260)*.5*.9*1.8;
+ assert.ok(Math.abs(out.lootTallies[0].damage-expected)<.02);assert.ok(Math.abs(out.lootTallies[0].swordDamage-expected*.2)<.02);
+ assert.equal(out.lootTallies[0].targetId,'add');assert.deepEqual(out.rows.map(x=>x.lootId),['l1','l1','l1','l2','l2']);assert.equal(out.rows[2].kind,'true');assert.equal(out.rows[2].crit,null);
+ const missing=evaluateMechanicSequence({...args,enemyProfiles:{boss:enemy}});assert.equal(missing.rows.filter(x=>x.kind==='true').length,0);
+ const invalid=run([spend,{...loot,damage:{enemyIds:['boss','add']}}]);assert.equal(invalid.lootGroups.length,0);assert.equal(invalid.state.skillPoints.balance,0);assert.equal(invalid.state.skillPoints.lootCredits,undefined);
+ const failed=run([spend,loot,{...loot,attemptId:'miss',attempt:{roll:.9}}]);assert.equal(failed.lootGroups.length,1);
+});

@@ -61,3 +61,7 @@ Mixed SW MMR/readiness, enhanced Loot reset, inspected-target Woe, staged outcom
 
 ## 6D.1D.6B third batch submitted
 1eaa208 independently passed. Explicit bounce cursor, Loot checkpoints, wave interruption/resume and final split gate added. CI pending. Next bounded lifecycle acceptance and 6D.1D.6C Loot damage integration after CI. Latest validated implementation 1eaa208.
+
+
+## 6D.1D.6C first batch submitted
+69a4fca passed; bounded 6B accepted. Ranked Loot packets and per-proc derived Sword expected damage with explicit HP snapshot added. CI pending. Next free/paid numerical and explicit outcome integration audit. Latest validated implementation 69a4fca.

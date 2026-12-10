@@ -2,7 +2,7 @@
  * No automatic action scheduling; caller chooses order of resource and hit boundaries.
  */
 import {advanceTeamResources,type TeamResourceState,type TeamResourceEvent,type ResourceTalent,type ResourceActionRequest,type ResourceSignal,type AscendedResourceContext} from './elationResources';
-import {replayActionEffects,type ReplayStep,type ActiveEffect,type EffectDefinition,type InstantDamageGroup,validateActionPacket} from './combatAdapter';
+import {replayActionEffects,type ReplayStep,type ActiveEffect,type EffectDefinition,type InstantDamageGroup,type LootDamageGroup,type ActionPacket,validateActionPacket} from './combatAdapter';
 import {evaluateLootSequence,type LootAttempt,type LootRow} from './lootSequence';
 import {buildResourceAction} from './resourceActionBuilder';
 import type {TeammateProfile} from './mechanicSequences';
@@ -10,12 +10,13 @@ import type {GameData} from './hsrStats';
 export type RankedReplayContext={profiles:Readonly<Record<string,TeammateProfile>>;skills:GameData['character_skills'];instantResourceProfiles?:Readonly<Record<string,{maxEnergy:number;bangerDuration:number}>>;};
 export type ResourceDispatchProfile={characterId:string;enemyId:string;maxEnergy?:number;bangerDuration?:number};
 export type ResourceDispatchOptions={profiles:Readonly<Record<string,ResourceDispatchProfile>>;buildAction:(request:ResourceActionRequest,state:TeamResourceState)=>readonly import('./combatAdapter').ActionPacket[];maxActions?:number};
-export type ResourceReplayStep=ReplayStep|{kind:'pearlNextAttack';attackId:string;unitId:string;enemyId:string}|{kind:'ahaInstant';instantId:string;ahaUnitId:string;participants:readonly string[];consumed:number;enemyId:string;enemyCount:number;enemyIds?:readonly string[];randomTargets?:Readonly<Record<string,readonly string[]>>}|{kind:'silverWolfUltimate';unitId:string;actionId:string}|{kind:'silverWolfBasicComplete';unitId:string;actionId:string}|{kind:'silverWolfBounce';unitId:string;actionId:string;start:number;targets:readonly string[]}|{kind:'silverWolfWaveInterrupt';unitId:string;actionId:string;waveId:string}|{kind:'silverWolfWaveResume';unitId:string;actionId:string;waveId:string;enemyIds:readonly string[]}|{kind:'silverWolfFinalHit';unitId:string;actionId:string}|{kind:'sparxieFarming';unitId:string;actionId:string;gift:'straightFire'|'unrealBanger';cost:number}|{kind:'rankedAction';unitId:string;mechanicId:string;enemyId:string;maxEnergy?:number;actionId?:string;swProgress?:{waveId:string;enemyIds:readonly string[];lootAfter:readonly number[]}}|{kind:'resource';event:TeamResourceEvent}|{kind:'loot';unitId:string;params:readonly number[];attempt:LootAttempt;enemyCount:number;skillPointCap:number;startingSkillPoints:number;startingChance:number;resetChance?:boolean;spEventId?:string;attemptId?:string;freeBasicId?:string};
+export type ResourceReplayStep=ReplayStep|{kind:'pearlNextAttack';attackId:string;unitId:string;enemyId:string}|{kind:'ahaInstant';instantId:string;ahaUnitId:string;participants:readonly string[];consumed:number;enemyId:string;enemyCount:number;enemyIds?:readonly string[];randomTargets?:Readonly<Record<string,readonly string[]>>}|{kind:'silverWolfUltimate';unitId:string;actionId:string}|{kind:'silverWolfBasicComplete';unitId:string;actionId:string}|{kind:'silverWolfBounce';unitId:string;actionId:string;start:number;targets:readonly string[]}|{kind:'silverWolfWaveInterrupt';unitId:string;actionId:string;waveId:string}|{kind:'silverWolfWaveResume';unitId:string;actionId:string;waveId:string;enemyIds:readonly string[]}|{kind:'silverWolfFinalHit';unitId:string;actionId:string}|{kind:'sparxieFarming';unitId:string;actionId:string;gift:'straightFire'|'unrealBanger';cost:number}|{kind:'rankedAction';unitId:string;mechanicId:string;enemyId:string;maxEnergy?:number;actionId?:string;swProgress?:{waveId:string;enemyIds:readonly string[];lootAfter:readonly number[]}}|{kind:'resource';event:TeamResourceEvent}|{kind:'loot';unitId:string;params:readonly number[];attempt:LootAttempt;enemyCount:number;skillPointCap:number;startingSkillPoints:number;startingChance:number;resetChance?:boolean;spEventId?:string;attemptId?:string;freeBasicId?:string;damage?:{enemyIds:readonly string[];postHitHp?:Readonly<Record<string,number>>}};
 export function replayResourceEffects(initial:TeamResourceState,steps:readonly ResourceReplayStep[],talents:Readonly<Record<string,ResourceTalent>>,initialEffects:readonly ActiveEffect[]=[],dispatch?:ResourceDispatchOptions,ascended?:AscendedResourceContext,ranked?:RankedReplayContext){
  let state=initial;
  const timeline:ReplayStep[]=[],warnings:string[]=[],requests:{step:number;action:ResourceActionRequest}[]=[],signals:{step:number;signal:ResourceSignal}[]=[];
  const instants:{id:string;participants:string[];points:number;ascended:boolean;shareCoefficient:number;enemyCount:number;enemyId:string;ahaUnitId:string}[]=[];
  const instantGroups:InstantDamageGroup[]=[];
+ const lootGroups:LootDamageGroup[]=[];
  const facesTransitions:{step:number;transition:NonNullable<ReturnType<typeof advanceTeamResources>['facesTransition']>}[]=[];
  const lootRows:{step:number;unitId:string;row:LootRow;skillPoints:number;chance:number}[]=[];
  const lootStates:Record<string,{chance:number;skillPoints:number}>={};
@@ -350,12 +351,23 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
     if(step.resetChance){warnings.push('Shared Loot chance reset requires a recorded action boundary.');continue;}
    }
    const previous=lootStates[unit.id]??{chance:lootResetPending.has(unit.id)?1:step.startingChance,skillPoints:step.startingSkillPoints};
-   const rankedLoot=free?rankedParams(unit.id,'150603'):undefined;
-   if(free&&!rankedLoot){warnings.push('Free Loot requires recorded Ultimate coefficients.');continue;}
-   const result=evaluateLootSequence({state:{...previous,skillPoints:shared?.balance??previous.skillPoints,punchline:state.punchline},params:rankedLoot??step.params,godmode:unit.control.godmode,banger:unit.resources.banger>0,enemyCount:step.enemyCount,skillPointCap:shared?.cap??step.skillPointCap,attempts:[step.attempt],resetChance:step.resetChance,prepaid:!!shared,guaranteed:free});
+   const rankedLoot=free||step.damage?rankedParams(unit.id,'150603'):undefined;
+   if((free||step.damage)&&!rankedLoot){warnings.push('Free Loot requires recorded Ultimate coefficients.');continue;}
+   if(step.damage&&(!shared||!step.attemptId?.trim()||!validEnemies(step.damage.enemyIds)||step.damage.enemyIds.length!==step.enemyCount||ranked?.profiles[unit.id]?.id!==unit.id||ranked.profiles[unit.id].characterId!=='1506'||(free&&history?.progress&&step.damage.enemyIds.some(id=>!history.progress!.enemyIds.includes(id))))){warnings.push('Ranked Loot damage requires shared ledger, linked profile and explicit enemy roster.');continue;}
+   const result=evaluateLootSequence({state:{...previous,skillPoints:shared?.balance??previous.skillPoints,punchline:state.punchline},params:rankedLoot??step.params,godmode:unit.control.godmode,banger:unit.resources.banger>0,enemyCount:step.enemyCount,skillPointCap:shared?.cap??step.skillPointCap,attempts:[step.attempt],resetChance:step.resetChance,prepaid:!!shared,guaranteed:free,deriveSword:!!step.damage});
    warnings.push(...result.warnings);
    if(!result.rows.length)continue;
    const row=result.rows[0];
+   let damageGroup:LootDamageGroup|undefined;
+   if(step.damage&&row.triggered){
+    const p=rankedParams(unit.id,'150604'),level=Number((ranked?.profiles[unit.id]?.traceLevels as Record<string,unknown>|undefined)?.['150603']);
+    if(!p||![p[3],p[5]].every(v=>Number.isFinite(v)&&v>=0)||!Number.isInteger(level)||level<1||level>100||row.coefficient===undefined){warnings.push('Ranked Loot damage requires Talent MMR and Ultimate rank.');continue;}
+    const hp=step.damage.postHitHp;
+    if(row.reward==='sword'&&(!hp||Object.keys(hp).length!==step.damage.enemyIds.length||step.damage.enemyIds.some(id=>!Object.prototype.hasOwnProperty.call(hp,id)||!Number.isFinite(hp[id])||hp[id]<0)||!step.damage.enemyIds.some(id=>hp[id]>0))){warnings.push('Sword requires explicit post-Loot HP for all resolved enemies and a surviving target.');continue;}
+    const packet:ActionPacket={label:'Top Loot Box · split Elation',kind:'elation',coefficient:row.coefficient,count:1,element:'Imaginary',scalingStat:'none',target:'inspected',usingBanger:true,pointsOverride:unit.resources.banger,attackerUnitId:unit.id,critOverflowPoints:unit.resources.mmr,critPerPoint:p[3]*100,critDamagePerOverflow:p[5]*100,source:{characterId:'1506',formId:'1506',abilityId:'150603',actionId:'sw999Loot',level}};
+    if(validateActionPacket(packet)){warnings.push('Invalid ranked Loot damage packet.');continue;}
+    damageGroup={id:step.attemptId!,unitId:unit.id,hitPlan:step.damage.enemyIds.map(enemyId=>({enemyId,packet:{...packet}})),...(row.reward==='sword'?{swordCoefficient:rankedLoot![4]*100,postHitHp:{...hp}}:{})};
+   }
    if(shared){
     let staged=state;
     const outcomes:ReturnType<typeof advanceTeamResources>[]=[];
@@ -371,6 +383,7 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
     }
     const before=state;
     state={...staged,skillPoints:{...staged.skillPoints!,...(!free?{lootCredits:{...staged.skillPoints!.lootCredits,[step.attemptId!]:{transactionId:step.spEventId!,unitId:unit.id}}}:{}),lootChance:{...staged.skillPoints!.lootChance,[unit.id]:result.state.chance}}};
+    if(damageGroup){lootGroups.push(damageGroup);for(const hit of damageGroup.hitPlan)timeline.push({kind:'hit',packet:hit.packet,attackerId:unit.id,enemyId:hit.enemyId,lootId:damageGroup.id});}
     for(const outcome of outcomes)publish(outcome,index,before);
     lootAttemptIds.add(step.attemptId!);
     if(free){state={...state,units:state.units.map(u=>u.id===unit.id?{...u,silverWolfLifecycle:{...u.silverWolfLifecycle!,freeRemaining:u.silverWolfLifecycle!.freeRemaining!-1,...(u.silverWolfLifecycle!.progress?{progress:{...u.silverWolfLifecycle!.progress,lootResolved:u.silverWolfLifecycle!.progress.lootResolved+1}}:{}),freeAttemptIds:[...(u.silverWolfLifecycle!.freeAttemptIds??[]),step.attemptId!]}}:u)};}
@@ -408,5 +421,5 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
  }
  const replay=replayActionEffects(timeline,initialEffects);
  if(state.skillPoints)for(const id of Object.keys(lootStates))lootStates[id]={...lootStates[id],skillPoints:state.skillPoints.balance};
- return {state,timeline,godmodeTransitions,waveTransitions,actionSpRecords,requests,executed,signals,facesTransitions,instants,instantGroups,lootRows,lootStates,lootResetPending:[...lootResetPending],pearlCharges,pendingActions:requests.filter(r=>!executed.includes(r)),complete:warnings.length===0&&replay.diagnostics.length===0&&!state.units.some(u=>u.silverWolfLifecycle?.pendingBasic)&&(!dispatch||executed.length===requests.length)&&!requests.some(r=>steps[r.step]?.kind==='ahaInstant'&&!executed.includes(r)),warnings:[...warnings,...replay.diagnostics],replay};
+ return {state,timeline,godmodeTransitions,waveTransitions,actionSpRecords,requests,executed,signals,facesTransitions,instants,instantGroups,lootGroups,lootRows,lootStates,lootResetPending:[...lootResetPending],pearlCharges,pendingActions:requests.filter(r=>!executed.includes(r)),complete:warnings.length===0&&replay.diagnostics.length===0&&!state.units.some(u=>u.silverWolfLifecycle?.pendingBasic)&&(!dispatch||executed.length===requests.length)&&!requests.some(r=>steps[r.step]?.kind==='ahaInstant'&&!executed.includes(r)),warnings:[...warnings,...replay.diagnostics],replay};
 }
