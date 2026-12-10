@@ -1079,3 +1079,27 @@ test('Ranked free Loot and separate Aha Instant share stay isolated in one comba
  const alone=evaluateMechanicSequence({...args,timeline:result.timeline.filter(x=>x.kind!=='hit'||!x.lootId),lootGroups:[]});
  assert.equal(alone.instantTallies[0].eligibleDamage,out.instantTallies[0].eligibleDamage);
 });
+
+test('Explicit ranked attack completion queues Great Boon, Pearl and expenditure-linked Loot once',async()=>{
+ const resources=url('elationResources');
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence'),resourceActionBuilder:url('resourceActionBuilder',{mechanicSequences:url('mechanicSequences')})}));
+ const make=(id,characterId,banger=0)=>({id,characterId,resources:{...EMPTY_RESOURCES,banger},control:{...EMPTY_CONTROL_STATE},bangerGrants:banger?[{points:banger,remainingTurns:2}]:[]});
+ const s=make('s','1506',20);s.control.godmode=true;
+ const initial={punchline:10,skillPoints:{balance:2,cap:5,thrill:{},transactions:{}},units:[s,make('y','1502',15),make('p','1503'),make('w','1513')],secondaryQueue:{nextOrdinal:0,pending:[],executedIds:[],pearlCharges:[{sourceId:'p',recipientId:'w',coefficient:10,level:1}]}};
+ const profile=(id,characterId,element,traceLevels)=>({id,name:id,characterId,path:'Elation',element,level:80,stats:[{stat:'Elation',value:100}],baseStats:[],majorTraceParams:{},damageEffects:[],traceLevels,settings:DEFAULT_MECHANIC_SETTINGS});
+ const ranked={profiles:{s:profile('s','1506','Imaginary',{'150603':1,'150604':1}),y:profile('y','1502','Physical',{'150204':1}),w:profile('w','1513','Quantum',{'151302':1})},skills:{'150603':{params:[[60,0,.45,.2,.2,3,2]]},'150604':{params:[[60,240,.2,.002,3,.004]]},'150204':{params:[[.1]]},'151302':{params:[[1.2,4,4]]}}};
+ const options={queueMode:'explicit',profiles:{},buildAction:()=>[]};
+ const run=(state,steps)=>replayResourceEffects(state,steps,{s:{characterId:'1506',params:[60,240,.2,.002,3,.004]}},[],options,undefined,ranked);
+ const start=run(initial,[{kind:'rankedAction',unitId:'w',mechanicId:'waveflairSkill',enemyId:'boss',actionId:'skill'}]);
+ assert.equal(start.state.skillPoints.balance,1);assert.equal(start.pendingActions.length,1);assert.equal(start.pendingActions[0].action.mechanicId,'sw999PaidLoot');
+ const done=run(start.state,[{kind:'attackCompleted',actionId:'skill'}]);
+ assert.deepEqual(done.pendingActions.map(e=>e.action.mechanicId),['sw999PaidLoot','pearlNextAttack','yaoGreatBoon','yaoGreatBoon']);
+ assert.equal(done.state.secondaryQueue.pearlCharges.length,0);
+ const duplicate=run(done.state,[{kind:'attackCompleted',actionId:'skill'}]);assert.equal(duplicate.pendingActions.length,4);
+ const loot={kind:'loot',unitId:'s',spEventId:'skill',secondaryId:done.pendingActions[0].id,attemptId:'loot',params:[],enemyCount:1,skillPointCap:5,startingSkillPoints:1,startingChance:1,attempt:{roll:0,reward:'egg'},damage:{enemyIds:['boss']}};
+ const resolved=run(done.state,[loot,{kind:'dispatchSecondary'},{kind:'dispatchSecondary'},{kind:'dispatchSecondary'}]);
+ assert.equal(resolved.complete,true,resolved.warnings.join('; '));assert.equal(resolved.state.skillPoints.balance,3);assert.equal(resolved.lootGroups.length,1);assert.equal(resolved.replay.hits.length,4);
+ assert.deepEqual(resolved.replay.hits.slice(1).map(h=>h.packet.pointsOverride),[10,15,15]);assert.equal(resolved.state.secondaryQueue.executedIds.length,4);
+ const retry=run(resolved.state,[loot]);assert.equal(retry.lootGroups.length,0);assert.equal(retry.state.skillPoints.balance,3);
+});

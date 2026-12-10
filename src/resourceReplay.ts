@@ -10,7 +10,7 @@ import type {GameData} from './hsrStats';
 export type RankedReplayContext={profiles:Readonly<Record<string,TeammateProfile>>;skills:GameData['character_skills'];instantResourceProfiles?:Readonly<Record<string,{maxEnergy:number;bangerDuration:number}>>;};
 export type ResourceDispatchProfile={characterId:string;enemyId:string;maxEnergy?:number;bangerDuration?:number};
 export type ResourceDispatchOptions={profiles:Readonly<Record<string,ResourceDispatchProfile>>;buildAction:(request:ResourceActionRequest,state:TeamResourceState)=>readonly import('./combatAdapter').ActionPacket[];maxActions?:number;queueMode?:'legacy'|'explicit'};
-export type ResourceReplayStep=ReplayStep|{kind:'dispatchSecondary';expectedId?:string;enemyIds?:readonly string[];randomTargets?:readonly string[]}|{kind:'pearlNextAttack';attackId:string;unitId:string;enemyId:string}|{kind:'ahaInstant';instantId:string;ahaUnitId:string;participants:readonly string[];consumed:number;enemyId:string;enemyCount:number;enemyIds?:readonly string[];randomTargets?:Readonly<Record<string,readonly string[]>>}|{kind:'silverWolfUltimate';unitId:string;actionId:string}|{kind:'silverWolfBasicComplete';unitId:string;actionId:string}|{kind:'silverWolfBounce';unitId:string;actionId:string;start:number;targets:readonly string[]}|{kind:'silverWolfWaveInterrupt';unitId:string;actionId:string;waveId:string}|{kind:'silverWolfWaveResume';unitId:string;actionId:string;waveId:string;enemyIds:readonly string[]}|{kind:'silverWolfFinalHit';unitId:string;actionId:string}|{kind:'sparxieFarming';unitId:string;actionId:string;gift:'straightFire'|'unrealBanger';cost:number}|{kind:'rankedAction';unitId:string;mechanicId:string;enemyId:string;maxEnergy?:number;actionId?:string;swProgress?:{waveId:string;enemyIds:readonly string[];lootAfter:readonly number[]}}|{kind:'resource';event:TeamResourceEvent}|{kind:'loot';unitId:string;params:readonly number[];attempt:LootAttempt;enemyCount:number;skillPointCap:number;startingSkillPoints:number;startingChance:number;resetChance?:boolean;spEventId?:string;attemptId?:string;freeBasicId?:string;damage?:{enemyIds:readonly string[];postHitHp?:Readonly<Record<string,number>>}};
+export type ResourceReplayStep=ReplayStep|{kind:'dispatchSecondary';expectedId?:string;enemyIds?:readonly string[];randomTargets?:readonly string[]}|{kind:'attackCompleted';actionId:string;boonTargets?:Readonly<Record<string,readonly string[]>>;pearlTarget?:string}|{kind:'pearlNextAttack';attackId:string;unitId:string;enemyId:string}|{kind:'ahaInstant';instantId:string;ahaUnitId:string;participants:readonly string[];consumed:number;enemyId:string;enemyCount:number;enemyIds?:readonly string[];randomTargets?:Readonly<Record<string,readonly string[]>>}|{kind:'silverWolfUltimate';unitId:string;actionId:string}|{kind:'silverWolfBasicComplete';unitId:string;actionId:string}|{kind:'silverWolfBounce';unitId:string;actionId:string;start:number;targets:readonly string[]}|{kind:'silverWolfWaveInterrupt';unitId:string;actionId:string;waveId:string}|{kind:'silverWolfWaveResume';unitId:string;actionId:string;waveId:string;enemyIds:readonly string[]}|{kind:'silverWolfFinalHit';unitId:string;actionId:string}|{kind:'sparxieFarming';unitId:string;actionId:string;gift:'straightFire'|'unrealBanger';cost:number}|{kind:'rankedAction';unitId:string;mechanicId:string;enemyId:string;maxEnergy?:number;actionId?:string;swProgress?:{waveId:string;enemyIds:readonly string[];lootAfter:readonly number[]}}|{kind:'resource';event:TeamResourceEvent}|{kind:'loot';unitId:string;params:readonly number[];attempt:LootAttempt;enemyCount:number;skillPointCap:number;startingSkillPoints:number;startingChance:number;resetChance?:boolean;spEventId?:string;attemptId?:string;freeBasicId?:string;secondaryId?:string;damage?:{enemyIds:readonly string[];postHitHp?:Readonly<Record<string,number>>}};
 export function replayResourceEffects(initial:TeamResourceState,steps:readonly ResourceReplayStep[],talents:Readonly<Record<string,ResourceTalent>>,initialEffects:readonly ActiveEffect[]=[],dispatch?:ResourceDispatchOptions,ascended?:AscendedResourceContext,ranked?:RankedReplayContext){
  let state=initial;
  const timeline:ReplayStep[]=[],warnings:string[]=[],requests:SecondaryQueueEntry[]=[],signals:{step:number;signal:ResourceSignal}[]=[];
@@ -31,15 +31,16 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
  }
  for(const [id,chance] of Object.entries(initial.skillPoints?.lootChance??{}))lootStates[id]={chance,skillPoints:initial.skillPoints!.balance};
  type PearlCharge={sourceId:string;recipientId:string;coefficient:number;level:number};
- let pearlCharges:PearlCharge[]=[];
+ let pearlCharges:PearlCharge[]=initial.secondaryQueue?.pearlCharges?.map(c=>({...c}))??[];
+ const attackRecords=initial.secondaryQueue?.attacks?.map(a=>({...a,enemyIds:[...a.enemyIds]}))??[];
  const pearlAttacks=new Set<string>();
  const executed:SecondaryQueueEntry[]=[];
  const persistent=dispatch?.queueMode==='explicit'||initial.secondaryQueue!==undefined;
  const queue:SecondaryQueueState=initial.secondaryQueue?{nextOrdinal:initial.secondaryQueue.nextOrdinal,pending:initial.secondaryQueue.pending.map(e=>({...e,action:{...e.action}})),executedIds:[...initial.secondaryQueue.executedIds]}:{nextOrdinal:0,pending:[],executedIds:[]};
  const pending=queue.pending;
- const queueValid=Number.isSafeInteger(queue.nextOrdinal)&&queue.nextOrdinal>=0&&queue.pending.every((e,i)=>Number.isSafeInteger(e.ordinal)&&e.ordinal>=0&&e.ordinal<queue.nextOrdinal&&e.id==='secondary:'+e.ordinal&&(i===0||e.ordinal>queue.pending[i-1].ordinal)&&Number.isInteger(e.step)&&e.step>=0&&initial.units.some(u=>u.id===e.action.unitId)&&['evanesciaFox','waveflairFervor','ahaUltimate'].includes(e.action.mechanicId)&&Number.isFinite(e.action.certifiedBangerPoints)&&e.action.certifiedBangerPoints>=0)&&new Set([...queue.executedIds,...pending.map(e=>e.id)]).size===queue.executedIds.length+pending.length&&queue.executedIds.every(id=>/^secondary:(0|[1-9]\\d*)$/.test(id)&&Number(id.slice(10))<queue.nextOrdinal);
+ const queueValid=Number.isSafeInteger(queue.nextOrdinal)&&queue.nextOrdinal>=0&&queue.pending.every((e,i)=>Number.isSafeInteger(e.ordinal)&&e.ordinal>=0&&e.ordinal<queue.nextOrdinal&&e.id==='secondary:'+e.ordinal&&(i===0||e.ordinal>queue.pending[i-1].ordinal)&&Number.isInteger(e.step)&&e.step>=0&&initial.units.some(u=>u.id===e.action.unitId)&&['evanesciaFox','waveflairFervor','ahaUltimate','yaoGreatBoon','pearlNextAttack','sw999PaidLoot'].includes(e.action.mechanicId)&&Number.isFinite(e.action.certifiedBangerPoints)&&e.action.certifiedBangerPoints>=0)&&new Set([...queue.executedIds,...pending.map(e=>e.id)]).size===queue.executedIds.length+pending.length&&queue.executedIds.every(id=>/^secondary:(0|[1-9]\\d*)$/.test(id)&&Number(id.slice(10))<queue.nextOrdinal);
  if(persistent&&!queueValid)warnings.push('Invalid secondary queue history.');
- const snapshotQueue=()=>{if(persistent)state={...state,secondaryQueue:{nextOrdinal:queue.nextOrdinal,pending:pending.map(e=>({...e,action:{...e.action}})),executedIds:[...queue.executedIds]}};};
+ const snapshotQueue=()=>{if(persistent)state={...state,secondaryQueue:{nextOrdinal:queue.nextOrdinal,pending:pending.map(e=>({...e,action:{...e.action}})),executedIds:[...queue.executedIds],attacks:attackRecords.map(a=>({...a,enemyIds:[...a.enemyIds]})),pearlCharges:pearlCharges.map(c=>({...c}))}};};
  const limit=dispatch?.maxActions??32;
  const dispatchEnabled=!!dispatch&&Number.isInteger(limit)&&limit>=1&&limit<=100;
  if(dispatch&&!dispatchEnabled)warnings.push('Invalid automatic action budget; requests retained without execution.');
@@ -86,9 +87,17 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
  const basicActions=new Set(['sparxieBasic','pearlBasic','sw999Basic','waveflairBasic','tb8009Basic','tb8010Basic','evanesciaBasic','yaoBasic','ahaBasic']);
  const paidActions=new Set(['sw999Skill','waveflairSkill','tb8009Skill','tb8010Skill','evanesciaSkill','ahaSkill','kafkaSkill']);
  const freeAttacks=new Set(['sw999EnhancedBasic','sparxieUltimate','waveflairUltimate','evanesciaUltimate','ahaUltimate','kafkaUltimate']);
- const recordAction=(index:number,id:string,unitId:string,mechanicId:string,attack:boolean)=>{
+ const enqueue=(index:number,action:ResourceActionRequest)=>{const ordinal=queue.nextOrdinal++;const entry={id:'secondary:'+ordinal,ordinal,step:index,action};requests.push(entry);pending.push(entry);};
+ const recordAction=(index:number,id:string,unitId:string,mechanicId:string,attack:boolean,enemyIds:string[]=[])=>{
   const transaction=state.skillPoints?.transactions[id];
   if(transaction)actionSpRecords.push({step:index,actionId:id,unitId,mechanicId,attack,...{spent:transaction.spent,thrillSpent:transaction.thrillSpent,gained:transaction.gained,effectiveSpent:transaction.spent+transaction.thrillSpent}});
+  if(persistent&&transaction){
+   const spent=transaction.spent+transaction.thrillSpent;
+   if(attack&&enemyIds.length)attackRecords.push({id,unitId,enemyIds:[...enemyIds],spent,completed:false});
+   const sw=state.units.filter(u=>u.characterId==='1506'&&u.control.godmode&&u.resources.banger>0);
+   if(sw.length>1&&spent>0){warnings.push('Multiple active Silver Wolf zones require explicit priority.');return;}
+   for(const owner of sw)for(let i=0;i<spent;i++)enqueue(index,{unitId:owner.id,mechanicId:'sw999PaidLoot',triggerId:id,transactionId:id,certifiedBangerPoints:owner.resources.banger});
+  }
  };
  const drain=(index:number,remaining:number,allocation?:{enemyIds?:readonly string[];randomTargets?:readonly string[]})=>{
   if(!dispatchEnabled||!dispatch){if(!persistent)pending.length=0;return;}
@@ -98,6 +107,12 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
    const entry=pending[0];
    if(!persistent)pending.shift();
    const action=entry.action,unit=state.units.find(u=>u.id===action.unitId),profile=dispatch.profiles[action.unitId];
+   if(persistent&&action.mechanicId==='sw999PaidLoot'){warnings.push('Resolve queued paid Loot using explicit reward and roll boundary.');break;}
+   if(persistent&&(action.mechanicId==='yaoGreatBoon'||action.mechanicId==='pearlNextAttack')){
+    const packet=action.packet,record=attackRecords.find(a=>a.id===action.triggerId&&a.completed);
+    if(!packet||!record||record.unitId!==action.unitId||!action.enemyId||!record.enemyIds.includes(action.enemyId)||packet.attackerUnitId!==unit?.id||validateActionPacket(packet)||packet.kind!=='elation'||packet.source?.characterId!==(action.mechanicId==='yaoGreatBoon'?'1502':'1503')){warnings.push('Invalid queued attack-linked damage.');break;}
+    pending.shift();queue.executedIds.push(entry.id);executed.push(entry);timeline.push({kind:'hit',packet,attackerId:unit!.id,enemyId:action.enemyId});continue;
+   }
    const expected=action.mechanicId==='evanesciaFox'?'1505':action.mechanicId==='waveflairFervor'?'1513':null;
    if(!unit||!profile||!expected||unit.characterId!==expected||profile.characterId!==expected||!profile.enemyId){warnings.push('Missing or mismatched automatic action profile: '+action.unitId);if(persistent)break;continue;}
    const p=talents[unit.id]?.characterId===expected?talents[unit.id].params:undefined;
@@ -221,7 +236,29 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
    recordAction(index,step.actionId,unit.id,'sparxieFarming',false);
    continue;
   }
+  if(step.kind==='attackCompleted'){
+   const record=attackRecords.find(a=>a.id===step.actionId),actor=state.units.find(u=>u.id===record?.unitId),profile=actor&&ranked?.profiles[actor.id];
+   if(!persistent||!record||record.completed||!actor||!profile||profile.id!==actor.id||profile.characterId!==actor.characterId){warnings.push('Attack completion requires an uncompleted recorded ranked attack.');continue;}
+   const staged:ResourceActionRequest[]=[];let invalid=false;
+   const charges=pearlCharges.filter(c=>c.recipientId===actor.id);
+   for(const c of charges){const enemyId=step.pearlTarget??(record.enemyIds.length===1?record.enemyIds[0]:undefined);if(!enemyId||!record.enemyIds.includes(enemyId)){invalid=true;break;}
+    const packet:ActionPacket={label:'Pearl · next-attack Elation',kind:'elation',coefficient:c.coefficient,count:1,element:profile.element,scalingStat:'none',target:'inspected',pointsOverride:state.punchline,attackerUnitId:actor.id,source:{characterId:'1503',formId:'1503',abilityId:'150320',actionId:'pearlElationSkill',level:c.level}};
+    if(validateActionPacket(packet)){invalid=true;break;}staged.push({unitId:actor.id,mechanicId:'pearlNextAttack',triggerId:record.id,packet,enemyId,certifiedBangerPoints:0});
+   }
+   for(const yao of state.units.filter(u=>u.characterId==='1502'&&u.resources.banger>0)){
+    const yp=ranked?.profiles[yao.id],p=rankedParams(yao.id,'150204'),level=Number((yp?.traceLevels as Record<string,unknown>|undefined)?.['150204']),floor=yp?.stats.find(s=>s.stat==='Elation')?.value;
+    const count=record.spent>0?2:1,targets=step.boonTargets?.[yao.id]??(record.enemyIds.length===1?Array(count).fill(record.enemyIds[0]):[]);
+    const boost=state.ascended?ascended?.params['1502']?.[0]:0;
+    if(!yp||yp.id!==yao.id||yp.characterId!=='1502'||!p||!Number.isFinite(p[0])||p[0]<0||!Number.isInteger(level)||level<1||!Number.isFinite(floor)||floor!<0||boost===undefined||!Number.isFinite(boost)||targets.length!==count||targets.some(id=>!record.enemyIds.includes(id))){invalid=true;break;}
+    for(const enemyId of targets){const packet:ActionPacket={label:'Great Boon · extra Elation',kind:'elation',coefficient:p[0]*100*(1+boost),count:1,element:profile.element,scalingStat:'none',target:'inspected',usingBanger:true,pointsOverride:yao.resources.banger,minimumElation:floor,attackerUnitId:actor.id,source:{characterId:'1502',formId:'1502',abilityId:'150204',actionId:'yaoGreatBoon',level}};if(validateActionPacket(packet)){invalid=true;break;}staged.push({unitId:actor.id,mechanicId:'yaoGreatBoon',triggerId:record.id,packet,enemyId,certifiedBangerPoints:yao.resources.banger});}
+   }
+   if(invalid){warnings.push('Invalid attack-linked secondary allocation or ranked coefficient.');continue;}
+   const result=advanceTeamResources(state,{kind:'attack',unitId:actor.id},talents,ascended);
+   if(result.warnings.length){warnings.push(...result.warnings);continue;}
+   const before=state;state=result.state;record.completed=true;pearlCharges=pearlCharges.filter(c=>c.recipientId!==actor.id);for(const action of staged)enqueue(index,action);publish(result,index,before);continue;
+  }
   if(step.kind==='pearlNextAttack'){
+   if(persistent){warnings.push('Use recorded attackCompleted boundary for explicit Pearl scheduling.');continue;}
    const profile=ranked?.profiles[step.unitId],unit=state.units.find(u=>u.id===step.unitId);
    if(!step.attackId.trim()||pearlAttacks.has(step.attackId)||!step.enemyId||!profile||profile.id!==step.unitId||unit?.characterId!==profile.characterId){warnings.push('Invalid or duplicate Pearl attack boundary.');continue;}
    const charges=pearlCharges.filter(c=>c.recipientId===step.unitId);
@@ -390,7 +427,7 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
    }
    if(activation){const previous=state;state=activation.state;if(activation.facesTransition){facesTransitions.push({step:index,transition:activation.facesTransition});syncFaces(state,previous);}}
    if(basicStart&&!payment){const previous=state;state=basicStart.state;publish(basicStart,index,previous);}
-   if(payment){const previous=state;state=payment.state;publish(payment,index,previous);recordAction(index,step.actionId!,step.unitId,step.mechanicId,true);}
+   if(payment){const previous=state;state=payment.state;publish(payment,index,previous);recordAction(index,step.actionId!,step.unitId,step.mechanicId,true,basicStart?[]:[step.enemyId]);}
    if(basicStart&&step.swProgress)continue;
    for(const packet of sequence.events){
     const actor=packet.attackerUnitId??step.unitId;
@@ -405,6 +442,8 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
    if(!unit){warnings.push('Loot Box requires an owned Silver Wolf profile.');continue;}
    const shared=state.skillPoints;
    const free=step.freeBasicId!==undefined,history=unit.silverWolfLifecycle;
+   const queued=persistent&&!free?pending[0]:undefined;
+   if(persistent&&!free&&(!queued||queued.id!==step.secondaryId||queued.action.mechanicId!=='sw999PaidLoot'||queued.action.unitId!==unit.id||queued.action.transactionId!==step.spEventId||executed.length>=limit||!step.damage)){warnings.push('Paid Loot requires matching queued expenditure opportunity, ranked damage and execution budget.');continue;}
    const freeIds=state.units.flatMap(u=>u.silverWolfLifecycle?.freeAttemptIds??[]);
    if(free&&(!shared||step.spEventId||!step.attemptId?.trim()||lootAttemptIds.has(step.attemptId)||freeIds.includes(step.attemptId)||!unit.control.godmode||history?.pendingBasic!==step.freeBasicId||!Number.isInteger(history?.freeRemaining)||history!.freeRemaining!<=0||step.resetChance)){warnings.push('Free Loot requires matching unfinished Basic, remaining opportunity, shared ledger and unique attempt.');continue;}
    if(free&&history?.progress&&(history.progress.interrupted||history.progress.nextBounce!==history.progress.lootAfter[history.progress.lootResolved]||step.enemyCount!==history.progress.enemyIds.length)){warnings.push('Free Loot requires the next staged bounce checkpoint and current enemy roster.');continue;}
@@ -462,6 +501,7 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
    lootResetPending.delete(unit.id);
    lootStates[unit.id]={chance:result.state.chance,skillPoints:state.skillPoints?.balance??result.state.skillPoints};
    lootRows.push({step:index,unitId:unit.id,row,...lootStates[unit.id]});
+   if(queued){pending.shift();queue.executedIds.push(queued.id);executed.push(queued);}
    continue;
   }
   if(step.kind!=='resource'){
@@ -476,5 +516,5 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
  snapshotQueue();
  const replay=replayActionEffects(timeline,initialEffects);
  if(state.skillPoints)for(const id of Object.keys(lootStates))lootStates[id]={...lootStates[id],skillPoints:state.skillPoints.balance};
- return {state,timeline,godmodeTransitions,waveTransitions,actionSpRecords,requests,executed,signals,facesTransitions,instants,instantGroups,lootGroups,lootRows,lootStates,lootResetPending:[...lootResetPending],pearlCharges,secondaryQueue:persistent?state.secondaryQueue:undefined,pendingActions:persistent?[...pending]:requests.filter(r=>!executed.includes(r)),complete:warnings.length===0&&replay.diagnostics.length===0&&!state.units.some(u=>u.silverWolfLifecycle?.pendingBasic)&&(persistent?pending.length===0:(!dispatch||executed.length===requests.length))&&!requests.some(r=>steps[r.step]?.kind==='ahaInstant'&&!executed.includes(r)),warnings:[...warnings,...replay.diagnostics],replay};
+ return {state,timeline,godmodeTransitions,waveTransitions,actionSpRecords,requests,executed,signals,facesTransitions,instants,instantGroups,lootGroups,lootRows,lootStates,lootResetPending:[...lootResetPending],pearlCharges,secondaryQueue:persistent?state.secondaryQueue:undefined,pendingActions:persistent?[...pending]:requests.filter(r=>!executed.includes(r)),complete:warnings.length===0&&replay.diagnostics.length===0&&!state.units.some(u=>u.silverWolfLifecycle?.pendingBasic)&&(persistent?pending.length===0&&!attackRecords.some(a=>!a.completed):(!dispatch||executed.length===requests.length))&&!requests.some(r=>steps[r.step]?.kind==='ahaInstant'&&!executed.includes(r)),warnings:[...warnings,...replay.diagnostics],replay};
 }

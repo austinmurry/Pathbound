@@ -73,3 +73,6 @@ Pearl delayed charge and explicit consumption, Evanescia Banger/energy and Fox r
 
 
 6D second batch: Fox/Wave explicit queue execution and allocation added, CI pending. EL-R06/R08 still open for vulnerability timing, snapshot timing, game priority, attack-linked triggers, originating-event dedup and full transactionality. Legacy single-target dispatch remains preview.
+
+
+6D third batch: explicit attack completion and paid Loot head matching implemented for supported ranked actions; EL-R01/R06/R08 remain open for all attack origins (Fox/staged Basic/raw spending), eligibility expiration, dynamic Yao Elation floor, exact trigger priority and target/HP/effect rollback, intra-Instant scheduling. CI pending.

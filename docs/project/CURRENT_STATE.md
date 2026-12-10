@@ -81,3 +81,7 @@ ca0f240 independently passed. Provenance roundtrip, per-enemy totals, actor-spec
 
 ## 6D.1D.6D second batch submitted
  e000848 independently passed. Fox/Wave threshold validation, delayed enhanced readiness and ranked multi-enemy dispatch allocation implemented. CI pending. Next Great Boon/Pearl/SP-linked Loot. Latest validated implementation e000848.
+
+
+## 6D.1D.6D third batch submitted
+77bed4a independently passed. Explicit attack completion, persistent Pearl charge records, Great Boon and paid Loot FIFO opportunities added for bounded ranked action route. CI pending. Next intra-Instant/continuation requests and broader action integration. Latest validated implementation 77bed4a.
