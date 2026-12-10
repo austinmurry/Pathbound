@@ -38,3 +38,7 @@ Mixed SW MMR/readiness, enhanced Loot reset, inspected-target Woe, staged outcom
 
 ## 6D.1D.6A first batch submitted
  ee3abb4 passed; bounded 5F scope accepted. Shared SP/Thrill ledger, explicit paid credit and Loot refunds integrated; CI pending. Next 6A follow-up action-specific cost/reward integration and regression audit before 6B. Latest validated implementation ee3abb4.
+
+
+## 6D.1D.6A second batch submitted
+2ea21c3 independently passed. Allowlisted ranked action SP transactions, explicit Farming reward boundary and action consumption records implemented; CI pending. Next 6A final conservation/credit provenance audit before 6B. Latest validated implementation 2ea21c3.

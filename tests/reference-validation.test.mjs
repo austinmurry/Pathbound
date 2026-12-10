@@ -882,3 +882,26 @@ test('Shared SP ledger caps refunds, offsets Sparxie costs and consumes Loot cre
  const invalid=replayResourceEffects(initial,[{kind:'resource',event:spend},loot,loot,{...loot,attemptId:'l2'},{...loot,attemptId:'l3'},{...loot,attemptId:'l4'}],{});
  assert.equal(invalid.complete,false);assert.equal(invalid.lootRows.length,3);assert.equal(invalid.state.skillPoints.balance,5);
 });
+
+test('Ranked SP actions and Farming share atomic payment, reward and trigger provenance',async()=>{
+ const resources=url('elationResources');
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence'),resourceActionBuilder:url('resourceActionBuilder',{mechanicSequences:url('mechanicSequences')})}));
+ const make=(id,characterId)=>({id,characterId,resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]});
+ const initial={punchline:0,skillPoints:{balance:1,cap:5,thrill:{p:1},transactions:{}},units:[make('p','1501'),make('w','1513')]};
+ const profile=(id,characterId,element,traceLevels)=>({id,name:id,characterId,path:'Elation',element,level:80,stats:[],baseStats:[],majorTraceParams:{},damageEffects:[],traceLevels,settings:DEFAULT_MECHANIC_SETTINGS});
+ const ranked={profiles:{p:profile('p','1501','Fire',{'150101':1,'150109':1}),w:profile('w','1513','Quantum',{'151302':1})},skills:{'150101':{params:[[.5]]},'150109':{params:[[2,1,2,.1,.05]]},'151302':{params:[[1.2,4,4]]}}};
+ const skill={kind:'rankedAction',unitId:'w',mechanicId:'waveflairSkill',enemyId:'boss',actionId:'skill'};
+ const basic={kind:'rankedAction',unitId:'p',mechanicId:'sparxieBasic',enemyId:'boss',actionId:'basic'};
+ const farming={kind:'sparxieFarming',unitId:'p',actionId:'gift',gift:'straightFire',cost:1};
+ const args=[{},[],undefined,undefined,ranked];
+ const r=replayResourceEffects(initial,[skill,basic,farming],...args);
+ assert.equal(r.complete,true,r.warnings.join('; '));assert.equal(r.state.skillPoints.balance,3);assert.equal(r.state.skillPoints.thrill.p,0);assert.equal(r.state.punchline,2);
+ assert.deepEqual(r.actionSpRecords.map(x=>[x.actionId,x.effectiveSpent,x.gained,x.attack]),[['skill',1,0,true],['basic',0,1,true],['gift',1,2,false]]);
+ const blocked=replayResourceEffects(initial,[skill,{...skill,actionId:'skill2'}],...args);
+ assert.equal(blocked.complete,false);assert.equal(blocked.timeline.filter(x=>x.kind==='hit').length,1);assert.equal(blocked.state.skillPoints.balance,0);
+ const duplicate=replayResourceEffects(initial,[basic,basic],...args);assert.equal(duplicate.complete,false);assert.equal(duplicate.state.skillPoints.balance,2);
+ const noFunds={...initial,skillPoints:{...initial.skillPoints,balance:0,thrill:{p:0}}};
+ const rejected=replayResourceEffects(noFunds,[farming],...args);assert.equal(rejected.complete,false);assert.deepEqual(rejected.state,noFunds);assert.equal(rejected.actionSpRecords.length,0);
+ const unreal=replayResourceEffects(initial,[{...farming,gift:'unrealBanger'}],...args);assert.equal(unreal.state.punchline,1);assert.equal(unreal.state.skillPoints.balance,1);
+});

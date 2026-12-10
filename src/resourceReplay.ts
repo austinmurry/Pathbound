@@ -10,7 +10,7 @@ import type {GameData} from './hsrStats';
 export type RankedReplayContext={profiles:Readonly<Record<string,TeammateProfile>>;skills:GameData['character_skills'];instantResourceProfiles?:Readonly<Record<string,{maxEnergy:number;bangerDuration:number}>>;};
 export type ResourceDispatchProfile={characterId:string;enemyId:string;maxEnergy?:number;bangerDuration?:number};
 export type ResourceDispatchOptions={profiles:Readonly<Record<string,ResourceDispatchProfile>>;buildAction:(request:ResourceActionRequest,state:TeamResourceState)=>readonly import('./combatAdapter').ActionPacket[];maxActions?:number};
-export type ResourceReplayStep=ReplayStep|{kind:'pearlNextAttack';attackId:string;unitId:string;enemyId:string}|{kind:'ahaInstant';instantId:string;ahaUnitId:string;participants:readonly string[];consumed:number;enemyId:string;enemyCount:number;enemyIds?:readonly string[];randomTargets?:Readonly<Record<string,readonly string[]>>}|{kind:'rankedAction';unitId:string;mechanicId:string;enemyId:string;maxEnergy?:number}|{kind:'resource';event:TeamResourceEvent}|{kind:'loot';unitId:string;params:readonly number[];attempt:LootAttempt;enemyCount:number;skillPointCap:number;startingSkillPoints:number;startingChance:number;resetChance?:boolean;spEventId?:string;attemptId?:string};
+export type ResourceReplayStep=ReplayStep|{kind:'pearlNextAttack';attackId:string;unitId:string;enemyId:string}|{kind:'ahaInstant';instantId:string;ahaUnitId:string;participants:readonly string[];consumed:number;enemyId:string;enemyCount:number;enemyIds?:readonly string[];randomTargets?:Readonly<Record<string,readonly string[]>>}|{kind:'sparxieFarming';unitId:string;actionId:string;gift:'straightFire'|'unrealBanger';cost:number}|{kind:'rankedAction';unitId:string;mechanicId:string;enemyId:string;maxEnergy?:number;actionId?:string}|{kind:'resource';event:TeamResourceEvent}|{kind:'loot';unitId:string;params:readonly number[];attempt:LootAttempt;enemyCount:number;skillPointCap:number;startingSkillPoints:number;startingChance:number;resetChance?:boolean;spEventId?:string;attemptId?:string};
 export function replayResourceEffects(initial:TeamResourceState,steps:readonly ResourceReplayStep[],talents:Readonly<Record<string,ResourceTalent>>,initialEffects:readonly ActiveEffect[]=[],dispatch?:ResourceDispatchOptions,ascended?:AscendedResourceContext,ranked?:RankedReplayContext){
  let state=initial;
  const timeline:ReplayStep[]=[],warnings:string[]=[],requests:{step:number;action:ResourceActionRequest}[]=[],signals:{step:number;signal:ResourceSignal}[]=[];
@@ -20,6 +20,7 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
  const lootRows:{step:number;unitId:string;row:LootRow;skillPoints:number;chance:number}[]=[];
  const lootStates:Record<string,{chance:number;skillPoints:number}>={};
  const lootResetPending=new Set<string>();
+ const actionSpRecords:{step:number;actionId:string;unitId:string;mechanicId:string;spent:number;thrillSpent:number;gained:number;attack:boolean;effectiveSpent:number}[]=[];
  const consumedLootCredits=new Map<string,number>();
  const lootAttemptIds=new Set<string>();
  type PearlCharge={sourceId:string;recipientId:string;coefficient:number;level:number};
@@ -68,7 +69,34 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
   const level=Number(levels?.[ability]);
   return Number.isInteger(level)&&level>=1?ranked?.skills[ability]?.params?.[level-1]:undefined;
  };
+ // Only conventional attack basics/skills and explicitly documented exceptions.
+ // No generic suffix inference: support, special or triggered actions remain unbound.
+ const basicActions=new Set(['sparxieBasic','pearlBasic','sw999Basic','waveflairBasic','tb8009Basic','tb8010Basic','evanesciaBasic','yaoBasic','ahaBasic']);
+ const paidActions=new Set(['sw999Skill','waveflairSkill','tb8009Skill','tb8010Skill','evanesciaSkill','ahaSkill','kafkaSkill']);
+ const freeAttacks=new Set(['sw999EnhancedBasic','sparxieUltimate','waveflairUltimate','evanesciaUltimate','ahaUltimate','kafkaUltimate']);
+ const recordAction=(index:number,id:string,unitId:string,mechanicId:string,attack:boolean)=>{
+  const transaction=state.skillPoints?.transactions[id];
+  if(transaction)actionSpRecords.push({step:index,actionId:id,unitId,mechanicId,attack,...{spent:transaction.spent,thrillSpent:transaction.thrillSpent,gained:transaction.gained,effectiveSpent:transaction.spent+transaction.thrillSpent}});
+ };
  for(const [index,step] of steps.entries()){
+  if(step.kind==='sparxieFarming'){
+   const profile=ranked?.profiles[step.unitId],unit=state.units.find(u=>u.id===step.unitId);
+   const p=rankedParams(step.unitId,'150109');
+   if(!state.skillPoints||unit?.characterId!=='1501'||profile?.id!==unit.id||profile.characterId!=='1501'||!p||!['straightFire','unrealBanger'].includes(step.gift)||!Number.isInteger(step.cost)||step.cost<0||step.cost>1||!step.actionId.trim()){warnings.push('Farming requires recorded Sparxie rank, explicit gift and 0/1 cost boundary.');continue;}
+   const gain=step.gift==='straightFire'?p[0]:0,points=step.gift==='straightFire'?p[2]:p[1];
+   if(!Number.isInteger(gain)||gain<0||!Number.isFinite(points)||points<0){warnings.push('Invalid ranked Farming reward.');continue;}
+   // Affordability before reward; do not publish a partial gift on failure.
+   const paid=advanceTeamResources(state,{kind:'skillPointChange',unitId:unit.id,eventId:step.actionId,spend:step.cost,gain,useThrill:true},talents,ascended);
+   if(paid.warnings.length){warnings.push(...paid.warnings);continue;}
+   const earned=advanceTeamResources(paid.state,{kind:'punchlineGain',unitId:unit.id,amount:points},talents,ascended);
+   if(earned.warnings.length){warnings.push(...earned.warnings);continue;}
+   const bonus=earned.state.ascended&&step.gift==='straightFire'?advanceTeamResources(earned.state,{kind:'ascendedStraightFire',unitId:unit.id},talents,ascended):undefined;
+   if(bonus?.warnings.length){warnings.push(...bonus.warnings);continue;}
+   const previous=state;state=bonus?.state??earned.state;
+   for(const outcome of [paid,earned,...(bonus?[bonus]:[])])publish(outcome,index,previous);
+   recordAction(index,step.actionId,unit.id,'sparxieFarming',false);
+   continue;
+  }
   if(step.kind==='pearlNextAttack'){
    const profile=ranked?.profiles[step.unitId],unit=state.units.find(u=>u.id===step.unitId);
    if(!step.attackId.trim()||pearlAttacks.has(step.attackId)||!step.enemyId||!profile||profile.id!==step.unitId||unit?.characterId!==profile.characterId){warnings.push('Invalid or duplicate Pearl attack boundary.');continue;}
@@ -212,7 +240,17 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
    }
    const sequence=ranked?buildResourceAction({state:actionState,unitId:step.unitId,mechanicId:step.mechanicId,profiles:ranked.profiles,skills:ranked.skills,context:ascended,maxEnergy:step.maxEnergy}):null;
    if(!sequence?.events.length||!step.enemyId||sequence.events.some(packet=>validateActionPacket(packet)||packet.target!=='inspected')){warnings.push('Ranked action unavailable or requires explicit target allocation: '+step.mechanicId);continue;}
+   let payment:ReturnType<typeof advanceTeamResources>|undefined;
+   if(state.skillPoints){
+    const id=step.actionId,actor=state.units.find(u=>u.id===step.unitId);
+    const basic=basicActions.has(step.mechanicId),paid=paidActions.has(step.mechanicId),free=freeAttacks.has(step.mechanicId);
+    if(!id?.trim()||!actor||(!basic&&!paid&&!free)){warnings.push('Shared ranked action requires identity and supported SP rule: '+step.mechanicId);continue;}
+    if(actor.characterId==='1506'&&((step.mechanicId==='sw999EnhancedBasic'&&!actor.control.godmode)||(['sw999Basic','sw999Skill'].includes(step.mechanicId)&&actor.control.godmode))){warnings.push('Silver Wolf action variant does not match Godmode.');continue;}
+    payment=advanceTeamResources(actionState,{kind:'skillPointChange',unitId:actor.id,eventId:id,spend:paid?1:0,gain:basic?1:0},talents,ascended);
+    if(payment.warnings.length){warnings.push(...payment.warnings);continue;}
+   }
    if(activation){const previous=state;state=activation.state;if(activation.facesTransition){facesTransitions.push({step:index,transition:activation.facesTransition});syncFaces(state,previous);}}
+   if(payment){const previous=state;state=payment.state;publish(payment,index,previous);recordAction(index,step.actionId!,step.unitId,step.mechanicId,true);}
    for(const packet of sequence.events){
     const actor=packet.attackerUnitId??step.unitId;
     timeline.push({kind:'hit',packet:{...packet,attackerUnitId:actor},attackerId:actor,enemyId:step.enemyId});
@@ -280,5 +318,5 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
  }
  const replay=replayActionEffects(timeline,initialEffects);
  if(state.skillPoints)for(const id of Object.keys(lootStates))lootStates[id]={...lootStates[id],skillPoints:state.skillPoints.balance};
- return {state,timeline,requests,executed,signals,facesTransitions,instants,instantGroups,lootRows,lootStates,lootResetPending:[...lootResetPending],pearlCharges,pendingActions:requests.filter(r=>!executed.includes(r)),complete:warnings.length===0&&replay.diagnostics.length===0&&(!dispatch||executed.length===requests.length)&&!requests.some(r=>steps[r.step]?.kind==='ahaInstant'&&!executed.includes(r)),warnings:[...warnings,...replay.diagnostics],replay};
+ return {state,timeline,actionSpRecords,requests,executed,signals,facesTransitions,instants,instantGroups,lootRows,lootStates,lootResetPending:[...lootResetPending],pearlCharges,pendingActions:requests.filter(r=>!executed.includes(r)),complete:warnings.length===0&&replay.diagnostics.length===0&&(!dispatch||executed.length===requests.length)&&!requests.some(r=>steps[r.step]?.kind==='ahaInstant'&&!executed.includes(r)),warnings:[...warnings,...replay.diagnostics],replay};
 }

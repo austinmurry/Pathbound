@@ -47,3 +47,6 @@ Sources: [architecture](../ARCHITECTURE.md), [studio blueprint](../BUILD_STUDIO_
 
 
 Owner approved 6D.1D.6 sequence: 6A global SP/Thrill; 6B Godmode; 6C Loot damage; 6D secondary scheduling; 6E unified team combat; 6F resource audit. 5F bounded scope passed at ee3abb4. 6A first batch submitted, CI pending.
+
+
+6D.1D.6A second batch submitted: action-bound shared SP and ranked Farming gifts. 2ea21c3 passed. CI pending; final conservation/credit audit next.
