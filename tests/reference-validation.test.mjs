@@ -1001,6 +1001,15 @@ test('Ranked paid Loot damage derives Sword from each mitigated enemy hit and ig
  assert.equal(explicit.lootTallies[0].mode,'explicit');assert.equal(explicit.lootTallies[0].complete,true);
  assert.ok(Math.abs(explicit.lootTallies[0].damage-expected*2.8/1.8)<.02);assert.ok(Math.abs(explicit.lootTallies[0].swordDamage-expected*2.8/1.8*.2)<.02);
  assert.equal(explicit.rows[2].resolvedDamage,explicit.rows[2].average);
+ const roundtrip=evaluateMechanicSequence({...args,timeline:JSON.parse(JSON.stringify(result.timeline)),lootGroups:JSON.parse(JSON.stringify(result.lootGroups))});
+ assert.deepEqual(roundtrip.lootTallies,out.lootTallies);
+ assert.ok(Math.abs(out.enemyTotals.boss-expected*2/1.8)<.03);
+ assert.ok(Math.abs(out.enemyTotals.add-expected*1.6/1.8-expected*.2)<.04);
+ const withRes=evaluateMechanicSequence({...args,enemyProfiles:{boss:{...enemy,resByElement:{Imaginary:20}},add:{...enemy,enemyRes:20}},enemyEffectsById:{add:[{kind:'vulnerability',value:25,source:'test',target:'enemy'}]}});
+ assert.ok(Math.abs(withRes.lootTallies[0].damage-expected*(.8+.8*1.25)/1.8)<.02);
+ const missingRes=evaluateMechanicSequence({...args,enemyProfiles:{boss:{...enemy,resByElement:{Quantum:0}},add:enemy}});assert.equal(missingRes.lootTallies[0].complete,false);
+ const merrymake=evaluateMechanicSequence({...args,attackerProfiles:{s:{...profile,merrymakeBonus:25}}});assert.ok(Math.abs(merrymake.lootTallies[0].damage-expected*1.25)<.02);
+ const wrongHp=evaluateMechanicSequence({...args,lootGroups:result.lootGroups.map(g=>g.id==='l1'?{...g,postHitHp:{boss:100,add:200,ghost:300}}:g)});assert.equal(wrongHp.lootTallies[0].complete,false);
  const impossible=evaluateMechanicSequence({...args,lootCritOutcomes:{l1:[true,false]}});assert.equal(impossible.lootTallies[0].complete,false);
  const short=evaluateMechanicSequence({...args,lootCritOutcomes:{l1:[false]}});assert.equal(short.lootTallies[0].complete,false);
  const unknown=evaluateMechanicSequence({...args,lootCritOutcomes:{ghost:[false]}});assert.ok(unknown.lootTallies.every(x=>!x.complete));
@@ -1010,6 +1019,15 @@ test('Ranked paid Loot damage derives Sword from each mitigated enemy hit and ig
  const orphan=evaluateMechanicSequence({...args,timeline:[...result.timeline,{...tagged,lootId:'ghost'}]});assert.ok(orphan.lootTallies.every(x=>!x.complete));
  const invalid=run([spend,{...loot,damage:{enemyIds:['boss','add']}}]);assert.equal(invalid.lootGroups.length,0);assert.equal(invalid.state.skillPoints.balance,0);assert.equal(invalid.state.skillPoints.lootCredits,undefined);
  const failed=run([spend,loot,{...loot,attemptId:'miss',attempt:{roll:.9}}]);assert.equal(failed.lootGroups.length,1);
+ const overflowState={...initial,units:[{...s,resources:{...s.resources,mmr:100}}]};
+ const overflowReplay=replayResourceEffects(overflowState,[spend,loot],{s:{characterId:'1506',params:talent}},[],undefined,undefined,ranked);
+ const overflowProfile={...profile,stats:[{stat:'Elation',value:100},{stat:'CRIT Rate',value:90},{stat:'CRIT DMG',value:100}]};
+ const overflow=evaluateMechanicSequence({...args,timeline:overflowReplay.timeline,lootGroups:overflowReplay.lootGroups,attackerProfiles:{s:overflowProfile},lootCritOutcomes:{l1:[true,true]}});
+ // 50 of 100 MMR points fill the missing 10% CR; remaining 50 grant 20% CD.
+ assert.equal(overflow.lootTallies[0].complete,true);assert.ok(Math.abs(overflow.lootTallies[0].damage-expected*2.2)<.02);
+ const nonCrit=evaluateMechanicSequence({...args,timeline:overflowReplay.timeline,lootGroups:overflowReplay.lootGroups,attackerProfiles:{s:overflowProfile},lootCritOutcomes:{l1:[false,true]}});assert.equal(nonCrit.lootTallies[0].complete,false);
+ const overCap={...initial,units:[{...s,resources:{...s.resources,mmr:301}}]};
+ const rejected=replayResourceEffects(overCap,[spend,loot],{s:{characterId:'1506',params:talent}},[],undefined,undefined,ranked);assert.equal(rejected.lootGroups.length,0);assert.equal(rejected.state.skillPoints.lootCredits,undefined);
 });
 
 test('Ranked free Loot and separate Aha Instant share stay isolated in one combat replay',async()=>{

@@ -362,11 +362,13 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
    if(step.damage&&row.triggered){
     const p=rankedParams(unit.id,'150604'),level=Number((ranked?.profiles[unit.id]?.traceLevels as Record<string,unknown>|undefined)?.['150603']);
     if(!p||![p[3],p[5]].every(v=>Number.isFinite(v)&&v>=0)||!Number.isInteger(level)||level<1||level>100||row.coefficient===undefined){warnings.push('Ranked Loot damage requires Talent MMR and Ultimate rank.');continue;}
+    const overflow=state.ascended?ascended?.params['1506']?.[0]:p[1];
+    if(!Number.isFinite(p[0])||p[0]<=0||overflow===undefined||!Number.isFinite(overflow)||overflow<0||unit.resources.mmr>p[0]+overflow){warnings.push('Ranked Loot MMR exceeds recorded active cap or cap unavailable.');continue;}
     const hp=step.damage.postHitHp;
     if(row.reward==='sword'&&(!hp||Object.keys(hp).length!==step.damage.enemyIds.length||step.damage.enemyIds.some(id=>!Object.prototype.hasOwnProperty.call(hp,id)||!Number.isFinite(hp[id])||hp[id]<0)||!step.damage.enemyIds.some(id=>hp[id]>0))){warnings.push('Sword requires explicit post-Loot HP for all resolved enemies and a surviving target.');continue;}
     const packet:ActionPacket={label:'Top Loot Box · split Elation',kind:'elation',coefficient:row.coefficient,count:1,element:'Imaginary',scalingStat:'none',target:'inspected',usingBanger:true,pointsOverride:unit.resources.banger,attackerUnitId:unit.id,critOverflowPoints:unit.resources.mmr,critPerPoint:p[3]*100,critDamagePerOverflow:p[5]*100,source:{characterId:'1506',formId:'1506',abilityId:'150603',actionId:'sw999Loot',level}};
     if(validateActionPacket(packet)){warnings.push('Invalid ranked Loot damage packet.');continue;}
-    damageGroup={id:step.attemptId!,unitId:unit.id,hitPlan:step.damage.enemyIds.map(enemyId=>({enemyId,packet:{...packet}})),...(row.reward==='sword'?{swordCoefficient:rankedLoot![4]*100,postHitHp:{...hp}}:{})};
+    damageGroup={id:step.attemptId!,unitId:unit.id,hitPlan:step.damage.enemyIds.map(enemyId=>({enemyId,packet:{...packet,source:packet.source?{...packet.source}:undefined}})),...(row.reward==='sword'?{swordCoefficient:rankedLoot![4]*100,postHitHp:{...hp}}:{})};
    }
    if(shared){
     let staged=state;
@@ -383,7 +385,7 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
     }
     const before=state;
     state={...staged,skillPoints:{...staged.skillPoints!,...(!free?{lootCredits:{...staged.skillPoints!.lootCredits,[step.attemptId!]:{transactionId:step.spEventId!,unitId:unit.id}}}:{}),lootChance:{...staged.skillPoints!.lootChance,[unit.id]:result.state.chance}}};
-    if(damageGroup){lootGroups.push(damageGroup);for(const hit of damageGroup.hitPlan)timeline.push({kind:'hit',packet:hit.packet,attackerId:unit.id,enemyId:hit.enemyId,lootId:damageGroup.id});}
+    if(damageGroup){lootGroups.push(damageGroup);for(const hit of damageGroup.hitPlan)timeline.push({kind:'hit',packet:{...hit.packet,source:hit.packet.source?{...hit.packet.source}:undefined},attackerId:unit.id,enemyId:hit.enemyId,lootId:damageGroup.id});}
     for(const outcome of outcomes)publish(outcome,index,before);
     lootAttemptIds.add(step.attemptId!);
     if(free){state={...state,units:state.units.map(u=>u.id===unit.id?{...u,silverWolfLifecycle:{...u.silverWolfLifecycle!,freeRemaining:u.silverWolfLifecycle!.freeRemaining!-1,...(u.silverWolfLifecycle!.progress?{progress:{...u.silverWolfLifecycle!.progress,lootResolved:u.silverWolfLifecycle!.progress.lootResolved+1}}:{}),freeAttemptIds:[...(u.silverWolfLifecycle!.freeAttemptIds??[]),step.attemptId!]}}:u)};}

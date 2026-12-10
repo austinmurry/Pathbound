@@ -68,3 +68,6 @@ Owner approved 6D.1D.6 sequence: 6A global SP/Thrill; 6B Godmode; 6C Loot damage
 
 
 6D.1D.6C second batch submitted: explicit damage outcomes and separate Loot/Instant cross-mechanic regression. e4f85b4 passed. CI pending; final 6C audit next.
+
+
+6D.1D.6C final bounded audit submitted; ca0f240 passed. CI pending. Next 6D.1D.6D secondary action scheduling.

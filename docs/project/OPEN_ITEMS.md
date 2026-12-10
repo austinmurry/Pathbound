@@ -64,3 +64,6 @@ Pearl delayed charge and explicit consumption, Evanescia Banger/energy and Fox r
 
 
 6C second batch adds explicit Loot crit outcomes and free/paid combined regression. EL-R02 remains open for actual HP evolution and target timing/ties; EL-R08 for intra-Instant Loot eligibility and scheduler dispatch (separate scopes only here), EL-R09 independent parity. CI pending.
+
+
+6C final audit: structural provenance, MMR cap and overflow, explicit actor Merrymake, enemy totals and HP roster validation added. CI pending. EL-R02 remains open for dynamic HP/defeat and exact target sampling/ties; EL-R06/R08 for atomic damage/reward scheduling and intra-Instant triggers; EL-R09 independent numerical parity and automatic actor modifiers. No claim of full battle simulation.

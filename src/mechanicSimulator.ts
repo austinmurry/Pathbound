@@ -16,6 +16,7 @@ export type SequenceResult={
   diagnostics:ActionDiagnostic[];
   activeEffects?:ActiveEffect[];
   supportResults?:{label:string;value:number}[];
+  enemyTotals?:Record<string,number>;
   lootTallies?:{id:string;damage:number;swordDamage:number|null;targetId?:string;complete:boolean;mode:'expected'|'explicit'}[];
   instantTally?:number;
   instantTallies?:{id:string;eligibleDamage:number;sharePerEnemy:number|null;complete:boolean;mode:'expected'|'explicit'}[];
@@ -26,7 +27,7 @@ export function evaluateMechanicSequence(input:{
   settings:MechanicSettings;effects?:DamageEffect[];additionalElation?:number;
   timeline?:readonly ReplayStep[];initialEffects?:readonly ActiveEffect[];
   baseStats?:DamageStat[];
-  attackerProfiles?:Readonly<Record<string,{stats:DamageStat[];baseStats?:DamageStat[];level:number;additionalElation?:number;damageEffects?:DamageEffect[]}>>;
+  attackerProfiles?:Readonly<Record<string,{stats:DamageStat[];baseStats?:DamageStat[];level:number;additionalElation?:number;merrymakeBonus?:number;damageEffects?:DamageEffect[]}>>;
   enemyProfiles?:Readonly<Record<string,DamageScenario & {resByElement?:Partial<Record<DamageScenario['element'],number>>}>>;
   /** Owned enemy-specific effects are distinct from global scenario effects. */
   enemyEffectsById?:Readonly<Record<string,readonly DamageEffect[]>>;
@@ -63,7 +64,14 @@ export function evaluateMechanicSequence(input:{
   const lootTallies:NonNullable<SequenceResult['lootTallies']>=[];
   const closedLoot=new Set<string>();let previousLoot:string|undefined;
   const insertions:{after:number;rows:SequenceHitResult[]}[]=[];
-  const samePacket=(a:typeof packets[number]['event'],b:typeof packets[number]['event'])=>Object.keys({...a,...b}).every(key=>a[key as keyof typeof a]===b[key as keyof typeof b]);
+  const samePacket=(a:typeof packets[number]['event'],b:typeof packets[number]['event'])=>Object.keys({...a,...b}).every(key=>{
+    if(key==='source'){
+      if(!a.source||!b.source)return a.source===b.source;
+      const x=a.source,y=b.source;
+      return Object.keys({...x,...y}).every(k=>x[k as keyof typeof x]===y[k as keyof typeof y]);
+    }
+    return a[key as keyof typeof a]===b[key as keyof typeof b];
+  });
   for(const d of diagnostics)notes.push(d.label+': '+d.reason);
   for(const {event,active,attackerId,enemyId,instantEligible,instantId,instantHitIndex,lootId} of packets){
     const group=instantId?groupMap.get(instantId):undefined;
@@ -77,6 +85,7 @@ export function evaluateMechanicSequence(input:{
       if(scoped&&(closed.has(instantId)||instantHitIndex!==next||event.count!==1))invalidGroups.add(instantId);
       seen.set(instantId,next+event.count);
       if(scoped&&!group)orphanScopedHit=true;
+      if(lootId)invalidGroups.add(instantId);
       if(group){
         const planned=group.hitPlan?.[next];
         if(!planned||planned.attackerId!==attackerId||planned.enemyId!==enemyId||planned.eligible!==instantEligible||!samePacket(planned.packet,event))invalidGroups.add(instantId);
@@ -101,7 +110,7 @@ export function evaluateMechanicSequence(input:{
     const actorBase=attacker?attacker.baseStats:input.baseStats;
     if(lootId&&(!['Elation','CRIT Rate','CRIT DMG'].every(stat=>actorStats.filter(s=>s.stat===stat&&Number.isFinite(s.value)).length===1)||actorStats.some(s=>!Number.isFinite(s.value))))badLoot.add(lootId);
     const enemyProfile=selectedEnemyProfile??enemy;
-    if(lootId&&(!Number.isInteger(enemyProfile.enemyLevel)||enemyProfile.enemyLevel<1))badLoot.add(lootId);
+    if(lootId&&(!Number.isInteger(enemyProfile.enemyLevel)||enemyProfile.enemyLevel<1||!Number.isFinite(attacker?.merrymakeBonus??settings.merrymakeBonus)))badLoot.add(lootId);
     if(group&&(!['Elation','CRIT Rate','CRIT DMG'].every(stat=>actorStats.filter(s=>s.stat===stat&&Number.isFinite(s.value)).length===1)||actorStats.some(s=>!Number.isFinite(s.value))||!Number.isInteger(enemyProfile.enemyLevel)||enemyProfile.enemyLevel<1))invalidGroups.add(group.id);
     const modifiers:DamageEffect[]=attacker?[...effects.filter(e=>e.target==='enemy'),...(attacker.damageEffects??[]).filter(e=>e.target==='self')]:event.manualAllyProfile?effects.filter(e=>e.target==='enemy'):[...effects];
     // Scoped multi-enemy replay must not broadcast inspected-only debuffs.
@@ -176,7 +185,7 @@ export function evaluateMechanicSequence(input:{
     }else if(event.kind==='elation'){
       const points=event.pointsOverride??(event.usingBanger?settings.certifiedBangerPoints:settings.punchline);
       const result=calculateElationDamage({stats:hitStats,enemy:hitEnemy,effects:hitEffects,settings:{
-        points,merrymakeBonus:settings.merrymakeBonus,coefficient:event.coefficient,
+        points,merrymakeBonus:attacker?.merrymakeBonus??settings.merrymakeBonus,coefficient:event.coefficient,
         usingBanger:event.usingBanger===true,additionalElation:attacker?.additionalElation??(attacker?0:input.additionalElation??0)
       }});
       if(result){average=result.average;nonCrit=result.nonCrit;crit=result.crit;}
@@ -237,10 +246,11 @@ export function evaluateMechanicSequence(input:{
       const damage=lootTotal.get(loot.id)??0,ids=loot.hitPlan.map(h=>h.enemyId),hp=loot.postHitHp;
       const sword=loot.swordCoefficient!==undefined;
       const outcomes=input.lootCritOutcomes?.[loot.id],mode=outcomes===undefined?'expected':'explicit';
-      const targetId=sword&&hp&&ids.every(id=>Number.isFinite(hp[id])&&hp[id]>=0)?ids.reduce((best,id)=>hp[id]>hp[best]?id:best,ids[0]):undefined;
-      const complete=!!replay&&input.resourceReplayComplete!==false&&!orphanLoot&&!unknownLootOutcomes&&(!outcomes||outcomes.length===ids.length)&&lootMap.size===input.lootGroups.length&&!badLoot.has(loot.id)&&diagnostics.length===0&&replay.diagnostics.length===0&&ids.length>=1&&ids.length<=5&&new Set(ids).size===ids.length&&lootSeen.get(loot.id)===ids.length&&Number.isFinite(damage)&&damage>=0&&(!sword||!!targetId&&!!hp&&hp[targetId]>0&&Number.isFinite(loot.swordCoefficient)&&loot.swordCoefficient!>=0&&loot.swordCoefficient!<=100);
+      const validHp=!!hp&&Object.keys(hp).length===ids.length&&ids.every(id=>Object.prototype.hasOwnProperty.call(hp,id)&&Number.isFinite(hp[id])&&hp[id]>=0);
+      const targetId=sword&&validHp&&hp&&ids.length?ids.reduce((best,id)=>hp[id]>hp[best]?id:best,ids[0]):undefined;
+      const complete=!!replay&&input.resourceReplayComplete!==false&&!orphanLoot&&!unknownLootOutcomes&&(!outcomes||outcomes.length===ids.length)&&lootMap.size===input.lootGroups.length&&!badLoot.has(loot.id)&&diagnostics.length===0&&replay.diagnostics.length===0&&ids.length>=1&&ids.length<=5&&new Set(ids).size===ids.length&&lootSeen.get(loot.id)===ids.length&&Number.isFinite(damage)&&damage>=0&&(!sword||validHp&&!!targetId&&!!hp&&hp[targetId]>0&&Number.isFinite(loot.swordCoefficient)&&loot.swordCoefficient!>=0&&loot.swordCoefficient!<=100);
       const swordDamage=complete&&sword?rounded(damage*loot.swordCoefficient!/100):null;
-      lootTallies.push({id:loot.id,damage:rounded(damage),swordDamage,targetId,complete,mode});
+      lootTallies.push({id:loot.id,damage:rounded(damage),swordDamage,targetId:complete?targetId:undefined,complete,mode});
       if(!complete){notes.push('Loot '+loot.id+': damage tally incomplete; Sword withheld.');continue;}
       if(swordDamage!==null)insertions.push({after:lootLast.get(loot.id)!,rows:[{label:'Big Flipping Sword · derived True DMG',kind:'true',count:1,average:swordDamage,nonCrit:swordDamage,crit:null,element:'Imaginary',isFollowUp:false,target:'inspected',attackerId:loot.unitId,enemyId:targetId,lootId:loot.id,...(mode==='explicit'?{resolvedDamage:swordDamage}:{})}]});
     }
@@ -272,7 +282,10 @@ export function evaluateMechanicSequence(input:{
     const absorbed=Math.min(capacity,reduced*support.coefficient/100);
     supportResults.push({label:'Repellency capacity',value:rounded(capacity)},{label:'Damage absorbed (assumed reduction first)',value:rounded(absorbed)},{label:'Remaining incoming damage',value:rounded(reduced-absorbed)});
   }
-  return {rows,supportResults,lootTallies:input.lootGroups?lootTallies:undefined,instantTallies:scoped?instantTallies:undefined,instantTally:replay?rounded(instantTally):undefined,
+  const byEnemy=new Map<string,number>();
+  for(const row of rows)if(row.enemyId)byEnemy.set(row.enemyId,(byEnemy.get(row.enemyId)??0)+(row.resolvedDamage??row.average));
+  const enemyTotals=Object.fromEntries([...byEnemy].map(([id,value])=>[id,rounded(value)]));
+  return {rows,supportResults,enemyTotals:replay?enemyTotals:undefined,lootTallies:input.lootGroups?lootTallies:undefined,instantTallies:scoped?instantTallies:undefined,instantTally:replay?rounded(instantTally):undefined,
     inspectedTotal:rounded(rows.filter(x=>x.target==='inspected').reduce((n,x)=>n+(x.resolvedDamage??x.average),0)),
     adjacentTotal:rounded(rows.filter(x=>x.target==='adjacent').reduce((n,x)=>n+(x.resolvedDamage??x.average),0)),
     notes:[...new Set(notes)],diagnostics,activeEffects:replay?.active};
