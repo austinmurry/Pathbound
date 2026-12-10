@@ -958,4 +958,19 @@ test('Ranked Silver Wolf Godmode entry and explicit Enhanced Basic completion pr
  const low={...initial,units:[{...initial.units[0],resources:{...initial.units[0].resources,mmr:59}}]};
  assert.equal(run(low,[enter]).state.units[0].control.godmode,false);
  assert.equal(initial.units[0].control.godmode,false);
+ // Explicit checkpoint positions are synthetic, not claimed game timings.
+ const staged=run(initial,[enter,{...basic('wave'),swProgress:{waveId:'w1',enemyIds:['boss'],lootAfter:[20,50,80]}}]);
+ assert.equal(staged.timeline.filter(x=>x.kind==='hit').length,0);
+ const bounce=(start,n,target='boss')=>({kind:'silverWolfBounce',unitId:'s',actionId:'wave',start,targets:Array(n).fill(target)});
+ const interrupt={kind:'silverWolfWaveInterrupt',unitId:'s',actionId:'wave',waveId:'w1'};
+ const resume={kind:'silverWolfWaveResume',unitId:'s',actionId:'wave',waveId:'w2',enemyIds:['new']};
+ const early=run(staged.state,[free('wave')[0],bounce(0,21)]);assert.equal(early.complete,false);assert.deepEqual(early.state,staged.state);
+ const part=run(staged.state,[bounce(0,20),free('wave')[0],bounce(20,10),interrupt]);
+ assert.equal(part.timeline.filter(x=>x.kind==='hit').length,30);assert.equal(part.state.units[0].silverWolfLifecycle.progress.nextBounce,30);
+ const bad=run(part.state,[bounce(30,20),finish('wave')]);assert.equal(bad.complete,false);assert.deepEqual(bad.state,part.state);
+ const tail=run(part.state,[resume,bounce(30,20,'new'),free('wave')[1],bounce(50,30,'new'),free('wave')[2],bounce(80,20,'new'),{kind:'silverWolfFinalHit',unitId:'s',actionId:'wave'},finish('wave')]);
+ assert.equal(tail.complete,true,tail.warnings.join('; '));assert.equal(tail.timeline.filter(x=>x.kind==='hit').length,71);assert.ok(tail.timeline.filter(x=>x.kind==='hit').every(x=>x.enemyId==='new'));
+ assert.equal(tail.waveTransitions[0].extraTurnRequested,true);assert.equal(tail.state.units[0].control.enhancedBasics,1);
+ assert.equal(tail.state.units[0].resources.mmr,60);assert.equal(tail.state.skillPoints.balance,2);
+ const duplicateWave=run(part.state,[{...resume,waveId:'w1'}]);assert.deepEqual(duplicateWave.state,part.state);
 });

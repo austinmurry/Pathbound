@@ -112,7 +112,9 @@ export function controlResources(unit:ResourceUnit,state:ResourceControlState,ev
 
 /** Explicit shared ledger. No inferred baseline duration or automatic Aha turn. */
 export type BangerGrant={points:number;remainingTurns:number|null};
-export type TeamResourceUnit=ResourceUnit & {control:ResourceControlState;bangerGrants:BangerGrant[];silverWolfLifecycle?:{usedIds:string[];pendingBasic?:string;chance:number;freeRemaining?:number;freeAttemptIds?:string[]}};
+/** Explicit caller-provided bounce checkpoints; the catalogue does not expose their positions. */
+export type SilverWolfBasicProgress={bounceTotal:number;nextBounce:number;lootAfter:readonly number[];lootResolved:number;waveId:string;waveIds:string[];enemyIds:readonly string[];interrupted:boolean;finalEmitted:boolean};
+export type TeamResourceUnit=ResourceUnit & {control:ResourceControlState;bangerGrants:BangerGrant[];silverWolfLifecycle?:{usedIds:string[];pendingBasic?:string;chance:number;freeRemaining?:number;freeAttemptIds?:string[];progress?:SilverWolfBasicProgress}};
 export type SkillPointLedger={balance:number;cap:number;thrill:Record<string,number>;transactions:Record<string,{unitId:string;spent:number;thrillSpent:number;gained:number}>;lootCredits?:Record<string,{transactionId:string;unitId:string}>;lootChance?:Record<string,number>};
 export type TeamResourceState={punchline:number;skillPoints?:SkillPointLedger;lastTurnStarts?:Record<string,string>;seenTurnStarts?:Record<string,string[]>;units:TeamResourceUnit[];ascended?:{rank:1|2;ahaUnitId:string;remainingTurns?:number;evanesciaProgress:Record<string,number>;evanesciaReady:Record<string,boolean>;overflowEnergy?:Record<string,number>;instant?:{id:string;consumed:number};closedInstants?:string[];pearlTurns?:Record<string,{id:string;banger:number;punchline:number}>;closedPearlTurns?:string[]}};
 export type AscendedResourceContext={rank:1|2;ahaUnitId:string;params:Readonly<Record<string,readonly number[]>>;waveflairTraceUnits?:readonly string[];completeRoster?:boolean;elationUnitIds?:readonly string[]};
@@ -134,7 +136,7 @@ export type TeamResourceEvent=
  |{kind:'ahaActionCompleted';unitId:string}
  |{kind:'silverWolfElationMMR';unitId:string;amount:number}
  |{kind:'silverWolfGodmodeEnter'|'silverWolfBasicComplete';unitId:string;actionId:string}
- |{kind:'silverWolfBasicStart';unitId:string;actionId:string;freeCount?:number}
+ |{kind:'silverWolfBasicStart';unitId:string;actionId:string;freeCount?:number;progress?:SilverWolfBasicProgress}
  |{kind:'ascendedStraightFire';unitId:string}
  |{kind:'ascendedYaoUltimate';unitId:string;maxEnergy:number}
  |{kind:'ascendedEvanesciaUltimate';unitId:string;maxEnergy?:number}
@@ -373,9 +375,9 @@ export function advanceTeamResources(input:TeamResourceState,event:TeamResourceE
    }else if(event.kind==='silverWolfBasicStart'){
     if(!u.control.godmode||history.pendingBasic||history.usedIds.includes(event.actionId))return warn('Enhanced Basic cannot start.');
     if(event.freeCount!==undefined&&(!Number.isInteger(event.freeCount)||event.freeCount<0||event.freeCount>100))return warn('Invalid Enhanced Basic Loot count.');
-    u.silverWolfLifecycle={...history,usedIds:[...history.usedIds,event.actionId],pendingBasic:event.actionId,freeRemaining:event.freeCount??0};
+    u.silverWolfLifecycle={...history,usedIds:[...history.usedIds,event.actionId],pendingBasic:event.actionId,freeRemaining:event.freeCount??0,...(event.progress?{progress:{...event.progress,lootAfter:[...event.progress.lootAfter],waveIds:[...event.progress.waveIds],enemyIds:[...event.progress.enemyIds]}}:{})};
    }else{
-    if(history.pendingBasic!==event.actionId||(history.freeRemaining??0)!==0)return warn('No matching Enhanced Basic with all Loot opportunities resolved.');
+    if(history.pendingBasic!==event.actionId||(history.freeRemaining??0)!==0||history.progress&&(!history.progress.finalEmitted||history.progress.interrupted||history.progress.nextBounce!==history.progress.bounceTotal))return warn('No matching Enhanced Basic with all Loot opportunities resolved.');
     const next=controlResources(u,u.control,{kind:'silverWolfEnhancedBasicFinished',limit:p[4]});
     if(!next.accepted)return warn(next.warning??'Enhanced Basic completion rejected.');
     u.control=next.state;u.resources=next.unit.resources;

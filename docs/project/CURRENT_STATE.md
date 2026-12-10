@@ -57,3 +57,7 @@ Mixed SW MMR/readiness, enhanced Loot reset, inspected-target Woe, staged outcom
 
 ## 6D.1D.6B second batch submitted
 7c442dd independently passed. Ranked free Loot opportunity counts and explicit shared-ledger reward boundaries; completion gated on exhaustion. CI pending. Next lifecycle audit including bounce/wave progression and probability scope. Latest validated implementation 7c442dd.
+
+
+## 6D.1D.6B third batch submitted
+1eaa208 independently passed. Explicit bounce cursor, Loot checkpoints, wave interruption/resume and final split gate added. CI pending. Next bounded lifecycle acceptance and 6D.1D.6C Loot damage integration after CI. Latest validated implementation 1eaa208.

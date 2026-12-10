@@ -55,3 +55,6 @@ Pearl delayed charge and explicit consumption, Evanescia Banger/energy and Fox r
 
 
 6B second batch: free opportunity count, unique receipts, completion gate added. EL-R05/R06 remain open: exact free probability interaction and Banger eligibility, bounce interleaving and wave resume, legacy no-shared lifecycle, paid-credit timing. Sword actual damage 6C. CI pending.
+
+
+6B third batch: explicit caller-supplied checkpoints and wave boundaries implemented, CI pending. EL-R05/R06/R08 remain open for exact game checkpoint positions, damage snapshot timing, free probability/Banger semantics, automatic HP/wave detection, once-per-turn buff extension and action scheduling. Legacy preview is not full combat. Sword actual tally 6C.

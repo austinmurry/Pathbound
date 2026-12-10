@@ -59,3 +59,6 @@ Owner approved 6D.1D.6 sequence: 6A global SP/Thrill; 6B Godmode; 6C Loot damage
 
 
 6D.1D.6B second batch submitted: separate free Enhanced Basic Loot opportunities; 7c442dd passed. CI pending.
+
+
+6D.1D.6B third batch submitted: explicit staged bounce/wave continuation, final hit and completion gates. 1eaa208 passed. CI pending; next 6C after bounded acceptance.
