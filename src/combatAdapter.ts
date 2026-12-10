@@ -218,4 +218,4 @@ export function replayActionEffects(steps:readonly ReplayStep[],initial:readonly
 }
 
 /** Manifest for a fully allocated explicit Instant; no inferred targets. */
-export type InstantDamageGroup={id:string;ahaUnitId:string;enemyIds:readonly string[];shareCoefficient:number;expectedHits:number;complete:boolean};
+export type InstantDamageGroup={id:string;ahaUnitId:string;enemyIds:readonly string[];shareCoefficient:number;expectedHits:number;complete:boolean;hitPlan:readonly {attackerId:string;enemyId:string;packet:ActionPacket;eligible:boolean}[]};

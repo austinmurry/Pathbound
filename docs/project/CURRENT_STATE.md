@@ -30,3 +30,7 @@ Mixed SW MMR/readiness, enhanced Loot reset, inspected-target Woe, staged outcom
 
 ## 6D.1D.5F second batch submitted
 93240da independently verified passing. Ordered share result rows, per-hit identities, strict finishing sequence checks and explicit crit outcome mode added. CI pending. Next review 5F validation and remaining gaps before 6D.1D.6 global resource integration. Latest validated implementation 93240da.
+
+
+## 6D.1D.5F final audit submitted
+ e04c88b independently passed. Hit plan validation, orphan rejection, stat completeness and enemy-specific resistance/effect routing hardened; CI pending. Next 6D.1D.6 first batch shared SP ledger after acceptance. Latest validated implementation e04c88b.

@@ -37,3 +37,6 @@ Pearl delayed charge and explicit consumption, Evanescia Banger/energy and Fox r
 
 
 6D.1D.5F second batch: chronological result rows, per-hit identity checks and explicit crit outcomes added, CI pending. EL-R08/R09 remain open for HP/defeat, ordered combat-event dispatch (not merely rows), exact intra-Instant triggers, rounding, per-unit modifier coverage and independent parity.
+
+
+5F final bounded audit: packet substitution, orphan hits, missing stats and enemy-specific routing regression added. CI pending. EL-R01/R02/R03/R05/R06/R07/R08/R09 remain open; EL-R04 probability evidence remains open. Caller must forward replay completeness. Actual combat-event dispatch/HP, secondary action timing, per-unit modifiers and independent runtime parity remain downstream. No item closed solely by CI.

@@ -99,6 +99,7 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
    let stagedPearl=[...pearlCharges];
    let shareCoefficient:number|undefined,failed=false;
    let expectedHits=0;
+   const hitPlan:InstantDamageGroup['hitPlan'][number][]=[];
    const allocatedRandom=new Set<string>();
    for(const id of ordered){
     const u=staged.units.find(x=>x.id===id)!;
@@ -140,6 +141,7 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
     const emit=(packet:typeof seq.events[number],targetId:string,count:number)=>{
      const instantHitIndex=expectedHits;
      expectedHits+=count;
+     for(let i=0;i<count;i++)hitPlan.push({attackerId:id,enemyId:targetId,packet:{...packet,count:1,attackerUnitId:id},eligible:id!==ahaUnitId});
      hits.push({kind:'hit',packet:{...packet,count,attackerUnitId:id},attackerId:id,enemyId:targetId,instantEligible:id!==ahaUnitId,instantId,instantHitIndex});
     };
     let randomIndex=0;
@@ -184,7 +186,7 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
     else lootResetPending.add(id);
    }
    instants.push({id:instantId,participants:ordered,points:consumed,ascended:active,shareCoefficient,enemyCount,enemyId,ahaUnitId});
-   instantGroups.push({id:instantId,ahaUnitId,enemyIds:targetIds??[],shareCoefficient,expectedHits,complete:!!targetIds&&!stagedResults.some(result=>result.actions.length>0)&&!end?.actions.length&&!completed.actions.length});
+   instantGroups.push({id:instantId,ahaUnitId,enemyIds:targetIds??[],shareCoefficient,expectedHits,hitPlan,complete:!!targetIds&&!stagedResults.some(result=>result.actions.length>0)&&!end?.actions.length&&!completed.actions.length});
    // Fox requests from an Instant are dispatched only at an explicit later resource boundary.
    continue;
   }

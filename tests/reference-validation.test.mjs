@@ -841,6 +841,17 @@ test('Scoped Instant tally allocates actual heterogeneous enemy hits and never m
  const impossible=evaluateMechanicSequence({...args,instantCritOutcomes:outcomes});assert.equal(impossible.instantTallies[0].complete,false);
  const short=evaluateMechanicSequence({...args,instantCritOutcomes:{one:[false]}});assert.equal(short.instantTallies[0].complete,false);
  const extra=evaluateMechanicSequence({...args,instantCritOutcomes:{unknown:[false]}});assert.ok(extra.instantTallies.every(x=>!x.complete));
+ const altered=evaluateMechanicSequence({...args,timeline:replay.timeline.map(x=>x.kind==='hit'&&x.instantId==='one'&&x.instantHitIndex===0?{...x,packet:{...x.packet,coefficient:99}}:x)});
+ assert.equal(altered.instantTallies[0].complete,false);
+ const orphan=evaluateMechanicSequence({...args,timeline:[...replay.timeline,{...hitSteps[0],instantId:'orphan'}]});assert.ok(orphan.instantTallies.every(x=>!x.complete));
+ const incompleteResource=evaluateMechanicSequence({...args,resourceReplayComplete:false});assert.ok(incompleteResource.instantTallies.every(x=>!x.complete));
+ const missingStats=evaluateMechanicSequence({...args,attackerProfiles:{...ranked.profiles,y:{...ranked.profiles.y,stats:[]}}});assert.equal(missingStats.instantTallies[0].complete,false);
+ const elemental=evaluateMechanicSequence({...args,enemyProfiles:{boss:{...enemy,resByElement:{Physical:20,Quantum:0}},add:{...enemy,enemyRes:20}}});
+ assert.ok(Math.abs(elemental.instantTallies[0].eligibleDamage-base*(.8*.8+.7*.8))<.02);
+ const debuff={kind:'vulnerability',value:25,source:'synthetic enemy debuff',target:'enemy'};
+ const perEnemy=evaluateMechanicSequence({...args,enemyEffectsById:{add:[debuff]}});
+ assert.ok(Math.abs(perEnemy.instantTallies[0].eligibleDamage-base*(.8+.7*.8*(1.41/1.16)))<.02);
+ const ambiguous=evaluateMechanicSequence({...args,effects:[debuff]});assert.ok(ambiguous.instantTallies.every(x=>!x.complete));
  const absent=evaluateMechanicSequence({...args,enemyProfiles:{boss:enemy}});assert.ok(absent.instantTallies.every(x=>!x.complete));assert.equal(absent.rows.filter(x=>x.kind==='true').length,0);
  const duplicate=evaluateMechanicSequence({...args,instantGroups:[...replay.instantGroups,replay.instantGroups[0]]});assert.equal(duplicate.rows.filter(x=>x.kind==='true').length,0);
  const rejected=replayResourceEffects(initial,[{...step,randomTargets:{y:['boss']}}],talents,[],undefined,undefined,ranked);
