@@ -61,3 +61,6 @@ Pearl delayed charge and explicit consumption, Evanescia Banger/energy and Fox r
 
 
 6C first batch: EL-R02 ranked Loot damage and Sword expected tally implemented for explicit roster/HP snapshots. CI pending. Free regression, explicit crit outcomes, exact HP sampling/ties, dynamic HP/defeat, scheduler event emission, independent parity remain open. Legacy manual preview remains isolated.
+
+
+6C second batch adds explicit Loot crit outcomes and free/paid combined regression. EL-R02 remains open for actual HP evolution and target timing/ties; EL-R08 for intra-Instant Loot eligibility and scheduler dispatch (separate scopes only here), EL-R09 independent parity. CI pending.

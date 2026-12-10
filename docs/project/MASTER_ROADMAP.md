@@ -65,3 +65,6 @@ Owner approved 6D.1D.6 sequence: 6A global SP/Thrill; 6B Godmode; 6C Loot damage
 
 
 6D.1D.6B bounded lifecycle passed at 69a4fca. 6C first batch submitted: ranked Loot damage and derived Sword. CI pending.
+
+
+6D.1D.6C second batch submitted: explicit damage outcomes and separate Loot/Instant cross-mechanic regression. e4f85b4 passed. CI pending; final 6C audit next.

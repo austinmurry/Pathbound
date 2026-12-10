@@ -65,3 +65,7 @@ Mixed SW MMR/readiness, enhanced Loot reset, inspected-target Woe, staged outcom
 
 ## 6D.1D.6C first batch submitted
 69a4fca passed; bounded 6B accepted. Ranked Loot packets and per-proc derived Sword expected damage with explicit HP snapshot added. CI pending. Next free/paid numerical and explicit outcome integration audit. Latest validated implementation 69a4fca.
+
+
+## 6D.1D.6C second batch submitted
+ e4f85b4 independently passed. Explicit Loot crit outcomes and combined separate Loot/Instant regression added. CI pending. Next 6C final damage integration audit. Latest validated implementation e4f85b4.

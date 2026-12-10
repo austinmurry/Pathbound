@@ -16,7 +16,7 @@ export type SequenceResult={
   diagnostics:ActionDiagnostic[];
   activeEffects?:ActiveEffect[];
   supportResults?:{label:string;value:number}[];
-  lootTallies?:{id:string;damage:number;swordDamage:number|null;targetId?:string;complete:boolean}[];
+  lootTallies?:{id:string;damage:number;swordDamage:number|null;targetId?:string;complete:boolean;mode:'expected'|'explicit'}[];
   instantTally?:number;
   instantTallies?:{id:string;eligibleDamage:number;sharePerEnemy:number|null;complete:boolean;mode:'expected'|'explicit'}[];
 };
@@ -34,6 +34,8 @@ export function evaluateMechanicSequence(input:{
   resourceReplayComplete?:boolean;
   instantGroups?:readonly InstantDamageGroup[];
   lootGroups?:readonly LootDamageGroup[];
+  /** Explicit crit outcomes in the Loot manifest's enemy order. */
+  lootCritOutcomes?:Readonly<Record<string,readonly boolean[]>>;
   /** Optional per-Instant critical outcomes, indexed by zero-based hit identity. */
   instantCritOutcomes?:Readonly<Record<string,readonly boolean[]>>;
 }):SequenceResult{
@@ -57,6 +59,7 @@ export function evaluateMechanicSequence(input:{
   let orphanScopedHit=false;
   const lootMap=new Map(input.lootGroups?.map(g=>[g.id,g])??[]),lootSeen=new Map<string,number>(),lootTotal=new Map<string,number>(),lootLast=new Map<string,number>(),badLoot=new Set<string>();
   let orphanLoot=false;
+  const unknownLootOutcomes=Object.keys(input.lootCritOutcomes??{}).some(id=>!lootMap.has(id));
   const lootTallies:NonNullable<SequenceResult['lootTallies']>=[];
   const closedLoot=new Set<string>();let previousLoot:string|undefined;
   const insertions:{after:number;rows:SequenceHitResult[]}[]=[];
@@ -66,7 +69,7 @@ export function evaluateMechanicSequence(input:{
     const group=instantId?groupMap.get(instantId):undefined;
     const loot=lootId?lootMap.get(lootId):undefined;
     if(previousLoot!==lootId&&previousLoot)closedLoot.add(previousLoot);previousLoot=lootId;
-    if(lootId){const i=lootSeen.get(lootId)??0;lootSeen.set(lootId,i+1);const plan=loot?.hitPlan[i];if(!loot)orphanLoot=true;if(!plan||closedLoot.has(lootId)||loot?.unitId!==attackerId||plan.enemyId!==enemyId||!samePacket(plan.packet,event)||instantId||event.kind!=='elation'||event.preMitigatedInput!==undefined||!attackerId||!input.attackerProfiles?.[attackerId]||!enemyId||!input.enemyProfiles?.[enemyId])badLoot.add(lootId);}
+    if(lootId){const i=lootSeen.get(lootId)??0;lootSeen.set(lootId,i+1);const plan=loot?.hitPlan[i];if(!loot)orphanLoot=true;if(!plan||closedLoot.has(lootId)||loot?.unitId!==attackerId||plan.enemyId!==enemyId||!samePacket(plan.packet,event)||instantId||instantEligible===true||event.count!==1||event.kind!=='elation'||event.preMitigatedInput!==undefined||!attackerId||!input.attackerProfiles?.[attackerId]||!enemyId||!input.enemyProfiles?.[enemyId])badLoot.add(lootId);}
     if(previousInstant!==instantId&&previousInstant)closed.add(previousInstant);
     previousInstant=instantId;
     if(instantId){
@@ -98,6 +101,7 @@ export function evaluateMechanicSequence(input:{
     const actorBase=attacker?attacker.baseStats:input.baseStats;
     if(lootId&&(!['Elation','CRIT Rate','CRIT DMG'].every(stat=>actorStats.filter(s=>s.stat===stat&&Number.isFinite(s.value)).length===1)||actorStats.some(s=>!Number.isFinite(s.value))))badLoot.add(lootId);
     const enemyProfile=selectedEnemyProfile??enemy;
+    if(lootId&&(!Number.isInteger(enemyProfile.enemyLevel)||enemyProfile.enemyLevel<1))badLoot.add(lootId);
     if(group&&(!['Elation','CRIT Rate','CRIT DMG'].every(stat=>actorStats.filter(s=>s.stat===stat&&Number.isFinite(s.value)).length===1)||actorStats.some(s=>!Number.isFinite(s.value))||!Number.isInteger(enemyProfile.enemyLevel)||enemyProfile.enemyLevel<1))invalidGroups.add(group.id);
     const modifiers:DamageEffect[]=attacker?[...effects.filter(e=>e.target==='enemy'),...(attacker.damageEffects??[]).filter(e=>e.target==='self')]:event.manualAllyProfile?effects.filter(e=>e.target==='enemy'):[...effects];
     // Scoped multi-enemy replay must not broadcast inspected-only debuffs.
@@ -190,7 +194,14 @@ export function evaluateMechanicSequence(input:{
       if(typeof outcome!=='boolean'||(outcome&&(crit===null||rate<=0))||(!outcome&&crit!==null&&rate>=100))invalidGroups.add(group.id);
       else resolvedDamage=outcome?crit!:nonCrit;
     }
-    if(instantEligible===true&&event.preMitigatedInput===undefined){
+    const lootOutcomes=loot?input.lootCritOutcomes?.[loot.id]:undefined;
+    if(loot&&lootOutcomes!==undefined){
+      const outcome=lootOutcomes[(lootSeen.get(loot.id)??0)-1];
+      const rate=hitStats.find(s=>s.stat==='CRIT Rate')?.value??0;
+      if(typeof outcome!=='boolean'||!Number.isFinite(rate)||(outcome&&(crit===null||rate<=0))||(!outcome&&crit!==null&&rate>=100))badLoot.add(loot.id);
+      else resolvedDamage=outcome?crit!:nonCrit;
+    }
+    if(instantEligible===true&&event.preMitigatedInput===undefined&&!lootId){
       if(!scoped&&!instantId)instantTally+=average*event.count;
       if(group&&attackerId!==group.ahaUnitId)totals.set(group.id,(totals.get(group.id)??0)+(resolvedDamage??average)*event.count);
     }
@@ -200,7 +211,7 @@ export function evaluateMechanicSequence(input:{
       crit:crit===null?null:rounded(crit*event.count),element:event.element,
       isFollowUp:event.isFollowUp===true,target,attackerId,enemyId,instantId,instantHitIndex,lootId,...(resolvedDamage!==undefined?{resolvedDamage:rounded(resolvedDamage*event.count)}:{})});
     if(instantId)lastRow.set(instantId,rows.length-1);
-    if(lootId){lootTotal.set(lootId,(lootTotal.get(lootId)??0)+average*event.count);lootLast.set(lootId,rows.length-1);}
+    if(lootId){lootTotal.set(lootId,(lootTotal.get(lootId)??0)+(resolvedDamage??average)*event.count);lootLast.set(lootId,rows.length-1);}
   }
   if(scoped){
     // Any failed damage calculation or replay diagnostic makes this batch
@@ -225,14 +236,17 @@ export function evaluateMechanicSequence(input:{
     for(const loot of lootMap.values()){
       const damage=lootTotal.get(loot.id)??0,ids=loot.hitPlan.map(h=>h.enemyId),hp=loot.postHitHp;
       const sword=loot.swordCoefficient!==undefined;
+      const outcomes=input.lootCritOutcomes?.[loot.id],mode=outcomes===undefined?'expected':'explicit';
       const targetId=sword&&hp&&ids.every(id=>Number.isFinite(hp[id])&&hp[id]>=0)?ids.reduce((best,id)=>hp[id]>hp[best]?id:best,ids[0]):undefined;
-      const complete=!!replay&&input.resourceReplayComplete!==false&&!orphanLoot&&lootMap.size===input.lootGroups.length&&!badLoot.has(loot.id)&&diagnostics.length===0&&replay.diagnostics.length===0&&ids.length>=1&&ids.length<=5&&new Set(ids).size===ids.length&&lootSeen.get(loot.id)===ids.length&&Number.isFinite(damage)&&damage>=0&&(!sword||!!targetId&&!!hp&&hp[targetId]>0&&Number.isFinite(loot.swordCoefficient)&&loot.swordCoefficient!>=0&&loot.swordCoefficient!<=100);
+      const complete=!!replay&&input.resourceReplayComplete!==false&&!orphanLoot&&!unknownLootOutcomes&&(!outcomes||outcomes.length===ids.length)&&lootMap.size===input.lootGroups.length&&!badLoot.has(loot.id)&&diagnostics.length===0&&replay.diagnostics.length===0&&ids.length>=1&&ids.length<=5&&new Set(ids).size===ids.length&&lootSeen.get(loot.id)===ids.length&&Number.isFinite(damage)&&damage>=0&&(!sword||!!targetId&&!!hp&&hp[targetId]>0&&Number.isFinite(loot.swordCoefficient)&&loot.swordCoefficient!>=0&&loot.swordCoefficient!<=100);
       const swordDamage=complete&&sword?rounded(damage*loot.swordCoefficient!/100):null;
-      lootTallies.push({id:loot.id,damage:rounded(damage),swordDamage,targetId,complete});
+      lootTallies.push({id:loot.id,damage:rounded(damage),swordDamage,targetId,complete,mode});
       if(!complete){notes.push('Loot '+loot.id+': damage tally incomplete; Sword withheld.');continue;}
-      if(swordDamage!==null)insertions.push({after:lootLast.get(loot.id)!,rows:[{label:'Big Flipping Sword · derived True DMG',kind:'true',count:1,average:swordDamage,nonCrit:swordDamage,crit:null,element:'Imaginary',isFollowUp:false,target:'inspected',attackerId:loot.unitId,enemyId:targetId,lootId:loot.id}]});
+      if(swordDamage!==null)insertions.push({after:lootLast.get(loot.id)!,rows:[{label:'Big Flipping Sword · derived True DMG',kind:'true',count:1,average:swordDamage,nonCrit:swordDamage,crit:null,element:'Imaginary',isFollowUp:false,target:'inspected',attackerId:loot.unitId,enemyId:targetId,lootId:loot.id,...(mode==='explicit'?{resolvedDamage:swordDamage}:{})}]});
     }
   }
+  if(input.lootCritOutcomes)notes.push('Explicit Loot outcomes use supplied crit/non-crit results; Sword uses resolved damage, not expected damage.');
+  if(orphanLoot)notes.push('Unrecognized Loot hit identity; derived Loot rewards unavailable.');
   for(const entry of insertions.sort((a,b)=>b.after-a.after))rows.splice(entry.after+1,0,...entry.rows);
   if(!scoped&&replay&&sequence.instantShare&&instantTally>0){
     const share=sequence.instantShare;
