@@ -42,3 +42,7 @@ Mixed SW MMR/readiness, enhanced Loot reset, inspected-target Woe, staged outcom
 
 ## 6D.1D.6A second batch submitted
 2ea21c3 independently passed. Allowlisted ranked action SP transactions, explicit Farming reward boundary and action consumption records implemented; CI pending. Next 6A final conservation/credit provenance audit before 6B. Latest validated implementation 2ea21c3.
+
+
+## 6D.1D.6A final audit submitted
+69e5ace independently passed. Persisted paid credit receipts and probability in shared replay snapshots; strengthened history validation and added cross-replay regression. CI pending. Next 6D.1D.6B Godmode lifecycle after acceptance. Latest validated implementation 69e5ace.

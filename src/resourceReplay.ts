@@ -23,6 +23,10 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
  const actionSpRecords:{step:number;actionId:string;unitId:string;mechanicId:string;spent:number;thrillSpent:number;gained:number;attack:boolean;effectiveSpent:number}[]=[];
  const consumedLootCredits=new Map<string,number>();
  const lootAttemptIds=new Set<string>();
+ for(const [id,credit] of Object.entries(initial.skillPoints?.lootCredits??{})){
+  lootAttemptIds.add(id);consumedLootCredits.set(credit.transactionId,(consumedLootCredits.get(credit.transactionId)??0)+1);
+ }
+ for(const [id,chance] of Object.entries(initial.skillPoints?.lootChance??{}))lootStates[id]={chance,skillPoints:initial.skillPoints!.balance};
  type PearlCharge={sourceId:string;recipientId:string;coefficient:number;level:number};
  let pearlCharges:PearlCharge[]=[];
  const pearlAttacks=new Set<string>();
@@ -221,6 +225,7 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
    for(const id of stagedResets){
     if(lootStates[id])lootStates[id]={...lootStates[id],chance:1};
     else lootResetPending.add(id);
+    if(state.skillPoints)state={...state,skillPoints:{...state.skillPoints,lootChance:{...state.skillPoints.lootChance,[id]:1}}};
    }
    instants.push({id:instantId,participants:ordered,points:consumed,ascended:active,shareCoefficient,enemyCount,enemyId,ahaUnitId});
    instantGroups.push({id:instantId,ahaUnitId,enemyIds:targetIds??[],shareCoefficient,expectedHits,hitPlan,complete:!!targetIds&&!stagedResults.some(result=>result.actions.length>0)&&!end?.actions.length&&!completed.actions.length});
@@ -263,8 +268,15 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
    const unit=state.units.find(u=>u.id===step.unitId&&u.characterId==='1506');
    if(!unit){warnings.push('Loot Box requires an owned Silver Wolf profile.');continue;}
    const shared=state.skillPoints;
-   const credit=step.spEventId&&shared?shared.transactions[step.spEventId]:undefined;
+   const credit=step.spEventId&&shared&&Object.prototype.hasOwnProperty.call(shared.transactions,step.spEventId)?shared.transactions[step.spEventId]:undefined;
    if(shared&&(!step.spEventId||!step.attemptId?.trim()||lootAttemptIds.has(step.attemptId)||!credit||(consumedLootCredits.get(step.spEventId)??0)>=credit.spent+credit.thrillSpent)){warnings.push('Shared Loot attempt requires unused paid Skill Point credit and unique attempt identity.');continue;}
+   if(shared){
+    // Validate imported ledger history even for failed probability rolls / zero refunds.
+    const check=advanceTeamResources(state,{kind:'fixedPunchlineAction',points:0},talents,ascended);
+    if(check.warnings.length){warnings.push(...check.warnings);continue;}
+    if(!unit.control.godmode||unit.resources.banger<=0){warnings.push('Paid Loot credit requires active Godmode and Certified Banger.');continue;}
+    if(step.resetChance){warnings.push('Shared Loot chance reset requires a recorded action boundary.');continue;}
+   }
    const previous=lootStates[unit.id]??{chance:lootResetPending.has(unit.id)?1:step.startingChance,skillPoints:step.startingSkillPoints};
    const result=evaluateLootSequence({state:{...previous,skillPoints:shared?.balance??previous.skillPoints,punchline:state.punchline},params:step.params,godmode:unit.control.godmode,banger:unit.resources.banger>0,enemyCount:step.enemyCount,skillPointCap:shared?.cap??step.skillPointCap,attempts:[step.attempt],resetChance:step.resetChance,prepaid:!!shared});
    warnings.push(...result.warnings);
@@ -283,7 +295,8 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
      if(gain.warnings.length){warnings.push(...gain.warnings);continue;}
      staged=gain.state;outcomes.push(gain);
     }
-    const before=state;state=staged;
+    const before=state;
+    state={...staged,skillPoints:{...staged.skillPoints!,lootCredits:{...staged.skillPoints!.lootCredits,[step.attemptId!]:{transactionId:step.spEventId!,unitId:unit.id}},lootChance:{...staged.skillPoints!.lootChance,[unit.id]:result.state.chance}}};
     for(const outcome of outcomes)publish(outcome,index,before);
     lootAttemptIds.add(step.attemptId!);consumedLootCredits.set(step.spEventId!,(consumedLootCredits.get(step.spEventId!)??0)+1);
    }else if(row.punchlineGained){const before=state.punchline;process({kind:'punchlineGain',unitId:unit.id,amount:row.punchlineGained},index);if(state.punchline!==before+row.punchlineGained)warnings.push('Loot reward ledger mismatch; replay incomplete.');}

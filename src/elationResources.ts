@@ -113,7 +113,7 @@ export function controlResources(unit:ResourceUnit,state:ResourceControlState,ev
 /** Explicit shared ledger. No inferred baseline duration or automatic Aha turn. */
 export type BangerGrant={points:number;remainingTurns:number|null};
 export type TeamResourceUnit=ResourceUnit & {control:ResourceControlState;bangerGrants:BangerGrant[]};
-export type SkillPointLedger={balance:number;cap:number;thrill:Record<string,number>;transactions:Record<string,{unitId:string;spent:number;thrillSpent:number;gained:number}>};
+export type SkillPointLedger={balance:number;cap:number;thrill:Record<string,number>;transactions:Record<string,{unitId:string;spent:number;thrillSpent:number;gained:number}>;lootCredits?:Record<string,{transactionId:string;unitId:string}>;lootChance?:Record<string,number>};
 export type TeamResourceState={punchline:number;skillPoints?:SkillPointLedger;lastTurnStarts?:Record<string,string>;seenTurnStarts?:Record<string,string[]>;units:TeamResourceUnit[];ascended?:{rank:1|2;ahaUnitId:string;remainingTurns?:number;evanesciaProgress:Record<string,number>;evanesciaReady:Record<string,boolean>;overflowEnergy?:Record<string,number>;instant?:{id:string;consumed:number};closedInstants?:string[];pearlTurns?:Record<string,{id:string;banger:number;punchline:number}>;closedPearlTurns?:string[]}};
 export type AscendedResourceContext={rank:1|2;ahaUnitId:string;params:Readonly<Record<string,readonly number[]>>;waveflairTraceUnits?:readonly string[];completeRoster?:boolean;elationUnitIds?:readonly string[]};
 /** Bliss and Party Trick are aliases of the existing balances while ascended, never additive pools. */
@@ -142,7 +142,7 @@ export type TeamResourceEvent=
  |{kind:'ascendedPearlTurnEnd';unitId:string;turnId:string};
 export type TeamResourceResult={state:TeamResourceState;facesTransition?:{kind:'activated'|'refreshed'|'expired';unitId:string;remainingTurns:number;actionAdvance?:number};actions:ResourceActionRequest[];signals:ResourceSignal[];buffs:{unitId:string;stat:'CRIT DMG';value:number;turns:number}[];warnings:string[]};
 export function advanceTeamResources(input:TeamResourceState,event:TeamResourceEvent,talents:Readonly<Record<string,ResourceTalent>>,ascended?:AscendedResourceContext):TeamResourceResult{
- const state:TeamResourceState={...(input.ascended?{ascended:{...input.ascended,evanesciaProgress:{...input.ascended.evanesciaProgress},evanesciaReady:{...input.ascended.evanesciaReady},overflowEnergy:{...input.ascended.overflowEnergy},instant:input.ascended.instant?{...input.ascended.instant}:undefined,closedInstants:[...(input.ascended.closedInstants??[])],pearlTurns:{...input.ascended.pearlTurns},closedPearlTurns:[...(input.ascended.closedPearlTurns??[])]}}:{}),...(input.lastTurnStarts?{lastTurnStarts:{...input.lastTurnStarts}}:{}),...(input.seenTurnStarts?{seenTurnStarts:Object.fromEntries(Object.entries(input.seenTurnStarts).map(([id,ids])=>[id,[...ids]]))}:{}),...(input.skillPoints?{skillPoints:{...input.skillPoints,thrill:{...input.skillPoints.thrill},transactions:{...input.skillPoints.transactions}}}:{}),punchline:input.punchline,units:input.units.map(u=>({...u,resources:{...u.resources},control:{...u.control},bangerGrants:u.bangerGrants.map(g=>({...g}))}))};
+ const state:TeamResourceState={...(input.ascended?{ascended:{...input.ascended,evanesciaProgress:{...input.ascended.evanesciaProgress},evanesciaReady:{...input.ascended.evanesciaReady},overflowEnergy:{...input.ascended.overflowEnergy},instant:input.ascended.instant?{...input.ascended.instant}:undefined,closedInstants:[...(input.ascended.closedInstants??[])],pearlTurns:{...input.ascended.pearlTurns},closedPearlTurns:[...(input.ascended.closedPearlTurns??[])]}}:{}),...(input.lastTurnStarts?{lastTurnStarts:{...input.lastTurnStarts}}:{}),...(input.seenTurnStarts?{seenTurnStarts:Object.fromEntries(Object.entries(input.seenTurnStarts).map(([id,ids])=>[id,[...ids]]))}:{}),...(input.skillPoints?{skillPoints:{...input.skillPoints,thrill:{...input.skillPoints.thrill},transactions:{...input.skillPoints.transactions},...(input.skillPoints.lootCredits?{lootCredits:{...input.skillPoints.lootCredits}}:{}),...(input.skillPoints.lootChance?{lootChance:{...input.skillPoints.lootChance}}:{})}}:{}),punchline:input.punchline,units:input.units.map(u=>({...u,resources:{...u.resources},control:{...u.control},bangerGrants:u.bangerGrants.map(g=>({...g}))}))};
  const result:TeamResourceResult={state,actions:[],signals:[],buffs:[],warnings:[]};
  const warn=(message:string)=>{result.warnings.push(message);return result;};
  if(!valid(state.punchline)||new Set(state.units.map(u=>u.id)).size!==state.units.length||state.units.some(u=>!Object.values(u.resources).every(valid)||u.bangerGrants.some(g=>!valid(g.points)||(g.remainingTurns!==null&&(!Number.isInteger(g.remainingTurns)||g.remainingTurns<1)))||Math.abs(u.bangerGrants.reduce((n,g)=>n+g.points,0)-u.resources.banger)>1e-6))return warn('Invalid team resource ledger or untracked starting Banger.');
@@ -151,6 +151,20 @@ export function advanceTeamResources(input:TeamResourceState,event:TeamResourceE
  const sp=state.skillPoints;
  const integer=(n:number)=>Number.isInteger(n)&&n>=0&&n<=100000;
  if(sp&&(!integer(sp.balance)||!integer(sp.cap)||sp.cap<1||sp.balance>sp.cap||Object.entries(sp.thrill).some(([id,n])=>!integer(n)||!state.units.some(u=>u.id===id&&u.characterId==='1501'))))return warn('Invalid shared Skill Point ledger.');
+ if(sp){
+  const used=new Map<string,number>();
+  const own=(o:object,key:string)=>Object.prototype.hasOwnProperty.call(o,key);
+  for(const [id,tx] of Object.entries(sp.transactions)){
+   if(!id.trim()||!tx||![tx.spent,tx.thrillSpent,tx.gained].every(integer)||tx.gained>sp.cap||!state.units.some(u=>u.id===tx.unitId&&(!tx.thrillSpent||u.characterId==='1501')))return warn('Invalid shared SP transaction history.');
+  }
+  for(const [id,credit] of Object.entries(sp.lootCredits??{})){
+   if(!id.trim()||!credit||!own(sp.transactions,credit.transactionId)||!state.units.some(u=>u.id===credit.unitId&&u.characterId==='1506'))return warn('Invalid shared Loot credit history.');
+   const tx=sp.transactions[credit.transactionId],count=(used.get(credit.transactionId)??0)+1;
+   if(count>tx.spent+tx.thrillSpent)return warn('Shared Loot credit history exceeds paid expenditure.');
+   used.set(credit.transactionId,count);
+  }
+  if(Object.entries(sp.lootChance??{}).some(([id,chance])=>!Number.isFinite(chance)||chance<0||chance>1||!state.units.some(u=>u.id===id&&u.characterId==='1506')))return warn('Invalid shared Loot chance history.');
+ }
  const ap=(id:string)=>state.ascended?ascended?.params[id]:undefined;
  const beforeBanger=Object.fromEntries(state.units.map(u=>[u.id,u.resources.banger]));
  const unit='unitId' in event?state.units.find(u=>u.id===event.unitId):undefined;

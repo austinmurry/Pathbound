@@ -46,3 +46,6 @@ Pearl delayed charge and explicit consumption, Evanescia Banger/energy and Fox r
 
 
 6A second batch: conventional action cost rules and explicit ranked Farming gifts implemented, CI pending. EL-R01 remains open for unsupported special/support actions, livestream lifecycle and exact Thrill priority/cap; EL-R06/R08 for Great Boon dispatch, credit timing, cross-replay credit provenance and full action side effects. Free enhanced Basic Loot remains 6B/6C.
+
+
+6A final audit: paid credit receipts/chance persist in returned shared ledger and malformed histories rejected. CI pending. EL-R01/05/06 remain open for precise timing/expiry of credits, free enhanced Basic triggers, unsupported actions, exact Thrill priority/cap and unified scheduler. No account persistence implied.

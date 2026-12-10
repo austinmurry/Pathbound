@@ -905,3 +905,28 @@ test('Ranked SP actions and Farming share atomic payment, reward and trigger pro
  const rejected=replayResourceEffects(noFunds,[farming],...args);assert.equal(rejected.complete,false);assert.deepEqual(rejected.state,noFunds);assert.equal(rejected.actionSpRecords.length,0);
  const unreal=replayResourceEffects(initial,[{...farming,gift:'unrealBanger'}],...args);assert.equal(unreal.state.punchline,1);assert.equal(unreal.state.skillPoints.balance,1);
 });
+
+test('Shared Loot credit and probability survive replay continuation without duplicate refunds',async()=>{
+ const resources=url('elationResources');
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE,advanceTeamResources}=await import(resources);
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence'),resourceActionBuilder:url('resourceActionBuilder',{mechanicSequences:url('mechanicSequences')})}));
+ const make=(id,characterId)=>({id,characterId,resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]});
+ const s=make('s','1506');s.control.godmode=true;s.resources.banger=1;s.bangerGrants=[{points:1,remainingTurns:2}];
+ const initial={punchline:0,skillPoints:{balance:3,cap:5,thrill:{p:1},transactions:{}},units:[s,make('p','1501')]};
+ const spend={kind:'resource',event:{kind:'skillPointChange',unitId:'p',eventId:'paid',spend:3,gain:0,useThrill:true}};
+ const loot={kind:'loot',unitId:'s',spEventId:'paid',attemptId:'first',params:[60,0,.45,.2,.2,3,2],enemyCount:1,skillPointCap:5,startingSkillPoints:3,startingChance:1,attempt:{roll:0,reward:'egg'}};
+ const first=replayResourceEffects(initial,[spend,loot],{});
+ assert.equal(first.complete,true,first.warnings.join('; '));assert.equal(first.state.skillPoints.balance,3);
+ assert.equal(first.state.skillPoints.lootChance.s,.2);
+ const next=replayResourceEffects(first.state,[{...loot,attemptId:'second',attempt:{roll:.5}},{...loot,attemptId:'third'}],{});
+ assert.equal(next.complete,true,next.warnings.join('; '));assert.equal(next.state.skillPoints.balance,5);assert.equal(next.lootRows[0].row.triggered,false);assert.equal(next.state.skillPoints.lootChance.s,.04000000000000001);
+ assert.equal(Object.keys(next.state.skillPoints.lootCredits).length,3);
+ const dup=replayResourceEffects(next.state,[loot,{...loot,attemptId:'fourth'}],{});
+ assert.equal(dup.complete,false);assert.equal(dup.lootRows.length,0);assert.deepEqual(dup.state,next.state);
+ const malformed={...next.state,skillPoints:{...next.state.skillPoints,lootCredits:{...next.state.skillPoints.lootCredits,extra:{transactionId:'paid',unitId:'s'}}}};
+ const invalid=advanceTeamResources(malformed,{kind:'skillPointChange',unitId:'p',eventId:'new',spend:0,gain:1},{});
+ assert.ok(invalid.warnings.length);assert.deepEqual(invalid.state,malformed);
+ const badReset=replayResourceEffects(first.state,[{...loot,attemptId:'reset',resetChance:true}],{});
+ assert.equal(badReset.complete,false);assert.deepEqual(badReset.state,first.state);
+ assert.equal(initial.skillPoints.balance,3);assert.equal(first.state.skillPoints.balance,3);
+});
