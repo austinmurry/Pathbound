@@ -112,7 +112,7 @@ export function controlResources(unit:ResourceUnit,state:ResourceControlState,ev
 
 /** Explicit shared ledger. No inferred baseline duration or automatic Aha turn. */
 export type BangerGrant={points:number;remainingTurns:number|null};
-export type TeamResourceUnit=ResourceUnit & {control:ResourceControlState;bangerGrants:BangerGrant[]};
+export type TeamResourceUnit=ResourceUnit & {control:ResourceControlState;bangerGrants:BangerGrant[];silverWolfLifecycle?:{usedIds:string[];pendingBasic?:string;chance:number}};
 export type SkillPointLedger={balance:number;cap:number;thrill:Record<string,number>;transactions:Record<string,{unitId:string;spent:number;thrillSpent:number;gained:number}>;lootCredits?:Record<string,{transactionId:string;unitId:string}>;lootChance?:Record<string,number>};
 export type TeamResourceState={punchline:number;skillPoints?:SkillPointLedger;lastTurnStarts?:Record<string,string>;seenTurnStarts?:Record<string,string[]>;units:TeamResourceUnit[];ascended?:{rank:1|2;ahaUnitId:string;remainingTurns?:number;evanesciaProgress:Record<string,number>;evanesciaReady:Record<string,boolean>;overflowEnergy?:Record<string,number>;instant?:{id:string;consumed:number};closedInstants?:string[];pearlTurns?:Record<string,{id:string;banger:number;punchline:number}>;closedPearlTurns?:string[]}};
 export type AscendedResourceContext={rank:1|2;ahaUnitId:string;params:Readonly<Record<string,readonly number[]>>;waveflairTraceUnits?:readonly string[];completeRoster?:boolean;elationUnitIds?:readonly string[]};
@@ -133,6 +133,7 @@ export type TeamResourceEvent=
  |{kind:'attack';unitId:string}
  |{kind:'ahaActionCompleted';unitId:string}
  |{kind:'silverWolfElationMMR';unitId:string;amount:number}
+ |{kind:'silverWolfGodmodeEnter'|'silverWolfBasicStart'|'silverWolfBasicComplete';unitId:string;actionId:string}
  |{kind:'ascendedStraightFire';unitId:string}
  |{kind:'ascendedYaoUltimate';unitId:string;maxEnergy:number}
  |{kind:'ascendedEvanesciaUltimate';unitId:string;maxEnergy?:number}
@@ -142,7 +143,7 @@ export type TeamResourceEvent=
  |{kind:'ascendedPearlTurnEnd';unitId:string;turnId:string};
 export type TeamResourceResult={state:TeamResourceState;facesTransition?:{kind:'activated'|'refreshed'|'expired';unitId:string;remainingTurns:number;actionAdvance?:number};actions:ResourceActionRequest[];signals:ResourceSignal[];buffs:{unitId:string;stat:'CRIT DMG';value:number;turns:number}[];warnings:string[]};
 export function advanceTeamResources(input:TeamResourceState,event:TeamResourceEvent,talents:Readonly<Record<string,ResourceTalent>>,ascended?:AscendedResourceContext):TeamResourceResult{
- const state:TeamResourceState={...(input.ascended?{ascended:{...input.ascended,evanesciaProgress:{...input.ascended.evanesciaProgress},evanesciaReady:{...input.ascended.evanesciaReady},overflowEnergy:{...input.ascended.overflowEnergy},instant:input.ascended.instant?{...input.ascended.instant}:undefined,closedInstants:[...(input.ascended.closedInstants??[])],pearlTurns:{...input.ascended.pearlTurns},closedPearlTurns:[...(input.ascended.closedPearlTurns??[])]}}:{}),...(input.lastTurnStarts?{lastTurnStarts:{...input.lastTurnStarts}}:{}),...(input.seenTurnStarts?{seenTurnStarts:Object.fromEntries(Object.entries(input.seenTurnStarts).map(([id,ids])=>[id,[...ids]]))}:{}),...(input.skillPoints?{skillPoints:{...input.skillPoints,thrill:{...input.skillPoints.thrill},transactions:{...input.skillPoints.transactions},...(input.skillPoints.lootCredits?{lootCredits:{...input.skillPoints.lootCredits}}:{}),...(input.skillPoints.lootChance?{lootChance:{...input.skillPoints.lootChance}}:{})}}:{}),punchline:input.punchline,units:input.units.map(u=>({...u,resources:{...u.resources},control:{...u.control},bangerGrants:u.bangerGrants.map(g=>({...g}))}))};
+ const state:TeamResourceState={...(input.ascended?{ascended:{...input.ascended,evanesciaProgress:{...input.ascended.evanesciaProgress},evanesciaReady:{...input.ascended.evanesciaReady},overflowEnergy:{...input.ascended.overflowEnergy},instant:input.ascended.instant?{...input.ascended.instant}:undefined,closedInstants:[...(input.ascended.closedInstants??[])],pearlTurns:{...input.ascended.pearlTurns},closedPearlTurns:[...(input.ascended.closedPearlTurns??[])]}}:{}),...(input.lastTurnStarts?{lastTurnStarts:{...input.lastTurnStarts}}:{}),...(input.seenTurnStarts?{seenTurnStarts:Object.fromEntries(Object.entries(input.seenTurnStarts).map(([id,ids])=>[id,[...ids]]))}:{}),...(input.skillPoints?{skillPoints:{...input.skillPoints,thrill:{...input.skillPoints.thrill},transactions:{...input.skillPoints.transactions},...(input.skillPoints.lootCredits?{lootCredits:{...input.skillPoints.lootCredits}}:{}),...(input.skillPoints.lootChance?{lootChance:{...input.skillPoints.lootChance}}:{})}}:{}),punchline:input.punchline,units:input.units.map(u=>({...u,resources:{...u.resources},control:{...u.control},bangerGrants:u.bangerGrants.map(g=>({...g})),...(u.silverWolfLifecycle?{silverWolfLifecycle:{...u.silverWolfLifecycle,usedIds:[...u.silverWolfLifecycle.usedIds]}}:{})}))};
  const result:TeamResourceResult={state,actions:[],signals:[],buffs:[],warnings:[]};
  const warn=(message:string)=>{result.warnings.push(message);return result;};
  if(!valid(state.punchline)||new Set(state.units.map(u=>u.id)).size!==state.units.length||state.units.some(u=>!Object.values(u.resources).every(valid)||u.bangerGrants.some(g=>!valid(g.points)||(g.remainingTurns!==null&&(!Number.isInteger(g.remainingTurns)||g.remainingTurns<1)))||Math.abs(u.bangerGrants.reduce((n,g)=>n+g.points,0)-u.resources.banger)>1e-6))return warn('Invalid team resource ledger or untracked starting Banger.');
@@ -353,6 +354,32 @@ export function advanceTeamResources(input:TeamResourceState,event:TeamResourceE
    const bliss=Math.max(0,turn.punchline*p[2]-state.punchline);
    if(banger){u.resources.banger+=banger;u.bangerGrants.push({points:banger,remainingTurns:null});}
    gain(u,bliss);delete a.pearlTurns![u.id];a.closedPearlTurns!.push(event.turnId);break;
+  }
+  case 'silverWolfGodmodeEnter':
+  case 'silverWolfBasicStart':
+  case 'silverWolfBasicComplete':{
+   const u=unit!,p=params(u);
+   if(u.characterId!=='1506'||!p||!valid(p[0])||p[0]<=0||!Number.isInteger(p[4])||p[4]<1||p[4]>100||!event.actionId.trim())return warn('Silver Wolf lifecycle requires recorded Talent and action identity.');
+   const history=u.silverWolfLifecycle??{usedIds:[],chance:sp?.lootChance?.[u.id]??1};
+   if(!Number.isFinite(history.chance)||history.chance<0||history.chance>1||new Set(history.usedIds).size!==history.usedIds.length||history.pendingBasic&&!history.usedIds.includes(history.pendingBasic)||u.control.enhancedBasics>=p[4])return warn('Invalid Silver Wolf lifecycle history.');
+   if(event.kind==='silverWolfGodmodeEnter'){
+    if(history.pendingBasic||history.usedIds.includes(event.actionId))return warn('Duplicate or unfinished Silver Wolf action.');
+    const next=controlResources(u,u.control,{kind:'silverWolfUltimateRequested',threshold:p[0]});
+    if(!next.accepted)return warn(next.warning??'Godmode entry rejected.');
+    u.control=next.state;u.resources=next.unit.resources;
+    u.silverWolfLifecycle={usedIds:[...history.usedIds,event.actionId],chance:1};
+    if(sp)sp.lootChance={...sp.lootChance,[u.id]:1};
+   }else if(event.kind==='silverWolfBasicStart'){
+    if(!u.control.godmode||history.pendingBasic||history.usedIds.includes(event.actionId))return warn('Enhanced Basic cannot start.');
+    u.silverWolfLifecycle={...history,usedIds:[...history.usedIds,event.actionId],pendingBasic:event.actionId};
+   }else{
+    if(history.pendingBasic!==event.actionId)return warn('No matching unfinished Enhanced Basic.');
+    const next=controlResources(u,u.control,{kind:'silverWolfEnhancedBasicFinished',limit:p[4]});
+    if(!next.accepted)return warn(next.warning??'Enhanced Basic completion rejected.');
+    u.control=next.state;u.resources=next.unit.resources;
+    u.silverWolfLifecycle={usedIds:[...history.usedIds],chance:sp?.lootChance?.[u.id]??history.chance};
+   }
+   break;
   }
   case 'silverWolfElationMMR':{
    const u=unit!,p=params(u);

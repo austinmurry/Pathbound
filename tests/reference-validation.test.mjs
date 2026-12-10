@@ -930,3 +930,26 @@ test('Shared Loot credit and probability survive replay continuation without dup
  assert.equal(badReset.complete,false);assert.deepEqual(badReset.state,first.state);
  assert.equal(initial.skillPoints.balance,3);assert.equal(first.state.skillPoints.balance,3);
 });
+
+test('Ranked Silver Wolf Godmode entry and explicit Enhanced Basic completion preserve MMR until exit',async()=>{
+ const resources=url('elationResources');
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence'),resourceActionBuilder:url('resourceActionBuilder',{mechanicSequences:url('mechanicSequences')})}));
+ const initial={punchline:0,skillPoints:{balance:2,cap:5,thrill:{},transactions:{},lootChance:{s:.2}},units:[{id:'s',characterId:'1506',resources:{...EMPTY_RESOURCES,mmr:60},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]}]};
+ const talent=[60,240,.2,.002,3,.004];
+ const ranked={profiles:{s:{id:'s',name:'SW',characterId:'1506',path:'Elation',element:'Imaginary',level:80,stats:[],baseStats:[],majorTraceParams:{},damageEffects:[],traceLevels:{'150603':1,'150604':1,'150608':1},settings:DEFAULT_MECHANIC_SETTINGS}},skills:{'150603':{params:[[60,0,.45,.2,.2,3,2]]},'150604':{params:[talent]},'150608':{params:[[1.2,0,100,.5,3,60,2,.15]]}}};
+ const enter={kind:'silverWolfUltimate',unitId:'s',actionId:'ult'};
+ const basic=id=>({kind:'rankedAction',unitId:'s',mechanicId:'sw999EnhancedBasic',enemyId:'boss',actionId:id});
+ const finish=id=>({kind:'silverWolfBasicComplete',unitId:'s',actionId:id});
+ const run=(state,steps)=>replayResourceEffects(state,steps,{s:{characterId:'1506',params:talent}},[],undefined,undefined,ranked);
+ const first=run(initial,[enter,basic('b1')]);
+ assert.equal(first.complete,false);assert.equal(first.state.units[0].control.godmode,true);assert.equal(first.state.units[0].resources.mmr,60);assert.equal(first.state.skillPoints.balance,2);assert.equal(first.state.skillPoints.lootChance.s,1);
+ assert.equal(first.godmodeTransitions[0].actionAdvance,100);
+ const next=run(first.state,[finish('b1'),basic('b2'),finish('b2'),basic('b3'),finish('b3')]);
+ assert.equal(next.complete,true,next.warnings.join('; '));assert.equal(next.state.units[0].control.godmode,false);assert.equal(next.state.units[0].resources.mmr,0);assert.equal(next.state.skillPoints.balance,2);
+ assert.deepEqual(next.godmodeTransitions.map(x=>x.kind),['basicCompleted','basicCompleted','exited']);
+ const repeat=run(first.state,[enter,basic('b1'),finish('wrong')]);assert.equal(repeat.complete,false);assert.deepEqual(repeat.state,first.state);
+ const low={...initial,units:[{...initial.units[0],resources:{...initial.units[0].resources,mmr:59}}]};
+ assert.equal(run(low,[enter]).state.units[0].control.godmode,false);
+ assert.equal(initial.units[0].control.godmode,false);
+});

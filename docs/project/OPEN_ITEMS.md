@@ -49,3 +49,6 @@ Pearl delayed charge and explicit consumption, Evanescia Banger/energy and Fox r
 
 
 6A final audit: paid credit receipts/chance persist in returned shared ledger and malformed histories rejected. CI pending. EL-R01/05/06 remain open for precise timing/expiry of credits, free enhanced Basic triggers, unsupported actions, exact Thrill priority/cap and unified scheduler. No account persistence implied.
+
+
+6B first batch: ranked entry and matched Enhanced Basic completion implemented; EL-R05 remains open for free Loot opportunities, wave continuation, exact probability/credit timing, crowd control and action advance scheduling. CI pending.

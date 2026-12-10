@@ -46,3 +46,7 @@ Mixed SW MMR/readiness, enhanced Loot reset, inspected-target Woe, staged outcom
 
 ## 6D.1D.6A final audit submitted
 69e5ace independently passed. Persisted paid credit receipts and probability in shared replay snapshots; strengthened history validation and added cross-replay regression. CI pending. Next 6D.1D.6B Godmode lifecycle after acceptance. Latest validated implementation 69e5ace.
+
+
+## 6D.1D.6B first batch submitted
+ f380658 passed; bounded 6A accepted. Godmode entry, explicit Enhanced Basic completion and MMR clearing implemented. CI pending. Next 6B free Loot opportunity and lifecycle audit. Latest validated implementation f380658.
