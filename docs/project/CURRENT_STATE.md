@@ -73,3 +73,7 @@ Mixed SW MMR/readiness, enhanced Loot reset, inspected-target Woe, staged outcom
 
 ## 6D.1D.6C final audit submitted
 ca0f240 independently passed. Provenance roundtrip, per-enemy totals, actor-specific Merrymake input, MMR cap and numerical overflow regression, HP roster checks added. CI pending. Next 6D.1D.6D secondary action scheduling after bounded acceptance. Latest validated implementation ca0f240.
+
+
+## 6D.1D.6D first batch submitted
+111c0c7 passed; bounded 6C accepted. Explicit persistent FIFO secondary queue, receipts and one-head execution boundary implemented. CI pending. Next Fox/Wave action-specific integration. Latest validated implementation 111c0c7.

@@ -67,3 +67,6 @@ Pearl delayed charge and explicit consumption, Evanescia Banger/energy and Fox r
 
 
 6C final audit: structural provenance, MMR cap and overflow, explicit actor Merrymake, enemy totals and HP roster validation added. CI pending. EL-R02 remains open for dynamic HP/defeat and exact target sampling/ties; EL-R06/R08 for atomic damage/reward scheduling and intra-Instant triggers; EL-R09 independent numerical parity and automatic actor modifiers. No claim of full battle simulation.
+
+
+6D first batch: explicit persistent queue and staged existing Fox follow-up resource effects implemented, CI pending. EL-R06 remains open for trigger-source dedup, full damage/effect/HP atomicity, original resource boundary rollback, exact timing and scheduler integration. Legacy mode remains preview.

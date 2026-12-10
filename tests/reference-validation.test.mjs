@@ -426,6 +426,19 @@ test('bounded resource dispatch executes Fox then Waveflair, grants Fox Energy o
  const missing=replayResourceEffects(initial,steps,talents,[],{...options,profiles:{}});
  assert.equal(missing.executed.length,0);assert.equal(missing.state.units[0].resources.energy,10);
  assert.equal(initial.units[0].resources.accumulatedEnergy,230);
+ const explicit={...options,queueMode:'explicit'};
+ const staged=replayResourceEffects(initial,steps,talents,[],explicit);
+ assert.equal(staged.executed.length,0);assert.equal(staged.pendingActions.length,1);assert.equal(staged.complete,false);
+ const head=staged.pendingActions[0].id;
+ const wrong=replayResourceEffects(staged.state,[{kind:'dispatchSecondary',expectedId:'wrong'}],talents,staged.replay.active,explicit);
+ assert.equal(wrong.executed.length,0);assert.equal(wrong.pendingActions[0].id,head);
+ const resumed=replayResourceEffects(staged.state,[{kind:'dispatchSecondary',expectedId:head}],talents,staged.replay.active,explicit);
+ assert.equal(resumed.executed[0].id,head);assert.equal(resumed.state.units[0].resources.energy,20);
+ assert.equal(resumed.pendingActions.length,1);assert.notEqual(resumed.pendingActions[0].id,head);
+ const drained=replayResourceEffects(resumed.state,[{kind:'dispatchSecondary',expectedId:resumed.pendingActions[0].id}],talents,resumed.replay.active,explicit);
+ assert.equal(drained.complete,true,drained.warnings.join('; '));assert.equal(drained.pendingActions.length,0);assert.equal(drained.secondaryQueue.executedIds.length,2);
+ const retry=replayResourceEffects(staged.state,[{kind:'dispatchSecondary',expectedId:head}],talents,staged.replay.active,{...explicit,profiles:{}});
+ assert.equal(retry.executed.length,0);assert.equal(retry.pendingActions[0].id,head);assert.deepEqual(retry.state,staged.state);
 });
 
 test('Loot Bean propagates to shared ledger, MMR and Aha timed buff; failed roll preserves chance',async()=>{
