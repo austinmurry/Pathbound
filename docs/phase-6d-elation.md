@@ -123,3 +123,6 @@ Owner confirmed 7b44373 passed. Pinned 150320 grants one delayed next-attack Ela
 
 ### 6D.1D.6B — first batch: explicit Godmode lifecycle
  f380658 passed. Linked ranked Ultimate/Talent gates enter Godmode at recorded MMR threshold; reset probability, expose 100% action advance metadata (not scheduler). Enhanced Basic ranked action stages a unique pending identity without SP recovery; explicit matching completion increments recorded Talent count, exits and clears MMR at limit. Pending identity survives returned state and marks replay incomplete. Ordinary Basic/Skill blocked in Godmode. Tests cover entry, insufficient MMR, duplicate/unfinished actions, three completions, zero SP gain and cross-replay completion. Free Loot attempts, bounce/wave resume, exact probability persistence outside shared ledger, paid-credit eligibility timing and crowd-control/action scheduling remain open. CI pending.
+
+
+6D.1D.6B first batch CI correction: b76a4de passed npm test but failed production TypeScript build (TS2345 at resourceReplay.ts:337). Split Silver Wolf replay step into separately discriminated union variants so handled steps narrow out before generic timeline append. No runtime behavior changes. Corrective CI pending; latest fully validated implementation remains f380658.

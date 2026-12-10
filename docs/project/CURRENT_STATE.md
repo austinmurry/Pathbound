@@ -50,3 +50,6 @@ Mixed SW MMR/readiness, enhanced Loot reset, inspected-target Woe, staged outcom
 
 ## 6D.1D.6B first batch submitted
  f380658 passed; bounded 6A accepted. Godmode entry, explicit Enhanced Basic completion and MMR clearing implemented. CI pending. Next 6B free Loot opportunity and lifecycle audit. Latest validated implementation f380658.
+
+
+6D.1D.6B first batch CI correction: b76a4de passed npm test but failed production TypeScript build (TS2345 at resourceReplay.ts:337). Split Silver Wolf replay step into separately discriminated union variants so handled steps narrow out before generic timeline append. No runtime behavior changes. Corrective CI pending; latest fully validated implementation remains f380658.
