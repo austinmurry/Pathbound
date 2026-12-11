@@ -1130,3 +1130,22 @@ test('Explicit ranked attack completion queues Great Boon, Pearl and expenditure
  const denied=run(malformed,[raw]);assert.equal(denied.complete,false);assert.deepEqual(denied.state,malformed);assert.equal(denied.timeline.length,0);
  const budgetRun=replayResourceEffects(done.state,[loot,{kind:'dispatchSecondary'}],{s:{characterId:'1506',params:[60,240,.2,.002,3,.004]}},[],{...options,maxActions:1},undefined,ranked);assert.equal(budgetRun.executed.length,1);assert.equal(budgetRun.pendingActions.length,3);assert.equal(budgetRun.complete,false);
 });
+
+test('Unified owned combat links roster ranks, shared replay, effects and damage without fallback profiles',async()=>{
+ const resources=url('elationResources'),builder=url('resourceActionBuilder',{mechanicSequences:url('mechanicSequences')});
+ const replayUrl=url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence'),resourceActionBuilder:builder});
+ const simulator=url('mechanicSimulator',{combatAdapter:adapter,damagePreview:direct,specialDamage:special,elationDamage:elation});
+ const {evaluateOwnedCombat}=await import(url('ownedCombat',{resourceReplay:replayUrl,resourceActionBuilder:builder,elationResources:resources,mechanicSimulator:simulator,mechanicSequences:url('mechanicSequences')}));
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
+ const unit={id:'y',characterId:'1502',resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]};
+ const initial={punchline:0,skillPoints:{balance:1,cap:5,thrill:{},transactions:{}},units:[unit]};
+ const profile={id:'y',name:'Yao',characterId:'1502',path:'Elation',element:'Physical',level:80,stats:[{stat:'ATK',value:2000},{stat:'HP',value:3000},{stat:'DEF',value:1000},{stat:'CRIT Rate',value:0},{stat:'CRIT DMG',value:50},{stat:'Elation',value:100}],baseStats:[],traceLevels:{'150201':1,'150204':1},majorTraceParams:{},damageEffects:[],settings:DEFAULT_MECHANIC_SETTINGS};
+ const input={initial,profiles:{y:profile},catalogue:{characters:{'1502':{id:'1502',name:'Yao',path:'Elation',element:'Physical'}},character_skills:{'150201':{params:[[.5]]},'150204':{params:[[.1]]}}},enemies:{boss:DEFAULT_DAMAGE_SCENARIO},steps:[{kind:'rankedAction',unitId:'y',mechanicId:'yaoBasic',enemyId:'boss',actionId:'basic'},{kind:'attackCompleted',actionId:'basic'}]};
+ const result=evaluateOwnedCombat(input);
+ assert.equal(result.status,'complete',result.warnings.join('; '));assert.equal(result.state.skillPoints.balance,2);assert.equal(result.damage.rows.length,1);assert.equal(result.damage.enemyTotals.boss,450);assert.equal(initial.skillPoints.balance,1);
+ const pending=evaluateOwnedCombat({...input,steps:input.steps.slice(0,1)});assert.equal(pending.status,'incomplete');assert.deepEqual(pending.state,initial);assert.equal(pending.replay.state.skillPoints.balance,2);
+ const wrong=evaluateOwnedCombat({...input,profiles:{y:{...profile,characterId:'1505'}}});assert.equal(wrong.status,'invalid');assert.equal(wrong.replay,undefined);
+ const missing=evaluateOwnedCombat({...input,steps:[{...input.steps[0],enemyId:'unknown'},input.steps[1]]});assert.equal(missing.status,'incomplete');assert.deepEqual(missing.state,initial);
+ const rank=evaluateOwnedCombat({...input,profiles:{y:{...profile,traceLevels:{'150201':1}}}});assert.equal(rank.status,'invalid');
+ const manual=evaluateOwnedCombat({...input,steps:[{kind:'hit',packet:{},attackerId:'y',enemyId:'boss'}]});assert.equal(manual.status,'invalid');
+});

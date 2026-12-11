@@ -97,3 +97,7 @@ febedbc independently passed. Queue history and origin receipts, raw expenditure
 
 ### 6D.1D.6D fifth batch corrective patch
 CI 48683243492 failed: 164/165 tests passed; line 1122 expected queued raw expenditure opportunity, got zero. Existing queue receipt regex incorrectly escaped digit class, rejected nonzero valid IDs. Replace with explicit [0-9] class, retain contiguous history checks; add multi-digit continuation regression and diagnostic assertion. Production build skipped in failed run. Last validated commit febedbc. Corrective CI pending.
+
+
+## 6D.1D.6E first batch submitted
+57e0240 passed; bounded 6D accepted. New ownedCombat.ts unified replay/evaluation entry point with linked profile/ranked Talent resolution and fail-closed authoritative state. CI pending. Next shared enemy HP ledger and damage application receipts. Latest validated implementation 57e0240.

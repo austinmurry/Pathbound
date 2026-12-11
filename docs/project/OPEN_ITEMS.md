@@ -82,3 +82,6 @@ Pearl delayed charge and explicit consumption, Evanescia Banger/energy and Fox r
 
 
 6D fifth audit: FIFO history, origin receipts, explicit expiration and staged Basic final-wave attack origin added. CI pending. EL-R01/R06/R08 remain open for mandatory identity across all raw events, Fox attack-linked triggers, historical wave targets, exact eligibility expiration, nested Instant scheduling, actual HP/turn/buff consumer and atomic rollback. Do not claim full scheduling parity.
+
+
+6E first batch: EL-R07 unified owned-profile adapter added, not UI/account persistence integration. Existing Build Studio scenario profiles require baseline normalization to avoid double counting dynamic effects. EL-R06/R08 remain open for actual HP and turn scheduler, nested actions, effect/HP atomicity and full action coverage. No non-owned Aha. CI pending.

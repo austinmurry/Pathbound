@@ -86,3 +86,6 @@ Owner approved 6D.1D.6 sequence: 6A global SP/Thrill; 6B Godmode; 6C Loot damage
 
 
 6D fifth bounded scheduling audit submitted; febedbc passed. CI pending. Next 6E unified team combat integration; unresolved nested/HP/turn mechanisms remain tracked.
+
+
+6D.1D.6D bounded scheduling passed at 57e0240. 6E first batch submitted: owned-profile combat entry point. CI pending. Proposed batches: owned entry; HP/receipts; execution/effects; Aha incl. no owned Aha; turn/lifetimes; audit.

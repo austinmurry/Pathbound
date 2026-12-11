@@ -1,0 +1,91 @@
+/** Owned-profile combat orchestration. A bounded replay evaluator, not an HP/turn scheduler.
+ * The caller supplies already calculated owned profiles (Build Studio contract), not manual
+ * combat totals. Scenario-specific enemy effects and turn effects must be supplied separately.
+ */
+import {replayResourceEffects,type ResourceReplayStep,type ResourceDispatchProfile,type RankedReplayContext} from './resourceReplay';
+import {createRankedResourceDispatcher} from './resourceActionBuilder';
+import {advanceTeamResources,type TeamResourceState,type ResourceTalent,type AscendedResourceContext} from './elationResources';
+import {evaluateMechanicSequence,type SequenceResult} from './mechanicSimulator';
+import {DEFAULT_MECHANIC_SETTINGS,type TeammateProfile} from './mechanicSequences';
+import type {GameData} from './hsrStats';
+import type {DamageScenario,DamageEffect,DamageStat} from './damagePreview';
+import type {ActiveEffect} from './combatAdapter';
+type EnemyProfile=DamageScenario & {resByElement?:Partial<Record<DamageScenario['element'],number>>};
+export type OwnedCombatInput={
+ initial:TeamResourceState;steps:readonly ResourceReplayStep[];
+ profiles:Readonly<Record<string,TeammateProfile>>;
+ catalogue:Pick<GameData,'characters'|'character_skills'>;
+ enemies:Readonly<Record<string,EnemyProfile>>;
+ dispatchProfiles?:Readonly<Record<string,ResourceDispatchProfile>>;
+ instantResourceProfiles?:RankedReplayContext['instantResourceProfiles'];
+ initialEffects?:readonly ActiveEffect[];
+ enemyEffectsById?:Readonly<Record<string,readonly DamageEffect[]>>;
+ ascended?:AscendedResourceContext;maxActions?:number;
+ instantCritOutcomes?:Readonly<Record<string,readonly boolean[]>>;
+ lootCritOutcomes?:Readonly<Record<string,readonly boolean[]>>;
+};
+export type OwnedCombatResult={status:'invalid'|'incomplete'|'complete';state:TeamResourceState;warnings:string[];replay?:ReturnType<typeof replayResourceEffects>;damage?:SequenceResult};
+const elements=['Physical','Fire','Ice','Lightning','Wind','Quantum','Imaginary'];
+const validId=(id:string)=>typeof id==='string'&&id.trim().length>0&&id.length<=256&&!['__proto__','constructor','prototype'].includes(id);
+const own=(o:object,key:string)=>Object.prototype.hasOwnProperty.call(o,key);
+const finiteStats=(stats:readonly DamageStat[])=>Array.isArray(stats)&&new Set(stats.map(s=>s.stat)).size===stats.length&&stats.every(s=>typeof s.stat==='string'&&s.stat.trim()&&Number.isFinite(s.value));
+const validEffect=(e:DamageEffect)=>['dmgBonus','defReduction','defIgnore','resPen','vulnerability'].includes(e.kind)&&Number.isFinite(e.value)&&Math.abs(e.value)<=10000;
+const talentIds:Readonly<Record<string,string>>={'1505':'150504','1506':'150604','1503':'150304','1511':'151104','1513':'151304','1502':'150204','1501':'150104'};
+export function resolveOwnedCombatProfiles(input:OwnedCombatInput){
+ const warnings:string[]=[],profiles:Record<string,TeammateProfile>={},talents:Record<string,ResourceTalent>={};
+ const ids=input.initial.units.map(u=>u.id);
+ if(!ids.length||ids.length>4||new Set(ids).size!==ids.length||ids.some(id=>!validId(id)))warnings.push('Owned combat requires one to four unique owned unit IDs.');
+ if(Object.keys(input.profiles).some(id=>!ids.includes(id)))warnings.push('Combat profiles contain units outside the selected roster.');
+ for(const u of input.initial.units){
+  const p=own(input.profiles,u.id)?input.profiles[u.id]:undefined;
+  const c=own(input.catalogue.characters,u.characterId)?input.catalogue.characters[u.characterId]:undefined;
+  if(!p||!c||p.id!==u.id||p.characterId!==u.characterId||c.id!==u.characterId||!p.path||p.path!==c.path||p.element!==(c.element==='Thunder'?'Lightning':c.element)||!elements.includes(p.element)||!Number.isInteger(p.level)||p.level<1||p.level>80){warnings.push('Missing or mismatched owned profile: '+u.id);continue;}
+  if(!finiteStats(p.stats)||!finiteStats(p.baseStats)||!['ATK','HP','DEF','CRIT Rate','CRIT DMG'].every(stat=>p.stats.some(s=>s.stat===stat&&s.value>=0))||(p.path.toLowerCase()==='elation'&&!p.stats.some(s=>s.stat==='Elation'))||!p.damageEffects.every(e=>validEffect(e)&&e.target==='self')||!Number.isFinite(p.settings.merrymakeBonus)){
+   warnings.push('Incomplete or ambiguous owned combat stats/effects: '+u.id);continue;
+  }
+  if(!p.traceLevels||typeof p.traceLevels!=='object'||Array.isArray(p.traceLevels)){warnings.push('Missing owned trace ranks: '+u.id);continue;}
+  const ranks=p.traceLevels as Record<string,unknown>;
+  const talentId=talentIds[u.characterId];
+  if(talentId){
+   const level=Number(ranks[talentId]),params=input.catalogue.character_skills[talentId]?.params?.[level-1];
+   if(!Number.isInteger(level)||level<1||!params?.length||!params.every(Number.isFinite)){warnings.push('Missing recorded resource Talent rank: '+u.id);continue;}
+   talents[u.id]={characterId:u.characterId,params:[...params]};
+  }
+  profiles[u.id]={...p,stats:p.stats.map(s=>({...s})),baseStats:p.baseStats.map(s=>({...s})),traceLevels:{...ranks},majorTraceParams:Object.fromEntries(Object.entries(p.majorTraceParams).map(([id,v])=>[id,[...v]])),damageEffects:p.damageEffects.map(e=>({...e})),settings:{...p.settings}};
+ }
+ return {profiles,talents,warnings};
+}
+export function evaluateOwnedCombat(input:OwnedCombatInput):OwnedCombatResult{
+ const {profiles,talents,warnings}=resolveOwnedCombatProfiles(input);
+ const enemyIds=Object.keys(input.enemies);
+ if(!enemyIds.length||enemyIds.length>5||enemyIds.some(id=>!validId(id)||input.initial.units.some(u=>u.id===id)))warnings.push('Provide one to five distinct enemy identities.');
+ for(const [id,e] of Object.entries(input.enemies)){
+  if(!Number.isInteger(e.enemyLevel)||e.enemyLevel<1||e.enemyLevel>200||![e.enemyRes,e.defReduction,e.defIgnore,e.resPen,e.vulnerability,e.dmgBonus].every(Number.isFinite)||typeof e.broken!=='boolean'||e.resByElement&&Object.entries(e.resByElement).some(([key,value])=>!elements.includes(key)||!Number.isFinite(value)))warnings.push('Invalid enemy profile: '+id);
+ }
+ for(const [id,es] of Object.entries(input.enemyEffectsById??{}))if(!own(input.enemies,id)||es.some(e=>!validEffect(e)||e.target!=='enemy'))warnings.push('Invalid enemy-scoped modifiers: '+id);
+ for(const [id,p] of Object.entries(input.dispatchProfiles??{}))if(!own(profiles,id)||profiles[id].characterId!==p.characterId||!own(input.enemies,p.enemyId))warnings.push('Invalid secondary dispatch profile: '+id);
+ for(const id of Object.keys(input.instantResourceProfiles??{}))if(!own(profiles,id))warnings.push('Invalid Instant resource profile: '+id);
+ if(input.maxActions!==undefined&&(!Number.isInteger(input.maxActions)||input.maxActions<1||input.maxActions>100))warnings.push('Invalid secondary execution budget.');
+ if(!input.initial.skillPoints)warnings.push('Unified owned combat requires shared Skill Point ledger.');
+ // Caller cannot inject arbitrary hit packets or manual damage totals into this owned route.
+ for(const step of input.steps){
+  if(step.kind==='hit'||step.kind==='stats'||step.kind==='pearlNextAttack')warnings.push('Unsupported manual combat boundary: '+step.kind);
+  if(step.kind==='resource'&&!step.originId)warnings.push('Owned combat resource boundaries require origin identities.');
+  if(step.kind==='loot'&&!step.damage)warnings.push('Owned combat Loot requires ranked damage allocation.');
+  if(step.kind==='rankedAction'&&!step.actionId)warnings.push('Owned combat ranked actions require identity.');
+ }
+ if(warnings.length)return {status:'invalid',state:input.initial,warnings};
+ const initialCheck=advanceTeamResources(input.initial,{kind:'fixedPunchlineAction',points:0},talents,input.ascended);
+ if(initialCheck.warnings.length)return {status:'invalid',state:input.initial,warnings:initialCheck.warnings};
+ const dispatch=createRankedResourceDispatcher({profiles,dispatchProfiles:input.dispatchProfiles??{},skills:input.catalogue.character_skills,context:input.ascended,maxActions:input.maxActions,queueMode:'explicit'});
+ const replay=replayResourceEffects(input.initial,input.steps,talents,input.initialEffects??[],dispatch,input.ascended,{profiles,skills:input.catalogue.character_skills,instantResourceProfiles:input.instantResourceProfiles});
+ const attackerProfiles=Object.fromEntries(Object.entries(profiles).map(([id,p])=>[id,{...p,merrymakeBonus:p.settings.merrymakeBonus}]));
+ const hits=replay.replay.hits;
+ const routingWarnings=hits.flatMap(h=>!own(profiles,h.attackerId)||!own(input.enemies,h.enemyId)?['Unresolved owned attacker or enemy: '+h.attackerId+'/'+h.enemyId]:input.enemies[h.enemyId].resByElement&&!Number.isFinite(input.enemies[h.enemyId].resByElement?.[h.packet.element])?['Missing elemental resistance: '+h.enemyId+'/'+h.packet.element]:[]);
+ const damage=evaluateMechanicSequence({sequence:{title:'Owned team combat',events:[],notes:[]},stats:[],enemy:input.enemies[enemyIds[0]],settings:DEFAULT_MECHANIC_SETTINGS,timeline:replay.timeline,initialEffects:input.initialEffects,attackerProfiles,enemyProfiles:input.enemies,enemyEffectsById:input.enemyEffectsById,resourceReplayComplete:replay.complete&&!routingWarnings.length,instantGroups:replay.instantGroups,lootGroups:replay.lootGroups,instantCritOutcomes:input.instantCritOutcomes,lootCritOutcomes:input.lootCritOutcomes});
+ const problems=[...replay.warnings,...routingWarnings,...damage.diagnostics.map(d=>d.label+': '+d.reason)];
+ const complete=replay.complete&&!problems.length&&damage.instantTallies?.every(t=>t.complete)!==false&&damage.lootTallies?.every(t=>t.complete)!==false;
+ if(!complete&&!problems.length)problems.push('Unresolved queue, attack, or scoped damage boundary.');
+ // No authoritative state commit on incomplete evaluation; staged replay remains available for inspection.
+ return {status:complete?'complete':'incomplete',state:complete?replay.state:input.initial,warnings:[...new Set(problems)],replay,damage};
+}
