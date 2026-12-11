@@ -182,6 +182,7 @@ export type ReplayStep=
   |{kind:'activate';definition:EffectDefinition;input:EffectInput}
   |{kind:'deactivate';sourceUnitId:string;effectId:string}
   |{kind:'turn';event:'turn_start'|'turn_end';unitId:string}
+  |{kind:'extendRecipientBuffs';unitId:string}
   |{kind:'stats';unitId:string;stats:EffectInput['sourceStats']}
   |{kind:'hit';packet:ActionPacket;attackerId:string;enemyId:string;instantEligible?:boolean;instantId?:string;instantHitIndex?:number;lootId?:string};
 export type ReplayHit={packet:ActionPacket;attackerId:string;enemyId:string;effects:EffectEvaluation[];instantEligible?:boolean;instantId?:string;instantHitIndex?:number;lootId?:string};
@@ -198,6 +199,7 @@ export function replayActionEffects(steps:readonly ReplayStep[],initial:readonly
     if(step.kind==='deactivate'){active=active.filter(a=>!(a.input.sourceUnitId===step.sourceUnitId&&a.definition.id===step.effectId));continue;}
     if(step.kind==='stats'){stats[step.unitId]={...step.stats};continue;}
     if(step.kind==='turn'){active=advanceEffects(active,step.event,step.unitId);continue;}
+    if(step.kind==='extendRecipientBuffs'){active=active.map(e=>e.input.targetSide==='ally'&&e.input.targetUnitId===step.unitId&&e.definition.lifetime.kind==='turns'&&e.remaining!==null?{...e,remaining:e.remaining+1}:e);continue;}
     if(step.kind==='activate'){
       const input={...step.input,sourceStats:stats[step.input.sourceUnitId]??step.input.sourceStats};
       const next=activateEffect(active,step.definition,input);

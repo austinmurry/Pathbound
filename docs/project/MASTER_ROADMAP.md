@@ -98,3 +98,6 @@ Owner approved 6D.1D.6 sequence: 6A global SP/Thrill; 6B Godmode; 6C Loot damage
 
 
 6E fourth batch submitted: bounded universal Instant execution without playable Aha. 27f39f2 passed. CI pending. Natural turn timing and end Banger grants remain open.
+
+
+6E fifth batch submitted: tracked normal turn boundaries and bounded wave buff extension. 576b783 passed. CI pending. Actual extra-turn/AV and wave roster migration outstanding.

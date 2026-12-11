@@ -113,3 +113,7 @@ CI 48683243492 failed: 164/165 tests passed; line 1122 expected queued raw expen
 
 ## 6D.1D.6E fourth batch submitted
 27f39f2 independently passed. Universal natural Instant participant execution without owned playable Aha added; no fake finisher or share. CI pending. Next combat continuation/turn boundaries. Latest validated implementation 27f39f2.
+
+
+## 6D.1D.6E fifth batch submitted
+576b783 independently passed. Tracked normal turn boundaries, persistent receipts, resource/effect expiry and bounded Silver Wolf wave buff extension implemented. CI pending. Next full-team integration audit. Latest validated implementation 576b783.

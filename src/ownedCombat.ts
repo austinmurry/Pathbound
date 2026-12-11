@@ -74,7 +74,7 @@ export function evaluateOwnedCombat(input:OwnedCombatInput):OwnedCombatResult{
  if(!input.initial.skillPoints)warnings.push('Unified owned combat requires shared Skill Point ledger.');
  // Caller cannot inject arbitrary hit packets or manual damage totals into this owned route.
  for(const step of input.steps){
-  if(step.kind==='hit'||step.kind==='stats'||step.kind==='pearlNextAttack')warnings.push('Unsupported manual combat boundary: '+step.kind);
+  if(step.kind==='hit'||step.kind==='stats'||step.kind==='pearlNextAttack'||step.kind==='extendRecipientBuffs')warnings.push('Unsupported manual combat boundary: '+step.kind);
   if(step.kind==='resource'&&!step.originId)warnings.push('Owned combat resource boundaries require origin identities.');
   if(step.kind==='loot'&&!step.damage)warnings.push('Owned combat Loot requires ranked damage allocation.');
   if(step.kind==='rankedAction'&&!step.actionId)warnings.push('Owned combat ranked actions require identity.');

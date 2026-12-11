@@ -94,3 +94,6 @@ Pearl delayed charge and explicit consumption, Evanescia Banger/energy and Fox r
 
 
 6E fourth batch: universal participant execution added, CI pending. EL-R03/R07/R08 remain open for natural end Banger grants, live Punchline, natural AV/SPD and account acquisition passive, automatic selection, playable/universal timing parity. No fabricated character or finishing share.
+
+
+6E fifth batch: tracked turn receipts and expiry added; wave acknowledgement extends finite recipient buffs/Banger once per tracked normal turn (provisional). EL-R03/R06/R08 remain open for actual extra-turn execution, AV/SPD, wave roster migration, action actor enforcement, source-clock duration semantics, exact game timing and automatic Aha grants. CI pending.

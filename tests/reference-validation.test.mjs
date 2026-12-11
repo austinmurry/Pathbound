@@ -1160,6 +1160,17 @@ test('Unified owned combat links roster ranks, shared replay, effects and damage
  const activation={kind:'activate',definition:effect,input:{sourceUnitId:'y',targetUnitId:'y',targetSide:'ally',event:'status_applied'}};
  const buffed=executeOwnedActionBoundaries({...input,profileBasis:'static',ledger:{...ledger,enemies:{boss:{maxHp:2000,initialHp:2000,hp:2000}}},boundaries:[{id:'buff',steps:[activation]},{id:'attack',steps:input.steps}]});
  assert.equal(buffed.status,'complete',buffed.warnings.join('; '));assert.equal(buffed.results[1].damage.enemyTotals.boss,675);assert.equal(buffed.activeEffects.length,1);
+ const timed={...activation,definition:{...effect,lifetime:{kind:'turns',count:1,clock:'recipient',boundary:'turn_end'}}};
+ const turnStart={kind:'combatTurn',unitId:'y',turnId:'turn-1',boundary:'start'};
+ const turnEnd={...turnStart,boundary:'end'};
+ const withBanger={...initial,units:[{...unit,resources:{...unit.resources,banger:10},bangerGrants:[{points:10,remainingTurns:1}]}]};
+ const turnLedger={...ledger,enemies:{boss:{maxHp:5000,initialHp:5000,hp:5000}}};
+ const turns=executeOwnedActionBoundaries({...input,initial:withBanger,profileBasis:'static',ledger:turnLedger,boundaries:[{id:'start',steps:[turnStart,timed]},{id:'end',steps:[turnEnd]}]});
+ assert.equal(turns.status,'complete',turns.warnings.join('; '));assert.equal(turns.state.units[0].resources.banger,0);assert.equal(turns.activeEffects.length,0);assert.equal(turns.state.secondaryQueue.turnHistory[0].closed,true);
+ const repeat=evaluateOwnedCombat({...input,initial:turns.state,steps:[turnEnd]});assert.equal(repeat.status,'incomplete');assert.deepEqual(repeat.state,turns.state);
+ const open=evaluateOwnedCombat({...input,initial:withBanger,steps:[turnStart,timed]});assert.equal(open.status,'complete',open.warnings.join('; '));assert.equal(open.activeEffects[0].remaining,1);
+ const bypass=evaluateOwnedCombat({...input,initial:open.state,steps:[{kind:'resource',originId:'raw-end',event:{kind:'turnEnded',unitId:'y'}}]});assert.equal(bypass.status,'incomplete');assert.deepEqual(bypass.state,open.state);
+ const wrongEnd=evaluateOwnedCombat({...input,initial:open.state,steps:[{...turnEnd,turnId:'wrong'}]});assert.equal(wrongEnd.status,'incomplete');
  const pending=evaluateOwnedCombat({...input,steps:input.steps.slice(0,1)});assert.equal(pending.status,'incomplete');assert.deepEqual(pending.state,initial);assert.equal(pending.replay.state.skillPoints.balance,2);
  const wrong=evaluateOwnedCombat({...input,profiles:{y:{...profile,characterId:'1505'}}});assert.equal(wrong.status,'invalid');assert.equal(wrong.replay,undefined);
  const missing=evaluateOwnedCombat({...input,steps:[{...input.steps[0],enemyId:'unknown'},input.steps[1]]});assert.equal(missing.status,'incomplete');assert.deepEqual(missing.state,initial);
@@ -1213,4 +1224,14 @@ test('Universal natural Instant executes owned Elation roster without playable A
  const duplicate=evaluateOwnedCombat({...input,initial:{...result.state,punchline:40}});assert.equal(duplicate.status,'incomplete');assert.equal(duplicate.state.punchline,40);
  const partial=evaluateOwnedCombat({...input,steps:[{...step,consumed:20}]});assert.equal(partial.status,'incomplete');assert.equal(partial.state.punchline,40);
  const fake=evaluateOwnedCombat({...input,steps:[{...step,ahaUnitId:'fake'}]});assert.equal(fake.status,'incomplete');
+});
+
+test('Wave buff extension changes only finite allied recipient lifetimes',async()=>{
+ const {replayActionEffects}=await import(adapter);
+ const def={id:'extension',label:'Timed buff',source:{kind:'character',id:'1506'},trigger:'status_applied',recipient:'self',channel:{kind:'stat',stat:'ATK'},formula:{kind:'constant',value:100},validation:'verified',stacking:{max:1,mode:'replace',refresh:'reset'},lifetime:{kind:'turns',count:1,clock:'recipient',boundary:'turn_end'},sampling:'snapshot',order:0};
+ const activate={kind:'activate',definition:def,input:{sourceUnitId:'s',targetUnitId:'s',targetSide:'ally',event:'status_applied'}};
+ const initial=replayActionEffects([activate]).active;
+ const out=replayActionEffects([{kind:'extendRecipientBuffs',unitId:'s'},{kind:'turn',event:'turn_end',unitId:'s'}],initial);
+ assert.equal(out.active[0].remaining,1);assert.equal(initial[0].remaining,1);
+ const other=replayActionEffects([{kind:'extendRecipientBuffs',unitId:'other'},{kind:'turn',event:'turn_end',unitId:'s'}],initial);assert.equal(other.active.length,0);
 });
