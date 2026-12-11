@@ -83,3 +83,6 @@ Owner approved 6D.1D.6 sequence: 6A global SP/Thrill; 6B Godmode; 6C Loot damage
 
 
 6D fourth batch submitted: bounded inline Fox, continuation acknowledgements and derived damage event records. f31c86d passed. CI pending. Nested triggers and actual HP/turn dispatch remain open.
+
+
+6D fifth bounded scheduling audit submitted; febedbc passed. CI pending. Next 6E unified team combat integration; unresolved nested/HP/turn mechanisms remain tracked.

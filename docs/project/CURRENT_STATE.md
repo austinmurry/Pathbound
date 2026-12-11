@@ -89,3 +89,7 @@ ca0f240 independently passed. Provenance roundtrip, per-enemy totals, actor-spec
 
 ## 6D.1D.6D fourth batch submitted
 f31c86d independently passed. Bounded inline Fox, persistent Instant receipts, wave continuation acknowledgement and derived True DMG event output added. CI pending. Next final scheduling audit. Latest validated implementation f31c86d.
+
+
+## 6D.1D.6D fifth batch submitted
+febedbc independently passed. Queue history and origin receipts, raw expenditure linkage, explicit expiration and staged Basic attack record added. CI pending. Next 6D.1D.6E unified team combat integration after bounded acceptance. Latest validated implementation febedbc.
