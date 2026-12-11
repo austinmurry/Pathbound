@@ -88,3 +88,6 @@ Pearl delayed charge and explicit consumption, Evanescia Banger/energy and Fox r
 
 
 6E second batch: HP projection and receipt reconciliation added, CI pending. EL-R02/R06/R08 remain open for dynamic HP/retargeting/waves, automatic Sword snapshot, explicit ordinary hit outcomes, full turn and effect scheduling and all origin deduplication. Expected damage projection is not actual sampled combat.
+
+
+6E third batch: automatic projected Sword snapshot and action group transactions added, CI pending. EL-R02/R06/R07/R08 remain open for exact game sampling, dynamic per-hit HP/retargeting, nested action coverage, static profile extraction and dynamic effect normalization, actual turn/wave scheduler. Static basis is caller assertion, not proof of clean profile.

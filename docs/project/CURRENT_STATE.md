@@ -105,3 +105,7 @@ CI 48683243492 failed: 164/165 tests passed; line 1122 expected queued raw expen
 
 ## 6D.1D.6E second batch submitted
 44244a3 independently passed. Optional projected enemy HP ledger, damage receipts, overkill/defeat, derived event deduplication and atomic rollback added. CI pending. Next action/effect integration. Latest validated implementation 44244a3.
+
+
+## 6D.1D.6E third batch submitted
+090f9bc independently passed. Bounded action transaction wrapper, active effect continuation and automatic projected Sword HP snapshot implemented. CI pending. Next Aha scheduling including non-owned Aha. Latest validated implementation 090f9bc.

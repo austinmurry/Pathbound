@@ -9,12 +9,14 @@ import {evaluateMechanicSequence,type SequenceResult} from './mechanicSimulator'
 import {DEFAULT_MECHANIC_SETTINGS,type TeammateProfile} from './mechanicSequences';
 import type {GameData} from './hsrStats';
 import type {DamageScenario,DamageEffect,DamageStat} from './damagePreview';
-import type {ActiveEffect} from './combatAdapter';
+import type {ActiveEffect,ReplayStep,InstantDamageGroup,LootDamageGroup} from './combatAdapter';
 import {validateEnemyHealth,applyEvaluatedDamage,type EnemyHealthLedger,type DamageReceipt} from './enemyHealth';
 type EnemyProfile=DamageScenario & {resByElement?:Partial<Record<DamageScenario['element'],number>>};
 export type OwnedCombatInput={
  initial:TeamResourceState;steps:readonly ResourceReplayStep[];
  health?:{ledger:EnemyHealthLedger;batchId:string};
+ /** Explicit assertion: static profiles exclude effects replayed dynamically. */
+ profileBasis?:'static';
  profiles:Readonly<Record<string,TeammateProfile>>;
  catalogue:Pick<GameData,'characters'|'character_skills'>;
  enemies:Readonly<Record<string,EnemyProfile>>;
@@ -26,7 +28,7 @@ export type OwnedCombatInput={
  instantCritOutcomes?:Readonly<Record<string,readonly boolean[]>>;
  lootCritOutcomes?:Readonly<Record<string,readonly boolean[]>>;
 };
-export type OwnedCombatResult={status:'invalid'|'incomplete'|'complete';state:TeamResourceState;warnings:string[];replay?:ReturnType<typeof replayResourceEffects>;damage?:SequenceResult;health?:EnemyHealthLedger;damageReceipts?:DamageReceipt[]};
+export type OwnedCombatResult={status:'invalid'|'incomplete'|'complete';state:TeamResourceState;warnings:string[];replay?:ReturnType<typeof replayResourceEffects>;damage?:SequenceResult;health?:EnemyHealthLedger;damageReceipts?:DamageReceipt[];activeEffects?:ActiveEffect[]};
 const elements=['Physical','Fire','Ice','Lightning','Wind','Quantum','Imaginary'];
 const validId=(id:string)=>typeof id==='string'&&id.trim().length>0&&id.length<=256&&!['__proto__','constructor','prototype'].includes(id);
 const own=(o:object,key:string)=>Object.prototype.hasOwnProperty.call(o,key);
@@ -68,6 +70,7 @@ export function evaluateOwnedCombat(input:OwnedCombatInput):OwnedCombatResult{
  for(const [id,p] of Object.entries(input.dispatchProfiles??{}))if(!own(profiles,id)||profiles[id].characterId!==p.characterId||!own(input.enemies,p.enemyId))warnings.push('Invalid secondary dispatch profile: '+id);
  for(const id of Object.keys(input.instantResourceProfiles??{}))if(!own(profiles,id))warnings.push('Invalid Instant resource profile: '+id);
  if(input.maxActions!==undefined&&(!Number.isInteger(input.maxActions)||input.maxActions<1||input.maxActions>100))warnings.push('Invalid secondary execution budget.');
+ if(input.profileBasis!==undefined&&input.profileBasis!=='static')warnings.push('Unsupported profile basis.');
  if(!input.initial.skillPoints)warnings.push('Unified owned combat requires shared Skill Point ledger.');
  // Caller cannot inject arbitrary hit packets or manual damage totals into this owned route.
  for(const step of input.steps){
@@ -81,8 +84,17 @@ export function evaluateOwnedCombat(input:OwnedCombatInput):OwnedCombatResult{
  const initialCheck=advanceTeamResources(input.initial,{kind:'fixedPunchlineAction',points:0},talents,input.ascended);
  if(initialCheck.warnings.length)return {status:'invalid',state:input.initial,warnings:initialCheck.warnings};
  const dispatch=createRankedResourceDispatcher({profiles,dispatchProfiles:input.dispatchProfiles??{},skills:input.catalogue.character_skills,context:input.ascended,maxActions:input.maxActions,queueMode:'explicit'});
- const replay=replayResourceEffects(input.initial,input.steps,talents,input.initialEffects??[],dispatch,input.ascended,{profiles,skills:input.catalogue.character_skills,instantResourceProfiles:input.instantResourceProfiles});
  const attackerProfiles=Object.fromEntries(Object.entries(profiles).map(([id,p])=>[id,{...p,merrymakeBonus:p.settings.merrymakeBonus}]));
+ const evaluate=(timeline:readonly ReplayStep[],instantGroups:readonly InstantDamageGroup[],lootGroups:readonly LootDamageGroup[],complete:boolean)=>evaluateMechanicSequence({sequence:{title:'Owned team combat',events:[],notes:[]},stats:[],enemy:input.enemies[enemyIds[0]],settings:DEFAULT_MECHANIC_SETTINGS,timeline,initialEffects:input.initialEffects,attackerProfiles,enemyProfiles:input.enemies,enemyEffectsById:input.enemyEffectsById,resourceReplayComplete:complete,instantGroups,lootGroups,instantCritOutcomes:input.instantCritOutcomes&&Object.fromEntries(instantGroups.filter(g=>own(input.instantCritOutcomes!,g.id)).map(g=>[g.id,input.instantCritOutcomes![g.id]])),lootCritOutcomes:input.lootCritOutcomes&&Object.fromEntries(lootGroups.filter(g=>own(input.lootCritOutcomes!,g.id)).map(g=>[g.id,input.lootCritOutcomes![g.id]]))});
+ const resolveSwordHp:RankedReplayContext['resolveSwordHp']=input.health?(prefix,instants,loot,candidate)=>{
+  const hits:ReplayStep[]=candidate.hitPlan.map(h=>({kind:'hit',packet:h.packet,attackerId:candidate.unitId,enemyId:h.enemyId,lootId:candidate.id}));
+  const groups=[...loot,candidate];
+  const damage=evaluate([...prefix,...hits],instants,groups,true);
+  const applied=applyEvaluatedDamage({ledger:input.health!.ledger,batchId:input.health!.batchId,damage,lootGroups:groups});
+  if(!applied.complete)return undefined;
+  return Object.fromEntries(candidate.hitPlan.map(h=>[h.enemyId,applied.ledger.enemies[h.enemyId].hp]));
+ }:undefined;
+ const replay=replayResourceEffects(input.initial,input.steps,talents,input.initialEffects??[],dispatch,input.ascended,{profiles,skills:input.catalogue.character_skills,instantResourceProfiles:input.instantResourceProfiles,resolveSwordHp});
  const hits=replay.replay.hits;
  const routingWarnings=hits.flatMap(h=>!own(profiles,h.attackerId)||!own(input.enemies,h.enemyId)?['Unresolved owned attacker or enemy: '+h.attackerId+'/'+h.enemyId]:input.enemies[h.enemyId].resByElement&&!Number.isFinite(input.enemies[h.enemyId].resByElement?.[h.packet.element])?['Missing elemental resistance: '+h.enemyId+'/'+h.packet.element]:[]);
  const damage=evaluateMechanicSequence({sequence:{title:'Owned team combat',events:[],notes:[]},stats:[],enemy:input.enemies[enemyIds[0]],settings:DEFAULT_MECHANIC_SETTINGS,timeline:replay.timeline,initialEffects:input.initialEffects,attackerProfiles,enemyProfiles:input.enemies,enemyEffectsById:input.enemyEffectsById,resourceReplayComplete:replay.complete&&!routingWarnings.length,instantGroups:replay.instantGroups,lootGroups:replay.lootGroups,instantCritOutcomes:input.instantCritOutcomes,lootCritOutcomes:input.lootCritOutcomes});
@@ -92,5 +104,23 @@ export function evaluateOwnedCombat(input:OwnedCombatInput):OwnedCombatResult{
  let health=input.health?.ledger,damageReceipts:DamageReceipt[]|undefined;
  if(complete&&input.health){const applied=applyEvaluatedDamage({ledger:input.health.ledger,batchId:input.health.batchId,damage,lootGroups:replay.lootGroups});complete=applied.complete;problems.push(...applied.warnings);health=applied.ledger;damageReceipts=applied.receipts;}
  // No authoritative state commit on incomplete evaluation; staged replay remains available for inspection.
- return {status:complete?'complete':'incomplete',state:complete?replay.state:input.initial,warnings:[...new Set(problems)],replay,damage,health,damageReceipts};
+ return {status:complete?'complete':'incomplete',state:complete?replay.state:input.initial,warnings:[...new Set(problems)],replay,damage,health,damageReceipts,activeEffects:complete?damage.activeEffects:[...(input.initialEffects??[])]};
+}
+
+export type OwnedActionBoundary={id:string;steps:readonly ResourceReplayStep[]};
+export function executeOwnedActionBoundaries(input:Omit<OwnedCombatInput,'steps'|'health'> & {ledger:EnemyHealthLedger;boundaries:readonly OwnedActionBoundary[]}){
+ let state=input.initial,health=input.ledger,effects=[...(input.initialEffects??[])];
+ const results:OwnedCombatResult[]=[];
+ const ids=input.boundaries.map(b=>b.id);
+ const reject=(warnings:string[])=>({status:'incomplete' as const,state:input.initial,health:input.ledger,activeEffects:[...(input.initialEffects??[])],results,warnings});
+ if(input.profileBasis!=='static')return reject(['Action boundary execution requires explicit static profile basis.']);
+ if(!ids.length||new Set(ids).size!==ids.length||ids.some(id=>!validId(id)||health.batchIds.includes(id)))return reject(['Invalid or duplicate action boundary identity.']);
+ for(const boundary of input.boundaries){
+  const instantIds=new Set(boundary.steps.flatMap(s=>s.kind==='ahaInstant'?[s.instantId]:[])),lootIds=new Set(boundary.steps.flatMap(s=>s.kind==='loot'&&s.attemptId?[s.attemptId]:[]));
+  const result=evaluateOwnedCombat({...input,initial:state,initialEffects:effects,steps:boundary.steps,health:{ledger:health,batchId:boundary.id},instantCritOutcomes:input.instantCritOutcomes&&Object.fromEntries(Object.entries(input.instantCritOutcomes).filter(([id])=>instantIds.has(id))),lootCritOutcomes:input.lootCritOutcomes&&Object.fromEntries(Object.entries(input.lootCritOutcomes).filter(([id])=>lootIds.has(id)))});
+  results.push(result);
+  if(result.status!=='complete'||!result.health)return reject(result.warnings);
+  state=result.state;health=result.health;effects=result.activeEffects??[];
+ }
+ return {status:'complete' as const,state,health,activeEffects:effects,results,warnings:[] as string[]};
 }

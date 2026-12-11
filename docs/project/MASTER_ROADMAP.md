@@ -92,3 +92,6 @@ Owner approved 6D.1D.6 sequence: 6A global SP/Thrill; 6B Godmode; 6C Loot damage
 
 
 6E second batch submitted: projected enemy HP and damage application receipts. 44244a3 passed. CI pending.
+
+
+6E third batch submitted: explicit action transaction boundaries, effect continuation and automatic projected Sword HP snapshot. 090f9bc passed. CI pending.
