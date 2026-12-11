@@ -76,3 +76,6 @@ Pearl delayed charge and explicit consumption, Evanescia Banger/energy and Fox r
 
 
 6D third batch: explicit attack completion and paid Loot head matching implemented for supported ranked actions; EL-R01/R06/R08 remain open for all attack origins (Fox/staged Basic/raw spending), eligibility expiration, dynamic Yao Elation floor, exact trigger priority and target/HP/effect rollback, intra-Instant scheduling. CI pending.
+
+
+6D fourth batch: inline Fox only with no unresolved chain, wave acknowledgement only, derived damage events are output records. EL-R06/R08 remain open for nested Loot/Boon/Pearl/Wave, actual turn/buff/HP application, exactly-once consumer, all attack origins and rollback audit. CI pending.

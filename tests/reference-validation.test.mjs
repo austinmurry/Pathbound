@@ -827,6 +827,16 @@ test('Instant Pearl charges are delayed, per recipient, once per explicit attack
  const threshold={...initial,units:initial.units.map(u=>u.id==='e'?{...u,resources:{...u.resources,accumulatedEnergy:238}}:u)};
  const fox=replayResourceEffects(threshold,[step],talents,[],undefined,undefined,ranked);
  assert.equal(fox.state.units[2].resources.accumulatedEnergy,3);assert.equal(fox.pendingActions.length,1);assert.equal(fox.pendingActions[0].action.mechanicId,'evanesciaFox');assert.equal(fox.complete,false);
+ const options={queueMode:'explicit',profiles:{},buildAction:()=>[]};
+ const inlineStep={...step,instantId:'inline',participants:['e'],inlineFox:true};
+ const inline=replayResourceEffects(threshold,[inlineStep],talents,[],options,undefined,ranked);
+ assert.equal(inline.complete,true,inline.warnings.join('; '));assert.equal(inline.executed.length,1);assert.equal(inline.pendingActions.length,0);
+ assert.equal(inline.state.units[2].resources.accumulatedEnergy,13);assert.equal(inline.state.units[2].resources.banger,15);
+ assert.equal(inline.instantGroups[0].complete,true);assert.deepEqual(inline.replay.hits.map(h=>h.attackerId),['e','e','e','a']);
+ assert.equal(inline.replay.hits[1].packet.isFollowUp,true);assert.equal(inline.replay.hits[2].packet.pointsOverride,5);
+ const duplicate=replayResourceEffects({...inline.state,punchline:50},[inlineStep],talents,[],options,undefined,ranked);assert.equal(duplicate.timeline.length,0);assert.equal(duplicate.complete,false);
+ const unsupported=replayResourceEffects(threshold,[{...step,inlineFox:true}],talents,[],options,undefined,ranked);
+ assert.equal(unsupported.instants.length,0);assert.equal(unsupported.executed.length,0);assert.equal(unsupported.timeline.length,0);assert.equal(unsupported.state.punchline,50);
 });
 
 test('Scoped Instant tally allocates actual heterogeneous enemy hits and never mixes consecutive Instants',async()=>{
@@ -995,7 +1005,12 @@ test('Ranked Silver Wolf Godmode entry and explicit Enhanced Basic completion pr
  const bad=run(part.state,[bounce(30,20),finish('wave')]);assert.equal(bad.complete,false);assert.deepEqual(bad.state,part.state);
  const tail=run(part.state,[resume,bounce(30,20,'new'),free('wave')[1],bounce(50,30,'new'),free('wave')[2],bounce(80,20,'new'),{kind:'silverWolfFinalHit',unitId:'s',actionId:'wave'},finish('wave')]);
  assert.equal(tail.complete,true,tail.warnings.join('; '));assert.equal(tail.timeline.filter(x=>x.kind==='hit').length,71);assert.ok(tail.timeline.filter(x=>x.kind==='hit').every(x=>x.enemyId==='new'));
- assert.equal(tail.waveTransitions[0].extraTurnRequested,true);assert.equal(tail.state.units[0].control.enhancedBasics,1);
+ assert.equal(tail.waveTransitions[0].extraTurnRequested,true);
+ const explicit={queueMode:'explicit',profiles:{},buildAction:()=>[]};
+ const waveRun=(state,steps)=>replayResourceEffects(state,steps,{s:{characterId:'1506',params:talent}},[],explicit,undefined,ranked);
+ const queued=waveRun(part.state,[resume]);assert.equal(queued.pendingActions[0].action.mechanicId,'sw999WaveTurn');
+ const denied=waveRun(queued.state,[bounce(30,20,'new')]);assert.equal(denied.replay.hits.length,0);
+ const ack=waveRun(queued.state,[{kind:'dispatchSecondary',expectedId:queued.pendingActions[0].id},bounce(30,20,'new')]);assert.equal(ack.executed.length,1);assert.equal(ack.replay.hits.length,20);assert.equal(ack.state.units[0].silverWolfLifecycle.progress.nextBounce,50);assert.equal(tail.state.units[0].control.enhancedBasics,1);
  assert.equal(tail.state.units[0].resources.mmr,60);assert.equal(tail.state.skillPoints.balance,2);
  const duplicateWave=run(part.state,[{...resume,waveId:'w1'}]);assert.deepEqual(duplicateWave.state,part.state);
 });
@@ -1020,6 +1035,7 @@ test('Ranked paid Loot damage derives Sword from each mitigated enemy hit and ig
  const expected=7535.107*.225*2*(1+20*5/260)*.5*.9*1.8;
  assert.ok(Math.abs(out.lootTallies[0].damage-expected)<.02);assert.ok(Math.abs(out.lootTallies[0].swordDamage-expected*.2)<.02);
  assert.equal(out.lootTallies[0].targetId,'add');assert.deepEqual(out.rows.map(x=>x.lootId),['l1','l1','l1','l2','l2']);assert.equal(out.rows[2].kind,'true');assert.equal(out.rows[2].crit,null);
+ assert.deepEqual(out.derivedDamageEvents,[{id:JSON.stringify(['loot','l1','add']),kind:'true',attackerId:'s',enemyId:'add',damage:out.rows[2].average,scope:'loot',mode:'expected'}]);
  const missing=evaluateMechanicSequence({...args,enemyProfiles:{boss:enemy}});assert.equal(missing.rows.filter(x=>x.kind==='true').length,0);
  const critProfile={...profile,stats:[{stat:'Elation',value:100},{stat:'CRIT Rate',value:50},{stat:'CRIT DMG',value:100}]};
  const explicit=evaluateMechanicSequence({...args,attackerProfiles:{s:critProfile},lootCritOutcomes:{l1:[true,false],l2:[false,true]}});

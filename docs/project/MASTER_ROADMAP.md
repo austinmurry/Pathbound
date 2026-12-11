@@ -80,3 +80,6 @@ Owner approved 6D.1D.6 sequence: 6A global SP/Thrill; 6B Godmode; 6C Loot damage
 
 
 6D third batch submitted: bounded attack-linked Great Boon/Pearl and expenditure-linked Loot queue. 77bed4a passed. CI pending.
+
+
+6D fourth batch submitted: bounded inline Fox, continuation acknowledgements and derived damage event records. f31c86d passed. CI pending. Nested triggers and actual HP/turn dispatch remain open.

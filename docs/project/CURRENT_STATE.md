@@ -85,3 +85,7 @@ ca0f240 independently passed. Provenance roundtrip, per-enemy totals, actor-spec
 
 ## 6D.1D.6D third batch submitted
 77bed4a independently passed. Explicit attack completion, persistent Pearl charge records, Great Boon and paid Loot FIFO opportunities added for bounded ranked action route. CI pending. Next intra-Instant/continuation requests and broader action integration. Latest validated implementation 77bed4a.
+
+
+## 6D.1D.6D fourth batch submitted
+f31c86d independently passed. Bounded inline Fox, persistent Instant receipts, wave continuation acknowledgement and derived True DMG event output added. CI pending. Next final scheduling audit. Latest validated implementation f31c86d.

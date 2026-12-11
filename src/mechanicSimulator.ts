@@ -17,6 +17,7 @@ export type SequenceResult={
   activeEffects?:ActiveEffect[];
   supportResults?:{label:string;value:number}[];
   enemyTotals?:Record<string,number>;
+  derivedDamageEvents?:{id:string;kind:'true';attackerId:string;enemyId:string;damage:number;scope:'instant'|'loot';mode:'expected'|'explicit'}[];
   lootTallies?:{id:string;damage:number;swordDamage:number|null;targetId?:string;complete:boolean;mode:'expected'|'explicit'}[];
   instantTally?:number;
   instantTallies?:{id:string;eligibleDamage:number;sharePerEnemy:number|null;complete:boolean;mode:'expected'|'explicit'}[];
@@ -282,10 +283,15 @@ export function evaluateMechanicSequence(input:{
     const absorbed=Math.min(capacity,reduced*support.coefficient/100);
     supportResults.push({label:'Repellency capacity',value:rounded(capacity)},{label:'Damage absorbed (assumed reduction first)',value:rounded(absorbed)},{label:'Remaining incoming damage',value:rounded(reduced-absorbed)});
   }
+  const derivedDamageEvents:NonNullable<SequenceResult['derivedDamageEvents']>=[];
+  for(const row of rows)if(row.kind==='true'&&row.attackerId&&row.enemyId&&(row.lootId||row.instantId)){
+    const scope=row.lootId?'loot':'instant';const id=row.lootId??row.instantId!;
+    derivedDamageEvents.push({id:JSON.stringify([scope,id,row.enemyId]),kind:'true',attackerId:row.attackerId,enemyId:row.enemyId,damage:row.resolvedDamage??row.average,scope,mode:row.resolvedDamage===undefined?'expected':'explicit'});
+  }
   const byEnemy=new Map<string,number>();
   for(const row of rows)if(row.enemyId)byEnemy.set(row.enemyId,(byEnemy.get(row.enemyId)??0)+(row.resolvedDamage??row.average));
   const enemyTotals=Object.fromEntries([...byEnemy].map(([id,value])=>[id,rounded(value)]));
-  return {rows,supportResults,enemyTotals:replay?enemyTotals:undefined,lootTallies:input.lootGroups?lootTallies:undefined,instantTallies:scoped?instantTallies:undefined,instantTally:replay?rounded(instantTally):undefined,
+  return {rows,supportResults,derivedDamageEvents,enemyTotals:replay?enemyTotals:undefined,lootTallies:input.lootGroups?lootTallies:undefined,instantTallies:scoped?instantTallies:undefined,instantTally:replay?rounded(instantTally):undefined,
     inspectedTotal:rounded(rows.filter(x=>x.target==='inspected').reduce((n,x)=>n+(x.resolvedDamage??x.average),0)),
     adjacentTotal:rounded(rows.filter(x=>x.target==='adjacent').reduce((n,x)=>n+(x.resolvedDamage??x.average),0)),
     notes:[...new Set(notes)],diagnostics,activeEffects:replay?.active};
