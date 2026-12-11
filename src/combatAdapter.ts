@@ -218,7 +218,7 @@ export function replayActionEffects(steps:readonly ReplayStep[],initial:readonly
 }
 
 /** Manifest for a fully allocated explicit Instant; no inferred targets. */
-export type InstantDamageGroup={id:string;ahaUnitId:string;enemyIds:readonly string[];shareCoefficient:number;expectedHits:number;complete:boolean;hitPlan:readonly {attackerId:string;enemyId:string;packet:ActionPacket;eligible:boolean}[]};
+export type InstantDamageGroup={id:string;ahaUnitId?:string;universal?:boolean;enemyIds:readonly string[];shareCoefficient:number;expectedHits:number;complete:boolean;hitPlan:readonly {attackerId:string;enemyId:string;packet:ActionPacket;eligible:boolean}[]};
 
 /** One successful ranked Loot proc, with explicit post-hit HP snapshot for Sword. */
 export type LootDamageGroup={id:string;unitId:string;hitPlan:readonly {enemyId:string;packet:ActionPacket}[];swordCoefficient?:number;postHitHp?:Readonly<Record<string,number>>};

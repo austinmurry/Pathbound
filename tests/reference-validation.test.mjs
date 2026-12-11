@@ -1197,3 +1197,20 @@ test('Owned combat derives Sword target from chronological projected HP without 
  assert.equal(result.replay.lootGroups[0].postHitHp.add,result.damageReceipts[1].hpAfter);assert.equal(result.damageReceipts[2].hpBefore,result.damageReceipts[1].hpAfter);
  const stale=evaluateOwnedCombat({...input,steps:[spend,{...loot,damage:{...loot.damage,postHitHp:{boss:1,add:2}}}]});assert.equal(stale.status,'incomplete');assert.deepEqual(stale.state,initial);assert.deepEqual(stale.health,ledger);
 });
+
+test('Universal natural Instant executes owned Elation roster without playable Aha or finishing share',async()=>{
+ const resources=url('elationResources'),builder=url('resourceActionBuilder',{mechanicSequences:url('mechanicSequences')});
+ const replayUrl=url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence'),resourceActionBuilder:builder});
+ const simulator=url('mechanicSimulator',{combatAdapter:adapter,damagePreview:direct,specialDamage:special,elationDamage:elation});
+ const {evaluateOwnedCombat}=await import(url('ownedCombat',{resourceReplay:replayUrl,resourceActionBuilder:builder,elationResources:resources,mechanicSimulator:simulator,mechanicSequences:url('mechanicSequences'),enemyHealth:url('enemyHealth')}));
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
+ const unit={id:'y',characterId:'1502',resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]};
+ const initial={punchline:40,skillPoints:{balance:2,cap:5,thrill:{},transactions:{}},units:[unit]};
+ const p={id:'y',name:'Yao',characterId:'1502',path:'Elation',element:'Physical',level:80,stats:[{stat:'ATK',value:2000},{stat:'HP',value:3000},{stat:'DEF',value:1000},{stat:'CRIT Rate',value:0},{stat:'CRIT DMG',value:50},{stat:'Elation',value:100}],baseStats:[],traceLevels:{'150204':1,'150220':1},majorTraceParams:{},damageEffects:[],settings:DEFAULT_MECHANIC_SETTINGS};
+ const step={kind:'ahaInstant',instantId:'natural',participants:['y'],consumed:40,enemyId:'boss',enemyCount:1};
+ const input={initial,profiles:{y:p},catalogue:{characters:{'1502':{id:'1502',path:'Elation',element:'Physical'}},character_skills:{'150204':{params:[[.1]]},'150220':{params:[[1,.5,.16,3,5,.1]]}}},enemies:{boss:DEFAULT_DAMAGE_SCENARIO},steps:[step]};
+ const result=evaluateOwnedCombat(input);assert.equal(result.status,'complete',result.warnings.join('; '));assert.equal(result.state.punchline,0);assert.equal(result.state.units.length,1);assert.equal(result.damage.rows.length,6);assert.ok(result.damage.rows.every(r=>r.attackerId==='y'));assert.equal(result.damage.derivedDamageEvents.length,0);assert.equal(result.damage.instantTallies[0].complete,true);
+ const duplicate=evaluateOwnedCombat({...input,initial:{...result.state,punchline:40}});assert.equal(duplicate.status,'incomplete');assert.equal(duplicate.state.punchline,40);
+ const partial=evaluateOwnedCombat({...input,steps:[{...step,consumed:20}]});assert.equal(partial.status,'incomplete');assert.equal(partial.state.punchline,40);
+ const fake=evaluateOwnedCombat({...input,steps:[{...step,ahaUnitId:'fake'}]});assert.equal(fake.status,'incomplete');
+});

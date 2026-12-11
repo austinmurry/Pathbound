@@ -90,7 +90,7 @@ export function evaluateMechanicSequence(input:{
       if(group){
         const planned=group.hitPlan?.[next];
         if(!planned||planned.attackerId!==attackerId||planned.enemyId!==enemyId||planned.eligible!==instantEligible||!samePacket(planned.packet,event))invalidGroups.add(instantId);
-        if(attackerId===group.ahaUnitId){
+        if(!group.universal&&attackerId===group.ahaUnitId){
           finishing.add(instantId);
           const targets=ahaTargets.get(instantId)??new Set<string>();
           if(!enemyId||targets.has(enemyId)||instantEligible!==false||event.kind!=='elation'||event.preMitigatedInput!==undefined)invalidGroups.add(instantId);
@@ -231,12 +231,13 @@ export function evaluateMechanicSequence(input:{
       const total=totals.get(group.id)??0;
       const outcomes=input.instantCritOutcomes?.[group.id];
       const mode=outcomes===undefined?'expected':'explicit';
-      const complete=!!replay&&input.resourceReplayComplete!==false&&!orphanScopedHit&&!unknownOutcomes&&group.hitPlan?.length===group.expectedHits&&group.complete&&(!outcomes||outcomes.length===group.expectedHits)&&ahaTargets.get(group.id)?.size===group.enemyIds.length&&groupMap.size===input.instantGroups!.length&&!invalidGroups.has(group.id)&&diagnostics.length===0&&replay.diagnostics.length===0&&group.enemyIds.length>=1&&group.enemyIds.length<=5&&new Set(group.enemyIds).size===group.enemyIds.length&&group.enemyIds.every(id=>!!input.enemyProfiles?.[id])&&Number.isFinite(group.shareCoefficient)&&group.shareCoefficient>=0&&group.shareCoefficient<=100000&&Number.isFinite(total)&&total>=0&&Number.isInteger(group.expectedHits)&&group.expectedHits>0&&seen.get(group.id)===group.expectedHits&&rows.filter(row=>row.instantId===group.id).some(row=>row.attackerId===group.ahaUnitId);
+      const complete=!!replay&&input.resourceReplayComplete!==false&&!orphanScopedHit&&!unknownOutcomes&&group.hitPlan?.length===group.expectedHits&&group.complete&&(!outcomes||outcomes.length===group.expectedHits)&&(group.universal?group.ahaUnitId===undefined&&group.shareCoefficient===0:!!group.ahaUnitId&&ahaTargets.get(group.id)?.size===group.enemyIds.length)&&groupMap.size===input.instantGroups!.length&&!invalidGroups.has(group.id)&&diagnostics.length===0&&replay.diagnostics.length===0&&group.enemyIds.length>=1&&group.enemyIds.length<=5&&new Set(group.enemyIds).size===group.enemyIds.length&&group.enemyIds.every(id=>!!input.enemyProfiles?.[id])&&Number.isFinite(group.shareCoefficient)&&group.shareCoefficient>=0&&group.shareCoefficient<=100000&&Number.isFinite(total)&&total>=0&&Number.isInteger(group.expectedHits)&&(group.universal?group.expectedHits>=0:group.expectedHits>0)&&(seen.get(group.id)??0)===group.expectedHits&&(group.universal||rows.filter(row=>row.instantId===group.id).some(row=>row.attackerId===group.ahaUnitId));
       const calculated=total*group.shareCoefficient/100/group.enemyIds.length;
       const share=complete&&Number.isFinite(calculated)?rounded(calculated):null;
       instantTallies.push({id:group.id,eligibleDamage:rounded(total),sharePerEnemy:share,complete:share!==null,mode});
       if(share===null){notes.push('Instant '+group.id+': True DMG unavailable; incomplete allocation, profiles or replay.');continue;}
       instantTally+=total;
+      if(group.universal)continue;
       insertions.push({after:lastRow.get(group.id)!,rows:group.enemyIds.map(enemyId=>({label:'Instant · accumulated eligible ally damage share',kind:'true',count:1,average:share,nonCrit:share,crit:null,element:'Quantum',isFollowUp:false,target:'inspected',attackerId:group.ahaUnitId,enemyId,instantId:group.id,...(mode==='explicit'?{resolvedDamage:share}:{})}))});
     }
     // Insert shares and Loot rewards together after validating both families.

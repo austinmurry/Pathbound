@@ -95,3 +95,6 @@ Owner approved 6D.1D.6 sequence: 6A global SP/Thrill; 6B Godmode; 6C Loot damage
 
 
 6E third batch submitted: explicit action transaction boundaries, effect continuation and automatic projected Sword HP snapshot. 090f9bc passed. CI pending.
+
+
+6E fourth batch submitted: bounded universal Instant execution without playable Aha. 27f39f2 passed. CI pending. Natural turn timing and end Banger grants remain open.

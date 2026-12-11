@@ -109,3 +109,7 @@ CI 48683243492 failed: 164/165 tests passed; line 1122 expected queued raw expen
 
 ## 6D.1D.6E third batch submitted
 090f9bc independently passed. Bounded action transaction wrapper, active effect continuation and automatic projected Sword HP snapshot implemented. CI pending. Next Aha scheduling including non-owned Aha. Latest validated implementation 090f9bc.
+
+
+## 6D.1D.6E fourth batch submitted
+27f39f2 independently passed. Universal natural Instant participant execution without owned playable Aha added; no fake finisher or share. CI pending. Next combat continuation/turn boundaries. Latest validated implementation 27f39f2.
