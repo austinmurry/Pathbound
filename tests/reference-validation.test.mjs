@@ -1135,7 +1135,7 @@ test('Unified owned combat links roster ranks, shared replay, effects and damage
  const resources=url('elationResources'),builder=url('resourceActionBuilder',{mechanicSequences:url('mechanicSequences')});
  const replayUrl=url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence'),resourceActionBuilder:builder});
  const simulator=url('mechanicSimulator',{combatAdapter:adapter,damagePreview:direct,specialDamage:special,elationDamage:elation});
- const {evaluateOwnedCombat}=await import(url('ownedCombat',{resourceReplay:replayUrl,resourceActionBuilder:builder,elationResources:resources,mechanicSimulator:simulator,mechanicSequences:url('mechanicSequences')}));
+ const {evaluateOwnedCombat}=await import(url('ownedCombat',{resourceReplay:replayUrl,resourceActionBuilder:builder,elationResources:resources,mechanicSimulator:simulator,mechanicSequences:url('mechanicSequences'),enemyHealth:url('enemyHealth')}));
  const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
  const unit={id:'y',characterId:'1502',resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]};
  const initial={punchline:0,skillPoints:{balance:1,cap:5,thrill:{},transactions:{}},units:[unit]};
@@ -1143,9 +1143,30 @@ test('Unified owned combat links roster ranks, shared replay, effects and damage
  const input={initial,profiles:{y:profile},catalogue:{characters:{'1502':{id:'1502',name:'Yao',path:'Elation',element:'Physical'}},character_skills:{'150201':{params:[[.5]]},'150204':{params:[[.1]]}}},enemies:{boss:DEFAULT_DAMAGE_SCENARIO},steps:[{kind:'rankedAction',unitId:'y',mechanicId:'yaoBasic',enemyId:'boss',actionId:'basic'},{kind:'attackCompleted',actionId:'basic'}]};
  const result=evaluateOwnedCombat(input);
  assert.equal(result.status,'complete',result.warnings.join('; '));assert.equal(result.state.skillPoints.balance,2);assert.equal(result.damage.rows.length,1);assert.equal(result.damage.enemyTotals.boss,450);assert.equal(initial.skillPoints.balance,1);
+ const ledger={enemies:{boss:{maxHp:600,initialHp:600,hp:600}},batchIds:[],receipts:[]};
+ const first=evaluateOwnedCombat({...input,health:{ledger,batchId:'b1'}});
+ assert.equal(first.status,'complete',first.warnings.join('; '));assert.equal(first.health.enemies.boss.hp,150);assert.equal(first.damageReceipts[0].hpRemoved,450);assert.equal(ledger.enemies.boss.hp,600);
+ const secondInput={...input,initial:first.state,steps:[{...input.steps[0],actionId:'basic2'},{...input.steps[1],actionId:'basic2'}],health:{ledger:first.health,batchId:'b2'}};
+ const second=evaluateOwnedCombat(secondInput);assert.equal(second.status,'complete',second.warnings.join('; '));assert.equal(second.health.enemies.boss.hp,0);assert.equal(second.damageReceipts[0].overkill,300);assert.equal(second.damageReceipts[0].defeated,true);assert.equal(second.damageReceipts[0].hpRemoved,150);
+ const duplicate=evaluateOwnedCombat({...secondInput,health:{ledger:second.health,batchId:'b2'}});assert.equal(duplicate.status,'invalid');
+ const dead=evaluateOwnedCombat({...secondInput,initial:second.state,steps:[{...input.steps[0],actionId:'basic3'},{...input.steps[1],actionId:'basic3'}],health:{ledger:second.health,batchId:'b3'}});assert.equal(dead.status,'incomplete');assert.deepEqual(dead.state,second.state);assert.deepEqual(dead.health,second.health);
+ const corrupt=evaluateOwnedCombat({...secondInput,health:{ledger:{...first.health,enemies:{boss:{...first.health.enemies.boss,hp:149}}},batchId:'b2'}});assert.equal(corrupt.status,'invalid');
  const pending=evaluateOwnedCombat({...input,steps:input.steps.slice(0,1)});assert.equal(pending.status,'incomplete');assert.deepEqual(pending.state,initial);assert.equal(pending.replay.state.skillPoints.balance,2);
  const wrong=evaluateOwnedCombat({...input,profiles:{y:{...profile,characterId:'1505'}}});assert.equal(wrong.status,'invalid');assert.equal(wrong.replay,undefined);
  const missing=evaluateOwnedCombat({...input,steps:[{...input.steps[0],enemyId:'unknown'},input.steps[1]]});assert.equal(missing.status,'incomplete');assert.deepEqual(missing.state,initial);
  const rank=evaluateOwnedCombat({...input,profiles:{y:{...profile,traceLevels:{'150201':1}}}});assert.equal(rank.status,'invalid');
  const manual=evaluateOwnedCombat({...input,steps:[{kind:'hit',packet:{},attackerId:'y',enemyId:'boss'}]});assert.equal(manual.status,'invalid');
+});
+
+test('Enemy HP applies derived True DMG once and rejects stale Sword snapshots atomically',async()=>{
+ const {applyEvaluatedDamage}=await import(url('enemyHealth'));
+ const ledger={enemies:{boss:{maxHp:1000,initialHp:1000,hp:1000},add:{maxHp:900,initialHp:900,hp:900}},batchIds:[],receipts:[]};
+ const row=(enemyId,average,kind='elation')=>({label:'Loot',kind,count:1,average,nonCrit:average,crit:null,element:'Imaginary',isFollowUp:false,target:'inspected',attackerId:'s',enemyId,lootId:'l1'});
+ const derivedId=JSON.stringify(['loot','l1','add']);
+ const damage={rows:[row('boss',300),row('add',100),row('add',80,'true')],diagnostics:[],derivedDamageEvents:[{id:derivedId,kind:'true',attackerId:'s',enemyId:'add',damage:80,scope:'loot',mode:'expected'}]};
+ const groups=[{id:'l1',postHitHp:{boss:700,add:800}}];
+ const result=applyEvaluatedDamage({ledger,batchId:'b1',damage,lootGroups:groups});
+ assert.equal(result.complete,true,result.warnings.join('; '));assert.equal(result.ledger.enemies.add.hp,720);assert.equal(result.receipts.length,3);assert.equal(result.receipts[2].derivedId,derivedId);
+ const stale=applyEvaluatedDamage({ledger,batchId:'b1',damage,lootGroups:[{id:'l1',postHitHp:{boss:700,add:801}}]});assert.equal(stale.complete,false);assert.deepEqual(stale.ledger,ledger);
+ const duplicate=applyEvaluatedDamage({ledger:result.ledger,batchId:'b2',damage,lootGroups:[{id:'l1',postHitHp:{boss:400,add:620}}]});assert.equal(duplicate.complete,false);assert.deepEqual(duplicate.ledger,result.ledger);
 });

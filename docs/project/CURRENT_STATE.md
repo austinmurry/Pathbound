@@ -101,3 +101,7 @@ CI 48683243492 failed: 164/165 tests passed; line 1122 expected queued raw expen
 
 ## 6D.1D.6E first batch submitted
 57e0240 passed; bounded 6D accepted. New ownedCombat.ts unified replay/evaluation entry point with linked profile/ranked Talent resolution and fail-closed authoritative state. CI pending. Next shared enemy HP ledger and damage application receipts. Latest validated implementation 57e0240.
+
+
+## 6D.1D.6E second batch submitted
+44244a3 independently passed. Optional projected enemy HP ledger, damage receipts, overkill/defeat, derived event deduplication and atomic rollback added. CI pending. Next action/effect integration. Latest validated implementation 44244a3.

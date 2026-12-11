@@ -89,3 +89,6 @@ Owner approved 6D.1D.6 sequence: 6A global SP/Thrill; 6B Godmode; 6C Loot damage
 
 
 6D.1D.6D bounded scheduling passed at 57e0240. 6E first batch submitted: owned-profile combat entry point. CI pending. Proposed batches: owned entry; HP/receipts; execution/effects; Aha incl. no owned Aha; turn/lifetimes; audit.
+
+
+6E second batch submitted: projected enemy HP and damage application receipts. 44244a3 passed. CI pending.

@@ -85,3 +85,6 @@ Pearl delayed charge and explicit consumption, Evanescia Banger/energy and Fox r
 
 
 6E first batch: EL-R07 unified owned-profile adapter added, not UI/account persistence integration. Existing Build Studio scenario profiles require baseline normalization to avoid double counting dynamic effects. EL-R06/R08 remain open for actual HP and turn scheduler, nested actions, effect/HP atomicity and full action coverage. No non-owned Aha. CI pending.
+
+
+6E second batch: HP projection and receipt reconciliation added, CI pending. EL-R02/R06/R08 remain open for dynamic HP/retargeting/waves, automatic Sword snapshot, explicit ordinary hit outcomes, full turn and effect scheduling and all origin deduplication. Expected damage projection is not actual sampled combat.
