@@ -166,3 +166,7 @@ f31c86d passed. Opt-in inlineFox executes ranked area follow-up during explicitl
 
 ### 6D.1D.6D — fifth batch: bounded scheduling audit
 febedbc passed. Validate contiguous FIFO history, unique origin/Instant IDs, attack and Pearl charge records; malformed history remains unchanged. Explicit raw resource boundaries support optional persistent origin ID; raw paid expenditures require one and queue eligible Loot. Reject duplicate origin and ambiguous multiple Zones before payment. Explicit expiration acknowledges ineligible paid head without reward; exact game expiration policy unverified. Staged SW Basic final completion records final-wave attack for subsequent attackCompleted; prior-wave target history and Fox attack-linked coverage remain open. Raw attack cannot bypass pending recorded attack. Regression covers origin replay, malformed queue, expiration and mixed budget. Legacy raw non-expenditure boundaries remain compatible and not universally deduplicated; full damage/HP/effect atomicity, nested triggers, actual turn/buff execution and game priority deferred. CI pending.
+
+
+### 6D.1D.6D fifth batch corrective patch
+CI 48683243492 failed: 164/165 tests passed; line 1122 expected queued raw expenditure opportunity, got zero. Existing queue receipt regex incorrectly escaped digit class, rejected nonzero valid IDs. Replace with explicit [0-9] class, retain contiguous history checks; add multi-digit continuation regression and diagnostic assertion. Production build skipped in failed run. Last validated commit febedbc. Corrective CI pending.

@@ -1119,10 +1119,13 @@ test('Explicit ranked attack completion queues Great Boon, Pearl and expenditure
  assert.deepEqual(resolved.replay.hits.slice(1).map(h=>h.packet.pointsOverride),[10,15,15]);assert.equal(resolved.state.secondaryQueue.executedIds.length,4);
  const retry=run(resolved.state,[loot]);assert.equal(retry.lootGroups.length,0);assert.equal(retry.state.skillPoints.balance,3);
  const raw={kind:'resource',originId:'origin-1',event:{kind:'skillPointChange',unitId:'w',eventId:'raw',spend:1,gain:0}};
- const rawResult=run(resolved.state,[raw]);assert.equal(rawResult.pendingActions.length,1);assert.equal(rawResult.state.skillPoints.balance,2);
+ const rawResult=run(resolved.state,[raw]);assert.equal(rawResult.pendingActions.length,1,rawResult.warnings.join('; '));assert.equal(rawResult.state.skillPoints.balance,2);
  const dupOrigin=run(rawResult.state,[{...raw,event:{...raw.event,eventId:'different'}}]);assert.equal(dupOrigin.state.skillPoints.balance,2);assert.equal(dupOrigin.pendingActions.length,1);
  const expiredState={...rawResult.state,units:rawResult.state.units.map(u=>u.id==='s'?{...u,control:{...u.control,godmode:false}}:u)};
  const expired=run(expiredState,[{kind:'expirePaidLoot',expectedId:rawResult.pendingActions[0].id}]);assert.equal(expired.complete,true,expired.warnings.join('; '));assert.equal(expired.state.skillPoints.balance,2);
+
+ const longHistory={...resolved.state,secondaryQueue:{...resolved.state.secondaryQueue,nextOrdinal:12,executedIds:Array.from({length:12},(_,i)=>'secondary:'+i)}};
+ const continued=run(longHistory,[raw]);assert.equal(continued.pendingActions.length,1,continued.warnings.join('; '));assert.equal(continued.pendingActions[0].id,'secondary:12');
  const malformed={...resolved.state,secondaryQueue:{...resolved.state.secondaryQueue,nextOrdinal:99}};
  const denied=run(malformed,[raw]);assert.equal(denied.complete,false);assert.deepEqual(denied.state,malformed);assert.equal(denied.timeline.length,0);
  const budgetRun=replayResourceEffects(done.state,[loot,{kind:'dispatchSecondary'}],{s:{characterId:'1506',params:[60,240,.2,.002,3,.004]}},[],{...options,maxActions:1},undefined,ranked);assert.equal(budgetRun.executed.length,1);assert.equal(budgetRun.pendingActions.length,3);assert.equal(budgetRun.complete,false);

@@ -93,3 +93,7 @@ f31c86d independently passed. Bounded inline Fox, persistent Instant receipts, w
 
 ## 6D.1D.6D fifth batch submitted
 febedbc independently passed. Queue history and origin receipts, raw expenditure linkage, explicit expiration and staged Basic attack record added. CI pending. Next 6D.1D.6E unified team combat integration after bounded acceptance. Latest validated implementation febedbc.
+
+
+### 6D.1D.6D fifth batch corrective patch
+CI 48683243492 failed: 164/165 tests passed; line 1122 expected queued raw expenditure opportunity, got zero. Existing queue receipt regex incorrectly escaped digit class, rejected nonzero valid IDs. Replace with explicit [0-9] class, retain contiguous history checks; add multi-digit continuation regression and diagnostic assertion. Production build skipped in failed run. Last validated commit febedbc. Corrective CI pending.
