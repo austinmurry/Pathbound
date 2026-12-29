@@ -59,6 +59,17 @@ export function resolveOwnedCombatProfiles(input:OwnedCombatInput){
  }
  return {profiles,talents,warnings};
 }
+// Check the whole request before per-boundary filtering, including histories
+// with no damage groups. A misspelled ID must never select expected damage.
+function outcomeWarnings(input:Pick<OwnedCombatInput,'instantCritOutcomes'|'lootCritOutcomes'>,instantIds:Set<string>,lootIds:Set<string>){
+ const warnings:string[]=[];
+ for(const [label,values,ids] of [['Instant',input.instantCritOutcomes,instantIds],['Loot',input.lootCritOutcomes,lootIds]] as const){
+  for(const [id,outcomes] of Object.entries(values??{})){
+   if(!ids.has(id)||!Array.isArray(outcomes)||!outcomes.every(v=>typeof v==='boolean'))warnings.push('Unmatched or invalid '+label+' crit outcomes: '+id);
+  }
+ }
+ return warnings;
+}
 export function evaluateOwnedCombat(input:OwnedCombatInput):OwnedCombatResult{
  const {profiles,talents,warnings}=resolveOwnedCombatProfiles(input);
  const enemyIds=Object.keys(input.enemies);
@@ -82,7 +93,7 @@ export function evaluateOwnedCombat(input:OwnedCombatInput):OwnedCombatResult{
  if(input.health){warnings.push(...validateEnemyHealth(input.health.ledger,enemyIds));if(!validId(input.health.batchId)||input.health.ledger.batchIds.includes(input.health.batchId))warnings.push('Invalid or previously applied damage batch.');}
  if(warnings.length)return {status:'invalid',state:input.initial,warnings,health:input.health?.ledger};
  const initialCheck=advanceTeamResources(input.initial,{kind:'fixedPunchlineAction',points:0},talents,input.ascended);
- if(initialCheck.warnings.length)return {status:'invalid',state:input.initial,warnings:initialCheck.warnings};
+ if(initialCheck.warnings.length)return {status:'invalid',state:input.initial,warnings:initialCheck.warnings,health:input.health?.ledger};
  const dispatch=createRankedResourceDispatcher({profiles,dispatchProfiles:input.dispatchProfiles??{},skills:input.catalogue.character_skills,context:input.ascended,maxActions:input.maxActions,queueMode:'explicit'});
  const attackerProfiles=Object.fromEntries(Object.entries(profiles).map(([id,p])=>[id,{...p,merrymakeBonus:p.settings.merrymakeBonus}]));
  const evaluate=(timeline:readonly ReplayStep[],instantGroups:readonly InstantDamageGroup[],lootGroups:readonly LootDamageGroup[],complete:boolean)=>evaluateMechanicSequence({sequence:{title:'Owned team combat',events:[],notes:[]},stats:[],enemy:input.enemies[enemyIds[0]],settings:DEFAULT_MECHANIC_SETTINGS,timeline,initialEffects:input.initialEffects,attackerProfiles,enemyProfiles:input.enemies,enemyEffectsById:input.enemyEffectsById,resourceReplayComplete:complete,instantGroups,lootGroups,instantCritOutcomes:input.instantCritOutcomes&&Object.fromEntries(instantGroups.filter(g=>own(input.instantCritOutcomes!,g.id)).map(g=>[g.id,input.instantCritOutcomes![g.id]])),lootCritOutcomes:input.lootCritOutcomes&&Object.fromEntries(lootGroups.filter(g=>own(input.lootCritOutcomes!,g.id)).map(g=>[g.id,input.lootCritOutcomes![g.id]]))});
@@ -98,7 +109,8 @@ export function evaluateOwnedCombat(input:OwnedCombatInput):OwnedCombatResult{
  const hits=replay.replay.hits;
  const routingWarnings=hits.flatMap(h=>!own(profiles,h.attackerId)||!own(input.enemies,h.enemyId)?['Unresolved owned attacker or enemy: '+h.attackerId+'/'+h.enemyId]:input.enemies[h.enemyId].resByElement&&!Number.isFinite(input.enemies[h.enemyId].resByElement?.[h.packet.element])?['Missing elemental resistance: '+h.enemyId+'/'+h.packet.element]:[]);
  const damage=evaluateMechanicSequence({sequence:{title:'Owned team combat',events:[],notes:[]},stats:[],enemy:input.enemies[enemyIds[0]],settings:DEFAULT_MECHANIC_SETTINGS,timeline:replay.timeline,initialEffects:input.initialEffects,attackerProfiles,enemyProfiles:input.enemies,enemyEffectsById:input.enemyEffectsById,resourceReplayComplete:replay.complete&&!routingWarnings.length,instantGroups:replay.instantGroups,lootGroups:replay.lootGroups,instantCritOutcomes:input.instantCritOutcomes,lootCritOutcomes:input.lootCritOutcomes});
- const problems=[...replay.warnings,...routingWarnings,...damage.diagnostics.map(d=>d.label+': '+d.reason)];
+ const outcomeErrors=outcomeWarnings(input,new Set(replay.instantGroups.map(g=>g.id)),new Set(replay.lootGroups.map(g=>g.id)));
+ const problems=[...outcomeErrors,...replay.warnings,...routingWarnings,...damage.diagnostics.map(d=>d.label+': '+d.reason)];
  let complete=replay.complete&&!problems.length&&damage.instantTallies?.every(t=>t.complete)!==false&&damage.lootTallies?.every(t=>t.complete)!==false;
  if(!complete&&!problems.length)problems.push('Unresolved queue, attack, or scoped damage boundary.');
  let health=input.health?.ledger,damageReceipts:DamageReceipt[]|undefined;
@@ -115,6 +127,9 @@ export function executeOwnedActionBoundaries(input:Omit<OwnedCombatInput,'steps'
  const reject=(warnings:string[])=>({status:'incomplete' as const,state:input.initial,health:input.ledger,activeEffects:[...(input.initialEffects??[])],results,warnings});
  if(input.profileBasis!=='static')return reject(['Action boundary execution requires explicit static profile basis.']);
  if(!ids.length||new Set(ids).size!==ids.length||ids.some(id=>!validId(id)||health.batchIds.includes(id)))return reject(['Invalid or duplicate action boundary identity.']);
+ const steps=input.boundaries.flatMap(b=>b.steps);
+ const errors=outcomeWarnings(input,new Set(steps.flatMap(s=>s.kind==='ahaInstant'?[s.instantId]:[])),new Set(steps.flatMap(s=>s.kind==='loot'&&s.attemptId?[s.attemptId]:[])));
+ if(errors.length)return reject(errors);
  for(const boundary of input.boundaries){
   const instantIds=new Set(boundary.steps.flatMap(s=>s.kind==='ahaInstant'?[s.instantId]:[])),lootIds=new Set(boundary.steps.flatMap(s=>s.kind==='loot'&&s.attemptId?[s.attemptId]:[]));
   const result=evaluateOwnedCombat({...input,initial:state,initialEffects:effects,steps:boundary.steps,health:{ledger:health,batchId:boundary.id},instantCritOutcomes:input.instantCritOutcomes&&Object.fromEntries(Object.entries(input.instantCritOutcomes).filter(([id])=>instantIds.has(id))),lootCritOutcomes:input.lootCritOutcomes&&Object.fromEntries(Object.entries(input.lootCritOutcomes).filter(([id])=>lootIds.has(id)))});

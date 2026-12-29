@@ -190,3 +190,11 @@ CI 48683243492 failed: 164/165 tests passed; line 1122 expected queued raw expen
 
 ### 6D.1D.6E — fifth batch: tracked turn boundaries
 576b783 passed. Opt-in combatTurn start/end uses persistent owned normal turn identities, one open turn, resolved action precondition, existing resource/effect expiration, rejects duplicate/mismatched/raw bypass after history exists. Open turn may persist across completed action groups. Silver Wolf wave acknowledgement in active tracked own turn extends finite Banger grants and finite allied recipient buffs once per normal turn using internal receipt; legacy acknowledgement unchanged. No actual AV or extra-turn clock implemented; extra turns not guessed. Wave extension semantics for source-clock effects/Banger duration require independent verification; no new enemy wave ledger migration, full turn-action actor enforcement or natural Aha timing. CI pending. Tests timed effect/Banger expiry, continuation, duplicate and bypass, extension primitive.
+
+### 6D.1D.6E sixth batch — full-team integration audit
+
+The owned evaluator regression uses synthetic ranked profiles with Yao Guang, regular Silver Wolf LV.999, enhanced Waveflair and playable Aha. A tracked turn wraps a Basic, its completion and a 40-point Instant. The fixture reconciles 24 HP receipts (one Basic, 22 explicit Instant hits and one derived share), Aha-last ordering, SP, Punchline, MMR, Fervor and turn closure. A wrong turn end after earlier successful boundaries restores starting resources, effects and HP. Truncated outcomes also roll back.
+
+Before the fix, an unknown outcome key was filtered out across boundaries or ignored when the matching damage group was absent. The owned route now checks supplied IDs against the entire request before filtering and against emitted groups during evaluation. Invalid starting resources also return the original health ledger. All 174 local tests and the production build passed. CI pending.
+
+This audit covers explicit replay with static profiles. Automatic scheduling, enemy wave replacement, exact clock behavior, independent numerical parity and Build Studio wiring remain open. Next is 6D.1D.6F after acceptance.

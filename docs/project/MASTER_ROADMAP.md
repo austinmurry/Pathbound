@@ -10,7 +10,7 @@ Baseline: 2026-12-09. This is a navigation and status index; detailed engineerin
 | 6A | Fribbels feasibility, licensing and source audit | Complete |
 | 6B | Pinned data reconciliation, integrity and guarded updates | Complete |
 | 6C | Typed shared effect/action adapter, reference validation | Architecture accepted at ed7f66b; full runtime parity remains downstream |
-| 6D | All playable forms' E0 kits, abilities, major traces and special interactions | Active: 6D.1D.6E |
+| 6D | All playable forms' E0 kits, abilities, major traces and special interactions | 6D.1D.6E final audit submitted |
 | 6E | E1–E6 effects, rank changes and applicable special Eidolons | Planned, partial foundations only |
 | 6F | Light Cone effects S1–S5 and off-path rules | Planned |
 | 6G | Relic and planar conditional effects | Planned |
@@ -26,14 +26,11 @@ Owner-approved policy: [agent instructions](../../AGENTS.md) / D16. GPT-6.2 is t
 
 | Upcoming work | Recommended model | Reason |
 |---|---|---|
-| 6D.1D.6E sixth/final full-team integration audit | GPT-6.3 Astra | Cross-mechanic consistency, failure boundaries and coverage |
 | 6D.1D.6F final resource integration audit | GPT-6.3 Astra | Cross-system conservation and interaction review |
 | 6D.1E Elation accuracy audit | GPT-6.3 Astra | Independent numerical and gameplay evidence gate |
 | Routine fixes, regression additions, and subsequent bounded implementation | GPT-6.2 | Maintain quality with usage-conscious defaults |
 
-6D.1D.6E fifth batch `ac0203d` independently passed CI; next is its final audit, on owner authorization. The remaining historical entries below do not supersede this checkpoint.
-
-Build Studio portrait compatibility hotfix submitted before the next calculator audit: pinned artwork CDN/raw/icon fallback and clear failure state; local tests/build pass, deployment and owner Safari confirmation pending. GPT-6.2 for a bounded follow-up fix if required; GPT-6.3 Astra for the next full-team integration audit after acceptance. Calculator phase status unchanged.
+Owner confirmed the Safari fix at e20c98a. Final 6E audit submitted with a four-unit regression and stricter explicit outcome handling. After CI and acceptance, stay on GPT-6.3 Astra Medium for 6F to review resource conservation and rollback. Historical entries below describe earlier work.
 
 ## Active Phase 6D
 Elation first (6D.1), then DoT, follow-up/summons, Break, direct damage, supports, sustain and remaining forms; overlap is expected. Do not claim complete kits from mapped abilities. The detailed [Elation log](../phase-6d-elation.md) and [calculator gates](../calculator-open-items.md) control completion.

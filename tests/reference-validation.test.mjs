@@ -1235,3 +1235,81 @@ test('Wave buff extension changes only finite allied recipient lifetimes',async(
  assert.equal(out.active[0].remaining,1);assert.equal(initial[0].remaining,1);
  const other=replayActionEffects([{kind:'extendRecipientBuffs',unitId:'other'},{kind:'turn',event:'turn_end',unitId:'s'}],initial);assert.equal(other.active.length,0);
 });
+
+test('Owned four-unit turn carries ranked Instant, shared SP, HP and receipts atomically',async()=>{
+ const resources=url('elationResources'),builder=url('resourceActionBuilder',{mechanicSequences:url('mechanicSequences')});
+ const replayUrl=url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence'),resourceActionBuilder:builder});
+ const simulator=url('mechanicSimulator',{combatAdapter:adapter,damagePreview:direct,specialDamage:special,elationDamage:elation});
+ const {evaluateOwnedCombat,executeOwnedActionBoundaries}=await import(url('ownedCombat',{resourceReplay:replayUrl,resourceActionBuilder:builder,elationResources:resources,mechanicSimulator:simulator,mechanicSequences:url('mechanicSequences'),enemyHealth:url('enemyHealth')}));
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
+ const team=[['a','1511','Quantum'],['s','1506','Imaginary'],['y','1502','Physical'],['w','1513','Quantum']];
+ const units=team.map(([id,characterId])=>({id,characterId,resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]}));
+ units[1].resources.mmr=50;
+ units[3].resources.fervor=3;
+ units[3].control.waveflairEnhancedReady=true;
+ const initial={punchline:40,skillPoints:{balance:1,cap:5,thrill:{},transactions:{}},units};
+ const params={
+  '151104':[1,40,1,0,20,8,1,8,.4,3,10],'151120':[.3,.2],
+  '150604':[60,240,.2,.002,3,.004],'150620':[15],
+  '150204':[.1],'150201':[.5],'150220':[1,.5,.16,3,5,.1],
+  '151304':[10,.4,.72,30,20,1,1],'151321':[.3,.105,10,.09],
+ };
+ const catalogue={characters:{},character_skills:Object.fromEntries(Object.entries(params).map(([id,row])=>[id,{id,params:[row]}]))};
+ const profiles={};
+ for(const [id,characterId,element] of team){
+  catalogue.characters[characterId]={id:characterId,path:'Elation',element};
+  const traceLevels=Object.fromEntries(Object.keys(params).filter(key=>key.startsWith(characterId)).map(key=>[key,1]));
+  const stats=Object.entries({ATK:2000,HP:3000,DEF:1000,'CRIT Rate':0,'CRIT DMG':50,Elation:100}).map(([stat,value])=>({stat,value}));
+  profiles[id]={id,name:id,characterId,path:'Elation',element,level:80,stats,baseStats:[],traceLevels,majorTraceParams:{},damageEffects:[],settings:DEFAULT_MECHANIC_SETTINGS};
+ }
+ const ledger={enemies:{boss:{maxHp:1000000,initialHp:1000000,hp:1000000}},batchIds:[],receipts:[]};
+ const turn={kind:'combatTurn',unitId:'y',turnId:'t1',boundary:'start'};
+ const instant={kind:'ahaInstant',instantId:'mix',ahaUnitId:'a',participants:['a','s','y','w'],consumed:40,enemyId:'boss',enemyCount:1};
+ const attack=[{kind:'rankedAction',unitId:'y',mechanicId:'yaoBasic',enemyId:'boss',actionId:'basic'},{kind:'attackCompleted',actionId:'basic'}];
+ const boundaries=[{id:'open',steps:[turn]},{id:'basic',steps:attack},{id:'instant',steps:[instant]},{id:'end',steps:[{...turn,boundary:'end'}]}];
+ const input={initial,profiles,catalogue,profileBasis:'static',enemies:{boss:DEFAULT_DAMAGE_SCENARIO},ledger,boundaries,instantCritOutcomes:{mix:Array(22).fill(false)}};
+ const before=structuredClone(input);
+ const result=executeOwnedActionBoundaries(input);
+ assert.equal(result.status,'complete',result.warnings.join('; '));
+ assert.deepEqual(result.results[2].replay.instants[0].participants,['s','y','w','a']);
+ assert.equal(result.state.units[1].resources.mmr,65);
+ assert.equal(result.state.units[3].resources.fervor,0);
+ assert.equal(result.state.units[3].control.waveflairEnhancedReady,false);
+ assert.equal(result.state.skillPoints.balance,2);
+ assert.equal(result.state.punchline,1);
+ assert.equal(result.state.secondaryQueue.turnHistory[0].closed,true);
+ assert.deepEqual(result.health.batchIds,boundaries.map(b=>b.id));
+ const receipts=result.health.receipts;
+ assert.equal(receipts.length,24);
+ assert.equal(receipts[0].damage,450);
+ assert.ok(receipts.slice(1).every(r=>r.mode==='explicit'));
+ assert.equal(receipts.filter(r=>r.derivedId!==undefined).length,1);
+ assert.equal(receipts.at(-1).kind,'true');
+ assert.equal(receipts.at(-1).attackerId,'a');
+ assert.equal(receipts.at(-1).damage,result.results[2].damage.instantTallies[0].sharePerEnemy);
+ assert.equal(result.health.enemies.boss.hp,receipts.reduce((hp,r)=>hp-r.damage,1000000));
+ const failed=executeOwnedActionBoundaries({...input,boundaries:[...boundaries,{id:'bad-end',steps:[{...turn,boundary:'end',turnId:'wrong'}]}]});
+ assert.equal(failed.results.length,5);
+ assert.equal(failed.results[3].status,'complete');
+ assert.equal(failed.status,'incomplete');
+ assert.deepEqual(failed.state,initial);
+ assert.deepEqual(failed.health,ledger);
+ assert.deepEqual(failed.activeEffects,[]);
+ assert.deepEqual(input,before);
+ for(const unknown of [{instantCritOutcomes:{...input.instantCritOutcomes,typo:[true]}},{lootCritOutcomes:{typo:[false]}}]){
+  const bad=executeOwnedActionBoundaries({...input,...unknown});
+  assert.equal(bad.status,'incomplete');
+  assert.deepEqual(bad.health,ledger);
+  assert.match(bad.warnings.join(' '),/outcome/i);
+ }
+ const invalidOutcome=evaluateOwnedCombat({...input,steps:attack,instantCritOutcomes:{typo:[true]},health:{ledger,batchId:'bad'}});
+ assert.notEqual(invalidOutcome.status,'complete');
+ assert.deepEqual(invalidOutcome.health,ledger);
+ const invalidState=evaluateOwnedCombat({...input,initial:{...initial,punchline:-1},steps:attack,health:{ledger,batchId:'invalid-initial'}});
+ assert.equal(invalidState.status,'invalid');
+ assert.deepEqual(invalidState.health,ledger);
+ const truncated=executeOwnedActionBoundaries({...input,instantCritOutcomes:{mix:Array(21).fill(false)}});
+ assert.equal(truncated.status,'incomplete');
+ assert.deepEqual(truncated.state,initial);
+ assert.deepEqual(truncated.health,ledger);
+});

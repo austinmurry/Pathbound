@@ -1,4 +1,14 @@
 # PATHBOUND current state
+
+## Final 6D.1D.6E audit submitted for CI
+
+The owner confirmed the Safari portrait fix at `e20c98a`. [Deployment 52586006527](https://github.com/austinmurry/Pathbound/actions/runs/52586006527) passed. The fifth calculator batch passed at `ac0203d`.
+
+The sixth batch tests a complete four-unit turn, rejects unmatched explicit crit outcomes and preserves the HP ledger on invalid starting resources. Local tests passed 174/174 and the production build passed. See the [audit and limits](../phase-6d-elation.md). No schema or UI changes.
+
+After CI and owner acceptance, stay on **GPT-6.3 Astra Medium for 6D.1D.6F** to audit shared resource conservation across actions and replays. Then use Astra for the independent 6D.1E accuracy audit. Follow D16 for updates.
+
+## Historical checkpoints
 Recorded 2026-12-09 from repository and owner-confirmed checkpoint.
 
 - Branch: main.

@@ -100,4 +100,8 @@ Pearl delayed charge and explicit consumption, Evanescia Banger/energy and Fox r
 
 
 ## Build Studio portrait cross-browser validation (2026-12-29)
-Owner reported Safari artwork missing while Chrome works. Pinned alternate delivery and error fallback implemented; Safari root cause remains unverified. After CI, owner should reopen Build Studio in both browsers, switch multiple characters/accounts, and verify portraits and roster thumbnails. If still missing, capture whether the Game Library/calculated stats load and the failing image request status in Safari Web Inspector. Keep pending until owner confirms; no calculator closure implied.
+Resolved by owner confirmation following successful deployment of e20c98a.
+
+## Final 6E audit
+
+Four-unit coverage now includes mixed Instant damage and resource-only participation, projected HP and late failure rollback. EL-R01/R05/R06/R08 remain open for the 6F shared-resource review. EL-R03/R04/R09 still require independent game evidence. EL-R07 still needs UI integration. Retain outstanding timing, scheduling and wave limitations from batch five.
