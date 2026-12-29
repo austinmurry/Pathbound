@@ -2,7 +2,7 @@
  * No automatic action scheduling; caller chooses order of resource and hit boundaries.
  */
 import {advanceTeamResources,type TeamResourceState,type TeamResourceEvent,type ResourceTalent,type ResourceActionRequest,type ResourceSignal,type AscendedResourceContext,type SecondaryQueueEntry,type SecondaryQueueState} from './elationResources';
-import {replayActionEffects,type ReplayStep,type ActiveEffect,type EffectDefinition,type InstantDamageGroup,type LootDamageGroup,type ActionPacket,validateActionPacket} from './combatAdapter';
+import {replayActionEffects,readActiveEffects,type ReplayStep,type ActiveEffect,type EffectDefinition,type InstantDamageGroup,type LootDamageGroup,type ActionPacket,validateActionPacket} from './combatAdapter';
 import {evaluateLootSequence,type LootAttempt,type LootRow} from './lootSequence';
 import {buildResourceAction} from './resourceActionBuilder';
 import type {TeammateProfile} from './mechanicSequences';
@@ -324,8 +324,16 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
     const packet:ActionPacket={label:'Pearl · next-attack Elation',kind:'elation',coefficient:c.coefficient,count:1,element:profile.element,scalingStat:'none',target:'inspected',pointsOverride:state.punchline,attackerUnitId:actor.id,source:{characterId:'1503',formId:'1503',abilityId:'150320',actionId:'pearlElationSkill',level:c.level}};
     if(validateActionPacket(packet)){invalid=true;break;}staged.push({unitId:actor.id,mechanicId:'pearlNextAttack',triggerId:record.id,packet,enemyId,certifiedBangerPoints:0});
    }
-   for(const yao of state.units.filter(u=>u.characterId==='1502'&&u.resources.banger>0)){
-    const yp=ranked?.profiles[yao.id],p=rankedParams(yao.id,'150204'),level=Number((yp?.traceLevels as Record<string,unknown>|undefined)?.['150204']),floor=yp?.stats.find(s=>s.stat==='Elation')?.value;
+   const boonCasters=state.units.filter(u=>u.characterId==='1502'&&u.resources.banger>0);
+   // Sample only the caster’s Elation at the explicit attack-completion
+   // boundary. Preserve the triggering actor’s own CRIT and damage modifiers.
+   const activeAtTrigger=boonCasters.length?replayActionEffects(timeline.filter(s=>s.kind!=='hit'),initialEffects).active:[];
+   const currentStats=Object.fromEntries(timeline.flatMap(s=>s.kind==='stats'?[[s.unitId,s.stats]]:[]));
+   for(const yao of boonCasters){
+    const yp=ranked?.profiles[yao.id],p=rankedParams(yao.id,'150204'),level=Number((yp?.traceLevels as Record<string,unknown>|undefined)?.['150204']),baseFloor=yp?.stats.find(s=>s.stat==='Elation')?.value;
+    const effects=readActiveEffects(activeAtTrigger.filter(e=>e.input.targetSide==='ally'&&e.input.targetUnitId===yao.id&&e.definition.channel.kind==='stat'&&e.definition.channel.stat==='Elation'),currentStats);
+    if(effects.some(e=>e.status==='invalid'||e.status==='unsupported')){invalid=true;break;}
+    const floor=baseFloor===undefined?undefined:baseFloor+effects.reduce((sum,e)=>sum+(e.status==='applied'?e.value:0),0);
     const count=record.spent>0?2:1,targets=step.boonTargets?.[yao.id]??(record.enemyIds.length===1?Array(count).fill(record.enemyIds[0]):[]);
     const boost=state.ascended?ascended?.params['1502']?.[0]:0;
     if(!yp||yp.id!==yao.id||yp.characterId!=='1502'||!p||!Number.isFinite(p[0])||p[0]<0||!Number.isInteger(level)||level<1||!Number.isFinite(floor)||floor!<0||boost===undefined||!Number.isFinite(boost)||targets.length!==count||targets.some(id=>!record.enemyIds.includes(id))){invalid=true;break;}

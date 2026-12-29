@@ -124,3 +124,15 @@ test('explicit replay profiles use each attacker and target independently and re
  assert.deepEqual(result.rows.map(r=>r.average),[900,400]);
  assert.equal(result.diagnostics.length,1);
 });
+
+test('Great Boon compares Elation while preserving the ally’s saved Merrymake and CRIT',()=>{
+ const packet={label:'Great Boon',kind:'elation',element:'Ice',target:'inspected',scalingStat:'none',count:1,coefficient:20,usingBanger:true,attackerUnitId:'ally',useCasterElationFloor:true};
+ const caster=[{stat:'Elation',value:200},{stat:'CRIT Rate',value:100},{stat:'CRIT DMG',value:500}];
+ const ally={stats:[{stat:'Elation',value:100},{stat:'CRIT Rate',value:50},{stat:'CRIT DMG',value:100}],level:80,settings:{merrymakeBonus:25}};
+ const run=profile=>evaluateMechanicSequence({sequence:{title:'Boon',events:[packet],notes:[]},stats:caster,enemy,settings:{...settings,certifiedBangerPoints:60,punchline:240,merrymakeBonus:99},attackerProfiles:{ally:profile}}).rows[0];
+ const row=run(ally);
+ assert.deepEqual([row.nonCrit,row.crit,row.average],[5086.2,10172.39,7629.3]);
+ assert.equal(run({...ally,merrymakeBonus:0}).average,6103.44);
+ assert.equal(run({...ally,settings:{merrymakeBonus:0}}).average,6103.44);
+ assert.equal(run({...ally,stats:ally.stats.map(s=>s.stat==='Elation'?{...s,value:300}:s)}).average,10172.39);
+});

@@ -28,7 +28,7 @@ export function evaluateMechanicSequence(input:{
   settings:MechanicSettings;effects?:DamageEffect[];additionalElation?:number;
   timeline?:readonly ReplayStep[];initialEffects?:readonly ActiveEffect[];
   baseStats?:DamageStat[];
-  attackerProfiles?:Readonly<Record<string,{stats:DamageStat[];baseStats?:DamageStat[];level:number;additionalElation?:number;merrymakeBonus?:number;damageEffects?:DamageEffect[]}>>;
+  attackerProfiles?:Readonly<Record<string,{stats:DamageStat[];baseStats?:DamageStat[];level:number;additionalElation?:number;merrymakeBonus?:number;settings?:Pick<MechanicSettings,'merrymakeBonus'>;damageEffects?:DamageEffect[]}>>;
   enemyProfiles?:Readonly<Record<string,DamageScenario & {resByElement?:Partial<Record<DamageScenario['element'],number>>}>>;
   /** Owned enemy-specific effects are distinct from global scenario effects. */
   enemyEffectsById?:Readonly<Record<string,readonly DamageEffect[]>>;
@@ -107,11 +107,14 @@ export function evaluateMechanicSequence(input:{
       const reason='Explicit replay profile missing for attacker or enemy.';
       diagnostics.push({order:event.order??0,label:event.label,status:'invalid',reason});notes.push(event.label+': '+reason);continue;
     }
+    // Build Studio passes a TeammateProfile with nested settings. The owned
+    // evaluator can supply a normalized per-actor override, including zero.
+    const merrymakeBonus=attacker?.merrymakeBonus??attacker?.settings?.merrymakeBonus??settings.merrymakeBonus;
     const actorStats=attacker?.stats??stats;
     const actorBase=attacker?attacker.baseStats:input.baseStats;
     if(lootId&&(!['Elation','CRIT Rate','CRIT DMG'].every(stat=>actorStats.filter(s=>s.stat===stat&&Number.isFinite(s.value)).length===1)||actorStats.some(s=>!Number.isFinite(s.value))))badLoot.add(lootId);
     const enemyProfile=selectedEnemyProfile??enemy;
-    if(lootId&&(!Number.isInteger(enemyProfile.enemyLevel)||enemyProfile.enemyLevel<1||!Number.isFinite(attacker?.merrymakeBonus??settings.merrymakeBonus)))badLoot.add(lootId);
+    if(lootId&&(!Number.isInteger(enemyProfile.enemyLevel)||enemyProfile.enemyLevel<1||!Number.isFinite(merrymakeBonus)))badLoot.add(lootId);
     if(group&&(!['Elation','CRIT Rate','CRIT DMG'].every(stat=>actorStats.filter(s=>s.stat===stat&&Number.isFinite(s.value)).length===1)||actorStats.some(s=>!Number.isFinite(s.value))||!Number.isInteger(enemyProfile.enemyLevel)||enemyProfile.enemyLevel<1))invalidGroups.add(group.id);
     const modifiers:DamageEffect[]=attacker?[...effects.filter(e=>e.target==='enemy'),...(attacker.damageEffects??[]).filter(e=>e.target==='self')]:event.manualAllyProfile?effects.filter(e=>e.target==='enemy'):[...effects];
     // Scoped multi-enemy replay must not broadcast inspected-only debuffs.
@@ -186,7 +189,7 @@ export function evaluateMechanicSequence(input:{
     }else if(event.kind==='elation'){
       const points=event.pointsOverride??(event.usingBanger?settings.certifiedBangerPoints:settings.punchline);
       const result=calculateElationDamage({stats:hitStats,enemy:hitEnemy,effects:hitEffects,settings:{
-        points,merrymakeBonus:attacker?.merrymakeBonus??settings.merrymakeBonus,coefficient:event.coefficient,
+        points,merrymakeBonus,coefficient:event.coefficient,
         usingBanger:event.usingBanger===true,additionalElation:attacker?.additionalElation??(attacker?0:input.additionalElation??0)
       }});
       if(result){average=result.average;nonCrit=result.nonCrit;crit=result.crit;}

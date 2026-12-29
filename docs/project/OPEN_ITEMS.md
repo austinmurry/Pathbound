@@ -109,3 +109,7 @@ Four-unit coverage now includes mixed Instant damage and resource-only participa
 ## 6D.1D.6F resource audit
 
 EL-R01/R05/R06 now have regression coverage for mixed payment, paid Loot expiration and replay, and cross-boundary budget exhaustion. Older transactions lack eligibility and expiry history. Keep historical uncertainty explicit. EL-R02 retains projected HP and target timing limits. EL-R03/R04/R08/R09 carry forward to 6D.1E for independent checks of duration, probability, interaction timing, bases and modifiers. EL-R07 still needs Build Studio integration. Automatic action scheduling, wave replacement and extra-turn execution remain open.
+
+## 6D.1E batch 1 evidence
+
+See the [benchmark and references](../phase-6d-elation.md). EL-R09 partially verified at Lv80. Lower levels remain unavailable. Check E0 trace conversions and inheritance per form. EL-R03 has staggered grant coverage with provisional turn boundaries. EL-R04 still requires explicit rewards because relative weights remain unverified. EL-R08 and the family exit review remain open.

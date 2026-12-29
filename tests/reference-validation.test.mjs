@@ -1138,6 +1138,16 @@ test('Explicit ranked attack completion queues Great Boon, Pearl and expenditure
  const done=run(start.state,[{kind:'attackCompleted',actionId:'skill'}]);
  assert.deepEqual(done.pendingActions.map(e=>e.action.mechanicId),['sw999PaidLoot','pearlNextAttack','yaoGreatBoon','yaoGreatBoon']);
  assert.equal(done.state.secondaryQueue.pearlCharges.length,0);
+ // Only the Yao-targeted Elation bonus contributes to the queued floor.
+ const buff=(id,target,stat,value)=>({kind:'activate',definition:{id,label:id,source:{kind:'manual',id},trigger:'status_applied',recipient:'allies',channel:{kind:'stat',stat},formula:{kind:'constant',value},validation:'verified',stacking:{max:1,mode:'replace',refresh:'reset'},lifetime:{kind:'turns',count:1,clock:'recipient',boundary:'turn_end'},sampling:'snapshot',order:0},input:{sourceUnitId:'p',targetUnitId:target,targetSide:'ally',event:'status_applied'}});
+ const buffs=[buff('floor','y','Elation',50),buff('other','p','Elation',200),buff('crit','y','CRIT DMG',300)];
+ const completeAttack={kind:'attackCompleted',actionId:'skill'};
+ const boosted=run(start.state,[...buffs,completeAttack]);
+ const floors=r=>r.pendingActions.filter(a=>a.action.mechanicId==='yaoGreatBoon').map(a=>a.action.packet.minimumElation);
+ assert.deepEqual(floors(boosted),[150,150]);
+ assert.deepEqual(floors(run(start.state,[...buffs,{kind:'deactivate',sourceUnitId:'p',effectId:'floor'},completeAttack])),[100,100]);
+ assert.deepEqual(floors(run(start.state,[completeAttack,...buffs])),[100,100]);
+ assert.deepEqual(floors(done),[100,100]);
  const duplicate=run(done.state,[{kind:'attackCompleted',actionId:'skill'}]);assert.equal(duplicate.pendingActions.length,4);
  const loot={kind:'loot',unitId:'s',spEventId:'skill',secondaryId:done.pendingActions[0].id,attemptId:'loot',params:[],enemyCount:1,skillPointCap:5,startingSkillPoints:1,startingChance:1,attempt:{roll:0,reward:'egg'},damage:{enemyIds:['boss']}};
  const resolved=run(done.state,[loot,{kind:'dispatchSecondary'},{kind:'dispatchSecondary'},{kind:'dispatchSecondary'}]);
@@ -1406,4 +1416,27 @@ test('Owned four-unit turn carries ranked Instant, shared SP, HP and receipts at
  assert.equal(truncated.status,'incomplete');
  assert.deepEqual(truncated.state,initial);
  assert.deepEqual(truncated.health,ledger);
+});
+
+test('Staggered two-turn Banger grants expire independently on the modeled recipient clock',async()=>{
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE,advanceTeamResources}=await import(url('elationResources'));
+ const make=id=>({id,characterId:id,resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]});
+ let state={punchline:0,units:[make('1501'),make('1506')]};
+ const step=event=>{
+  const result=advanceTeamResources(state,event,{});
+  assert.deepEqual(result.warnings,[]);
+  state=result.state;
+ };
+ const grant=amount=>step({kind:'bangerGrant',unitId:'1501',amount,duration:2});
+ const end=unitId=>step({kind:'turnEnded',unitId});
+ grant(20);
+ end('1501');
+ grant(40);
+ end('1506');
+ assert.equal(state.units[0].resources.banger,60);
+ assert.deepEqual(state.units[0].bangerGrants.map(g=>g.remainingTurns),[1,2]);
+ end('1501');
+ assert.equal(state.units[0].resources.banger,40);
+ end('1501');
+ assert.equal(state.units[0].resources.banger,0);
 });

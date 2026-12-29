@@ -30,13 +30,18 @@ export function calculateElationDamage(input:{
 }):ElationResult|null{
   const {stats,enemy,settings}=input;
   const baseLevel=ELATION_LEVEL_BASE[enemy.attackerLevel];
-  if(!baseLevel||![
+  if(!Number.isInteger(enemy.attackerLevel)||!baseLevel||!Number.isInteger(enemy.enemyLevel)||enemy.enemyLevel<1||
+    typeof enemy.broken!=='boolean'||input.effects?.some(e=>!Number.isFinite(e.value))||![
     enemy.enemyLevel,enemy.enemyRes,enemy.defReduction,enemy.defIgnore,enemy.resPen,
     enemy.vulnerability,settings.points,settings.merrymakeBonus,
     settings.coefficient,settings.additionalElation
   ].every(Number.isFinite)||settings.coefficient<0||settings.points<0)return null;
   const extra=(kind:string)=>(input.effects||[]).filter(e=>e.kind===kind&&Number.isFinite(e.value)).reduce((n,e)=>n+e.value,0);
-  const statsVal=(name:string)=>stats.find(s=>s.stat===name)?.value||0;
+  for(const stat of ['Elation','CRIT Rate','CRIT DMG']){
+    const values=stats.filter(s=>s.stat===stat);
+    if(values.length>1||values.some(s=>!Number.isFinite(s.value)))return null;
+  }
+  const statsVal=(name:string)=>stats.find(s=>s.stat===name)?.value??0;
   const elation=Math.max(0,1+(statsVal('Elation')+settings.additionalElation)/100);
   const punchline=punchlineMultiplier(settings.points);
   if(punchline===null)return null;
@@ -49,9 +54,10 @@ export function calculateElationDamage(input:{
   const raw=baseLevel*settings.coefficient/100*elation*punchline*merrymake*def*res*vuln*toughness;
   const rate=clamp(statsVal('CRIT Rate')/100,0,1);
   const critDamage=Math.max(0,statsVal('CRIT DMG')/100);
+  const nonCrit=round(raw),crit=round(raw*(1+critDamage)),average=round(raw*(1+rate*critDamage));
+  if(![nonCrit,crit,average].every(Number.isFinite))return null;
   return {
-    nonCrit:round(raw),crit:round(raw*(1+critDamage)),
-    average:round(raw*(1+rate*critDamage)),
+    nonCrit,crit,average,
     components:[
       {name:'Lv80 Elation base',value:baseLevel},
       {name:'Skill coefficient',value:settings.coefficient/100},

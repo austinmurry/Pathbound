@@ -23,3 +23,7 @@ Before advancing to 6D.2, audit every released Elation playable form's E0 kit; r
 
 ## General project rule
 For every later mechanic family, maintain the same open-item register and acceptance criteria. A partial formula or a passing CI run alone is not proof of full kit parity.
+
+## 6D.1E batch 1 evidence
+
+See the [benchmark and references](phase-6d-elation.md). EL-R09 partially verified at Lv80. Lower levels remain unavailable. Check E0 trace conversions and inheritance per form. EL-R03 has staggered grant coverage with provisional turn boundaries. EL-R04 still requires explicit rewards because relative weights remain unverified. EL-R08 and the family exit review remain open.

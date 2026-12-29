@@ -35,3 +35,15 @@ test('Elation crit and vulnerability use separate multipliers, team RES PEN also
 test('unsupported level is not assigned level-80 scaling',()=>{
  assert.equal(calculateElationDamage({stats,enemy:{...enemy,attackerLevel:70},settings}),null);
 });
+
+// Independent level-80 reference and manual multipliers in docs/phase-6d-elation.md.
+// 7535.107 * 0.2 * 3 * 2 * 1.25 * 0.5 * 0.9; 50% CRIT at +100%.
+test('Lv80 independent Elation benchmark and unsupported inputs',()=>{
+ const input={stats,enemy,settings:{...settings,coefficient:20,points:60,additionalElation:100,merrymakeBonus:25}};
+ const {nonCrit,crit,average}=calculateElationDamage(input);
+ assert.deepEqual([nonCrit,crit,average],[5086.1972,10172.3945,7629.2958]);
+ for(let level=1;level<80;level++)assert.equal(calculateElationDamage({...input,enemy:{...enemy,attackerLevel:level}}),null);
+ for(const bad of [{stats:[...stats,stats[1]]},{stats:[{stat:'CRIT Rate',value:NaN}]},{effects:[{kind:'resPen',value:Infinity}]},{enemy:{...enemy,enemyLevel:0}},{settings:{...settings,coefficient:Number.MAX_VALUE}}]){
+  assert.equal(calculateElationDamage({...input,...bad}),null);
+ }
+});

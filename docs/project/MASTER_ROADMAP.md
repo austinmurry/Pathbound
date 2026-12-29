@@ -10,7 +10,7 @@ Baseline: 2026-12-09. This is a navigation and status index; detailed engineerin
 | 6A | Fribbels feasibility, licensing and source audit | Complete |
 | 6B | Pinned data reconciliation, integrity and guarded updates | Complete |
 | 6C | Typed shared effect/action adapter, reference validation | Architecture accepted at ed7f66b; full runtime parity remains downstream |
-| 6D | All playable forms' E0 kits, abilities, major traces and special interactions | 6D.1D.6F resource audit submitted |
+| 6D | All playable forms' E0 kits, abilities, major traces and special interactions | 6D.1E accuracy audit in progress |
 | 6E | E1–E6 effects, rank changes and applicable special Eidolons | Planned, partial foundations only |
 | 6F | Light Cone effects S1–S5 and off-path rules | Planned |
 | 6G | Relic and planar conditional effects | Planned |
@@ -29,7 +29,7 @@ Owner-approved policy: [agent instructions](../../AGENTS.md) / D16. GPT-6.2 is t
 | 6D.1E Elation accuracy audit | GPT-6.3 Astra | Independent numerical and gameplay evidence gate |
 | Routine fixes, regression additions, and subsequent bounded implementation | GPT-6.2 | Maintain quality with usage-conscious defaults |
 
-6E passed at 918a295. 6F submitted for CI with paid Loot reconciliation, SP and Thrill conservation tests and a shared action budget. After acceptance, stay on GPT-6.3 Astra Medium for the independent 6D.1E accuracy audit. Historical entries below describe earlier work.
+6F accepted at 0c58aac. 6D.1E batch 1 covers the Lv80 benchmark, Great Boon and modifier routing. Stay on GPT-6.3 Astra Medium for E0 character and interaction checks, starting with Sparxie and Yao Guang. Complete the family exit review before 6D.2.
 
 ## Active Phase 6D
 Elation first (6D.1), then DoT, follow-up/summons, Break, direct damage, supports, sustain and remaining forms; overlap is expected. Do not claim complete kits from mapped abilities. The detailed [Elation log](../phase-6d-elation.md) and [calculator gates](../calculator-open-items.md) control completion.

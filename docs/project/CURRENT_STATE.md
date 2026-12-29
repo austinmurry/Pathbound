@@ -1,10 +1,14 @@
 # PATHBOUND current state
 
-## 6D.1D.6F shared-resource audit submitted for CI
+## 6D.1E first accuracy batch submitted for CI
+
+6F accepted at `0c58aac` after [successful deployment](https://github.com/austinmurry/Pathbound/actions/runs/52588156726). See the [independent benchmark and assumptions](../phase-6d-elation.md). Fixed ally Merrymake selection and queued Great Boon caster Elation, added numeric guards and staggered Banger coverage. Local tests 178/178 and production build passed. No schema change.
+
+Stay on **GPT-6.3 Astra Medium** for the next 6D.1E batch because E0 kit checks require comparison of recorded ranks, trace conversions, timers and team interactions. Begin with Sparxie and Yao Guang. The family exit gate remains open.
+
+## 6D.1D.6F accepted
 
 The owner accepted 6E at `918a295` and [run 52587092141](https://github.com/austinmurry/Pathbound/actions/runs/52587092141) passed. The 6F audit adds paid Loot accounting at queue boundaries and shares the secondary execution budget across the full owned action sequence. Local tests passed 175/175 and the production build passed. See the [audit limits](../phase-6d-elation.md) and [remaining evidence gaps](OPEN_ITEMS.md). No database migration or UI change.
-
-After CI and owner acceptance, stay on **GPT-6.3 Astra Medium for 6D.1E** to independently verify Elation numbers, modifier routing and timing. Preserve D16 and the 6D.1E evidence gate before 6D.2.
 
 ## 6D.1D.6E accepted
 
