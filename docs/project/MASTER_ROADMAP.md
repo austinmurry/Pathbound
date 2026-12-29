@@ -33,6 +33,8 @@ Owner-approved policy: [agent instructions](../../AGENTS.md) / D16. GPT-6.2 is t
 
 6D.1D.6E fifth batch `ac0203d` independently passed CI; next is its final audit, on owner authorization. The remaining historical entries below do not supersede this checkpoint.
 
+Build Studio portrait compatibility hotfix submitted before the next calculator audit: pinned artwork CDN/raw/icon fallback and clear failure state; local tests/build pass, deployment and owner Safari confirmation pending. GPT-6.2 for a bounded follow-up fix if required; GPT-6.3 Astra for the next full-team integration audit after acceptance. Calculator phase status unchanged.
+
 ## Active Phase 6D
 Elation first (6D.1), then DoT, follow-up/summons, Break, direct damage, supports, sustain and remaining forms; overlap is expected. Do not claim complete kits from mapped abilities. The detailed [Elation log](../phase-6d-elation.md) and [calculator gates](../calculator-open-items.md) control completion.
 

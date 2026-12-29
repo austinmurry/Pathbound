@@ -97,3 +97,7 @@ Pearl delayed charge and explicit consumption, Evanescia Banger/energy and Fox r
 
 
 6E fifth batch: tracked turn receipts and expiry added; wave acknowledgement extends finite recipient buffs/Banger once per tracked normal turn (provisional). EL-R03/R06/R08 remain open for actual extra-turn execution, AV/SPD, wave roster migration, action actor enforcement, source-clock duration semantics, exact game timing and automatic Aha grants. CI pending.
+
+
+## Build Studio portrait cross-browser validation (2026-12-29)
+Owner reported Safari artwork missing while Chrome works. Pinned alternate delivery and error fallback implemented; Safari root cause remains unverified. After CI, owner should reopen Build Studio in both browsers, switch multiple characters/accounts, and verify portraits and roster thumbnails. If still missing, capture whether the Game Library/calculated stats load and the failing image request status in Safari Web Inspector. Keep pending until owner confirms; no calculator closure implied.

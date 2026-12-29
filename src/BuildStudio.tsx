@@ -3,9 +3,10 @@ import { ArrowLeftRight, BarChart3, BookOpen, Check, ChevronDown, CircleHelp, Ge
 import { supabase } from './supabase';
 import {MAIN_STATS, PERCENT_STATS, normalizeStat, readSubstats, validateRelic, relicContributions, formatStat, resolveEquippedSets, resolveRelicSet, readRelicSetId, relicSetMetadata, relicSetFitsSlot, relicSetsForSlot} from './relicRules';
 import {mainStatValue, mainStatText} from './relicMainStats';
-import {GAME_DATA_ROOT, GAME_ART_ROOT, calculateSheet, effectiveAscension, legalAscension, matchGameCone, sheetStatText, userAscension, type GameData} from './hsrStats';
+import {GAME_DATA_ROOT, calculateSheet, effectiveAscension, legalAscension, matchGameCone, sheetStatText, userAscension, type GameData} from './hsrStats';
 import {isStatTrace,unlockedTraceIds,type TraceTreeNode} from './hsrEffects';
 import HsrCatalogue from './HsrCatalogue';
+import CharacterArtwork from './CharacterArtwork';
 import {validateGameData} from './gameDataIntegrity';
 import {calculateCombat,COMBAT_STATS,DEFAULT_CONDITIONS,sanitizeScenario,type CombatBuff,type CombatConditions,type CombatStat} from './combatStats';
 import {COMBAT_RULES,type RuleCondition} from './effectRules';
@@ -28,10 +29,7 @@ type CatalogueCharacter = {id:string;name:string;icon?:string;portrait?:string;e
 type Modal = 'progress'|'cone'|'head'|'hands'|'body'|'feet'|'sphere'|'rope'|null;
 const SLOT_NAMES:Record<string,string>={head:'Head',hands:'Hands',body:'Body',feet:'Feet',sphere:'Planar Sphere',rope:'Link Rope'};
 const SLOTS=['head','hands','body','feet','sphere','rope'] as const;
-const ASSETS='https://vizualabstract.github.io/StarRailStaticAPI/assets/';
-const INDEX='https://vizualabstract.github.io/StarRailStaticAPI/db/en/characters.json';
 const simplify=(s:unknown)=>String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');
-const asset=(s:unknown)=>typeof s==='string'&&/^(icon|image)\/[a-zA-Z0-9_\/-]+\.png$/.test(s)?ASSETS+s:undefined;
 const isObject=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const statLines=(value:unknown):{stat:string;value:string}[]=>{
   if(Array.isArray(value))return value.map(x=>isObject(x)?{stat:String(x.stat||x.name||x.label||'Stat'),value:String(x.value??x.amount??'')}:{stat:'Stat',value:String(x)}).slice(0,30);
@@ -108,8 +106,6 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
   const charMeta=isObject(character?.source_metadata)?character.source_metadata:{};
   const characterGameId=typeof charMeta.game_character_id==='string'?charMeta.game_character_id:null;
   const metadata=character?(characterGameId?gameData?.characters[characterGameId]:undefined)||catalogue.find(c=>simplify(c.name)===simplify(character.name)):undefined;
-  const portrait=metadata?.portrait?GAME_ART_ROOT+metadata.portrait:asset(metadata?.icon);
-  const icon=metadata?.icon?GAME_ART_ROOT+metadata.icon:undefined;
   const visible=useMemo(()=>characters.filter(c=>c.name.toLowerCase().includes(query.toLowerCase())),[characters,query]);
   const cone=cones.find(c=>c.equipped_character_id===selected);
   const equipped=(slot:string)=>relics.find(r=>r.equipped_character_id===selected&&r.slot===slot);
@@ -439,9 +435,11 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     {error&&!modal&&<div className="alert error" role="alert">{error}</div>}
     <div className="studio-roster-strip" aria-label="Character roster">
       {visible.map(c=>{
-        const meta=catalogue.find(m=>simplify(m.name)===simplify(c.name));
+        const source=isObject(c.source_metadata)?c.source_metadata:{};
+        const id=typeof source.game_character_id==='string'?source.game_character_id:undefined;
+        const meta=(id?gameData?.characters[id]:undefined)||catalogue.find(m=>simplify(m.name)===simplify(c.name));
         return <button key={c.id} className={'studio-roster-chip '+(selected===c.id?'active':'')} onClick={()=>{setSelected(c.id);setModal(null);}}>
-          {meta?.icon?<img src={GAME_ART_ROOT+meta.icon} alt=""/>:<span className="studio-roster-fallback">{c.name.slice(0,1)}</span>}
+          <CharacterArtwork art={meta} mode="icon" alt="" fallback={<span className="studio-roster-fallback" aria-hidden="true">{c.name.slice(0,1)}</span>}/>
           <span>{c.name}</span>
         </button>;
       })}
@@ -452,7 +450,7 @@ export default function BuildStudio({accountId,userId,onManage}:{accountId:strin
     <div className="studio-three">
       <div className="studio-left">
         <div className="studio-art-panel">
-          {portrait?<img className="studio-character-art" src={portrait} alt={character.name+' artwork'}/>:<div className="studio-art-fallback"><Sparkles size={62}/><span>{character.name}</span></div>}
+          <CharacterArtwork key={character.id} art={metadata} mode="portrait" alt={character.name+' artwork'} fallback={<div className="studio-art-fallback"><Sparkles size={62}/><span>{character.name}</span><small>Artwork unavailable</small></div>}/>
           <div className="studio-art-caption">{character.name}<span>{val(character.path||metadata?.path)} · {val(character.element||metadata?.element)}</span></div>
         </div>
         <button className="studio-feature-cone" onClick={()=>openEquipment('cone')}>

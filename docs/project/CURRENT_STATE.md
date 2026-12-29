@@ -17,6 +17,12 @@ Recorded 2026-12-09 from repository and owner-confirmed checkpoint.
 - Return to GPT-6.2 for routine subsequent implementation, escalating only as complexity warrants.
 - Model selection is owner-controlled; see [agent instructions](../../AGENTS.md) and decision D16. Each progress report and handoff must identify the recommended next model, reason and whether a manual switch is advisable. This documentation-only change does not implement the next batch or close outstanding mechanics.
 
+## Build Studio portrait compatibility hotfix (2026-12-29; CI and owner Safari check pending)
+
+Owner reported character artwork visible in Chrome but not Safari. Verified pinned catalogue paths and representative CDN/raw PNG response headers; original raw portrait was a valid PNG. Actual Safari failure cause was not reproduced. Build Studio now tries the same pinned StarRailRes artwork via jsDelivr (no referrer), then raw GitHub, then the same character icon and a clear placeholder. Roster thumbnails use the same icon delivery fallback and prefer the stored catalogue ID. Failed requests reset on character change; no calculation, data version, saved-data or schema change. Local 173/173 tests and production TypeScript/Vite build passed; simulated React DOM error events exercised host/icon fallback, terminal placeholder, and selection reset. Native Safari/WebKit browser smoke test unavailable in this environment; require owner Safari and Chrome validation after deploy (if still failing, inspect image and catalogue requests). Previous documentation-only commit 4f61e9a independently passed Actions run 52576794113; validated calculator checkpoint remains ac0203d.
+
+Next: GPT-6.2 is suitable for any isolated artwork correction; after this hotfix is accepted, **switch to GPT-6.3 Astra for 6D.1D.6E sixth/final full-team integration audit**, then 6F and 6D.1E. Do not advance the calculator milestone in this hotfix.
+
 ## Historical next implementation batch (baseline)
 Continue 6D.1D.5E: inspect resourceReplay.ts, resourceActionBuilder.ts, elationResources.ts and tests/reference-validation.test.mjs. Add mixed participant regression fixtures, verify owned identities/order and Aha last, enhanced Waveflair/Fervor and Godmode SW, non-damage participants, staged resource/effect consistency. Do not declare unsupported actions working. Then 6D.1D.5F actual damage tally and True DMG. See [technical log](../phase-6d-elation.md) and [open items](OPEN_ITEMS.md).
 
