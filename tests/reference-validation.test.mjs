@@ -1225,10 +1225,13 @@ test('Unified owned combat links roster ranks, shared replay, effects and damage
  const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
  const unit={id:'y',characterId:'1502',resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]};
  const initial={punchline:0,skillPoints:{balance:1,cap:5,thrill:{},transactions:{}},units:[unit]};
- const profile={id:'y',name:'Yao',characterId:'1502',path:'Elation',element:'Physical',level:80,stats:[{stat:'ATK',value:2000},{stat:'HP',value:3000},{stat:'DEF',value:1000},{stat:'CRIT Rate',value:0},{stat:'CRIT DMG',value:50},{stat:'Elation',value:100}],baseStats:[],traceLevels:{'150201':1,'150204':1},majorTraceParams:{},damageEffects:[],settings:DEFAULT_MECHANIC_SETTINGS};
- const input={initial,profiles:{y:profile},catalogue:{characters:{'1502':{id:'1502',name:'Yao',path:'Elation',element:'Physical'}},character_skills:{'150201':{params:[[.5]]},'150204':{params:[[.1]]}}},enemies:{boss:DEFAULT_DAMAGE_SCENARIO},steps:[{kind:'rankedAction',unitId:'y',mechanicId:'yaoBasic',enemyId:'boss',actionId:'basic'},{kind:'attackCompleted',actionId:'basic'}]};
+ const profile={id:'y',name:'Yao',characterId:'1502',path:'Elation',element:'Physical',level:80,stats:[{stat:'ATK',value:2000},{stat:'HP',value:3000},{stat:'DEF',value:1000},{stat:'CRIT Rate',value:0},{stat:'CRIT DMG',value:50},{stat:'Elation',value:100}],baseStats:[],traceLevels:{'150201':1,'150202':1,'150204':1},majorTraceParams:{},damageEffects:[],settings:DEFAULT_MECHANIC_SETTINGS};
+ const input={initial,profiles:{y:profile},catalogue:{characters:{'1502':{id:'1502',name:'Yao',path:'Elation',element:'Physical'}},character_skills:{'150201':{params:[[.5]]},'150202':{params:[[3,.1,3]]},'150204':{params:[[.1]]}}},enemies:{boss:DEFAULT_DAMAGE_SCENARIO},steps:[{kind:'rankedAction',unitId:'y',mechanicId:'yaoBasic',enemyId:'boss',actionId:'basic'},{kind:'attackCompleted',actionId:'basic'}]};
  const result=evaluateOwnedCombat(input);
  assert.equal(result.status,'complete',result.warnings.join('; '));assert.equal(result.state.skillPoints.balance,2);assert.equal(result.damage.rows.length,1);assert.equal(result.damage.enemyTotals.boss,450);assert.equal(initial.skillPoints.balance,1);
+ assert.equal(result.state.punchline,3);
+ const missingSkill=evaluateOwnedCombat({...input,profiles:{y:{...profile,traceLevels:{'150201':1,'150204':1}}}});
+ assert.equal(missingSkill.status,'incomplete');assert.equal(missingSkill.state.punchline,0);assert.equal(missingSkill.state.skillPoints.balance,1);
  const ledger={enemies:{boss:{maxHp:600,initialHp:600,hp:600}},batchIds:[],receipts:[]};
  const first=evaluateOwnedCombat({...input,health:{ledger,batchId:'b1'}});
  assert.equal(first.status,'complete',first.warnings.join('; '));assert.equal(first.health.enemies.boss.hp,150);assert.equal(first.damageReceipts[0].hpRemoved,450);assert.equal(ledger.enemies.boss.hp,600);
@@ -1327,6 +1330,16 @@ test('Universal natural Instant executes owned Elation roster without playable A
  const result=evaluateOwnedCombat(input);assert.equal(result.status,'complete',result.warnings.join('; '));assert.equal(result.state.punchline,0);assert.equal(result.state.units.length,1);assert.equal(result.damage.rows.length,6);assert.ok(result.damage.rows.every(r=>r.attackerId==='y'));assert.equal(result.damage.derivedDamageEvents.length,0);assert.equal(result.damage.instantTallies[0].complete,true);
  const duplicate=evaluateOwnedCombat({...input,initial:{...result.state,punchline:40}});assert.equal(duplicate.status,'incomplete');assert.equal(duplicate.state.punchline,40);
  const partial=evaluateOwnedCombat({...input,steps:[{...step,consumed:20}]});assert.equal(partial.status,'incomplete');assert.equal(partial.state.punchline,40);
+ assert.equal(result.state.skillPoints.balance,2);
+ const unlocked={y:{...p,majorTraceParams:{'1502102':[1,.25,.4,.6],'1502103':[20,1]}}};
+ for(const balance of [2,5]){
+  const refund=evaluateOwnedCombat({...input,profiles:unlocked,initial:{...initial,skillPoints:{...initial.skillPoints,balance}}});
+  assert.equal(refund.status,'complete',refund.warnings.join('; '));assert.equal(refund.state.skillPoints.balance,Math.min(5,balance+1));
+ }
+ for(const [profiles,duration,expected] of [[input.profiles,2,2],[unlocked,2,3],[unlocked,null,null]]){
+  const grant=evaluateOwnedCombat({...input,profiles,steps:[{kind:'resource',originId:'grant',event:{kind:'bangerGrant',unitId:'y',amount:20,duration}}]});
+  assert.equal(grant.state.units[0].bangerGrants[0].remainingTurns,expected);
+ }
  const fake=evaluateOwnedCombat({...input,steps:[{...step,ahaUnitId:'fake'}]});assert.equal(fake.status,'incomplete');
 });
 
@@ -1355,7 +1368,7 @@ test('Owned four-unit turn carries ranked Instant, shared SP, HP and receipts at
  const params={
   '151104':[1,40,1,0,20,8,1,8,.4,3,10],'151120':[.3,.2],
   '150604':[60,240,.2,.002,3,.004],'150620':[15],
-  '150204':[.1],'150201':[.5],'150220':[1,.5,.16,3,5,.1],
+  '150204':[.1],'150201':[.5],'150202':[3,.1,3],'150220':[1,.5,.16,3,5,.1],
   '151304':[10,.4,.72,30,20,1,1],'151321':[.3,.105,10,.09],
  };
  const catalogue={characters:{},character_skills:Object.fromEntries(Object.entries(params).map(([id,row])=>[id,{id,params:[row]}]))};
@@ -1380,7 +1393,7 @@ test('Owned four-unit turn carries ranked Instant, shared SP, HP and receipts at
  assert.equal(result.state.units[3].resources.fervor,0);
  assert.equal(result.state.units[3].control.waveflairEnhancedReady,false);
  assert.equal(result.state.skillPoints.balance,2);
- assert.equal(result.state.punchline,1);
+ assert.equal(result.state.punchline,4);
  assert.equal(result.state.secondaryQueue.turnHistory[0].closed,true);
  assert.deepEqual(result.health.batchIds,boundaries.map(b=>b.id));
  const receipts=result.health.receipts;
@@ -1439,4 +1452,29 @@ test('Staggered two-turn Banger grants expire independently on the modeled recip
  assert.equal(state.units[0].resources.banger,40);
  end('1501');
  assert.equal(state.units[0].resources.banger,0);
+});
+
+test('Sparxie Persona counts Elation allies including self and commits both rewards once',async()=>{
+ const resources=url('elationResources'),builder=url('resourceActionBuilder',{mechanicSequences:url('mechanicSequences')});
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence'),resourceActionBuilder:builder}));
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
+ const steps=[{kind:'rankedAction',unitId:'x',mechanicId:'sparxieUltimate',enemyId:'boss',actionId:'ult'},{kind:'attackCompleted',actionId:'ult'}];
+ const skills={'150103':{params:[[2,.5,.6]]}};
+ for(const [count,points,thrill] of [[0,2,0],[1,4,1],[2,6,1],[3,10,4],[4,10,4]]){
+  const units=['1501','1502','1503','1505'].slice(0,Math.max(count,1)).concat(count<4?['1001']:[]).map((characterId,i)=>({id:i?String(i):'x',characterId,resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]}));
+  const profiles=Object.fromEntries(units.map(({id,characterId})=>[id,{id,characterId,path:characterId==='1001'?'Preservation':'Elation',traceLevels:{'150103':1},majorTraceParams:id==='x'&&count?{'1501102':[2,4,8,1,1,4]}:{},settings:DEFAULT_MECHANIC_SETTINGS}]));
+  const initial={punchline:0,skillPoints:{balance:1,cap:5,thrill:{},transactions:{}},units};
+  const run=state=>replayResourceEffects(state,steps,{},[],{queueMode:'explicit',profiles:{},buildAction:()=>[]},undefined,{profiles,skills});
+  const r=run(initial);assert.deepEqual(r.warnings,[]);assert.equal(r.state.punchline,points);assert.equal(r.state.skillPoints.thrill.x??0,thrill);
+  const duplicate=run(r.state);assert.ok(duplicate.warnings.length);assert.equal(duplicate.state.punchline,points);assert.deepEqual(duplicate.state.skillPoints,r.state.skillPoints);
+  const failed=run({...initial,punchline:100000});assert.ok(failed.warnings.length);assert.deepEqual(failed.state.skillPoints,initial.skillPoints);
+ }
+});
+
+test('Elation conversion thresholds and caps for Sparxie and Yao Guang',async()=>{
+ const {majorTraceStatEffects}=await import(url('hsrEffects'));
+ for(const [stat,params,cases] of [['ATK',[2000,100,.05,.8],[[2000,0],[2100,5],[3600,80],[4000,80]]],['SPD',[120,.3,1,.01,200],[[119,0],[120,30],[160,70],[320,230],[330,230]]]]){
+  const id=stat==='ATK'?'1501':'1502';
+  for(const [value,expected] of cases)assert.equal(majorTraceStatEffects(id,{[id+'101']:params},[{stat,value}])[0]?.value??0,expected);
+ }
 });

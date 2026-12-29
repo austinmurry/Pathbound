@@ -29,7 +29,7 @@ Owner-approved policy: [agent instructions](../../AGENTS.md) / D16. GPT-6.2 is t
 | 6D.1E Elation accuracy audit | GPT-6.3 Astra | Independent numerical and gameplay evidence gate |
 | Routine fixes, regression additions, and subsequent bounded implementation | GPT-6.2 | Maintain quality with usage-conscious defaults |
 
-6F accepted at 0c58aac. 6D.1E batch 1 covers the Lv80 benchmark, Great Boon and modifier routing. Stay on GPT-6.3 Astra Medium for E0 character and interaction checks, starting with Sparxie and Yao Guang. Complete the family exit review before 6D.2.
+6D.1E batch 1 passed at 0145534. Batch 2 covers Sparxie and Yao Guang E0 resources and traces. Stay on GPT-6.3 Astra Medium for batch 3 to verify Pearl and Evanescia healing, inherited profiles, Energy and Master Fox timing. Complete the family exit review before 6D.2.
 
 ## Active Phase 6D
 Elation first (6D.1), then DoT, follow-up/summons, Break, direct damage, supports, sustain and remaining forms; overlap is expected. Do not claim complete kits from mapped abilities. The detailed [Elation log](../phase-6d-elation.md) and [calculator gates](../calculator-open-items.md) control completion.

@@ -443,6 +443,12 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
     }
     if(failed)break;
     if(allocation&&randomIndex!==allocation.length){failed=true;warnings.push('Extra Instant random hit targets: '+id);break;}
+    const poised=u.characterId==='1502'?ranked.profiles[id]?.majorTraceParams?.['1502102']:undefined;
+    if(poised&&staged.skillPoints){
+     const refund=advanceTeamResources(staged,{kind:'skillPointChange',unitId:id,eventId:'instant:'+JSON.stringify([instantId,id,'poised']),spend:0,gain:poised[0]},talents,ascended);
+     if(refund.warnings.length){failed=true;warnings.push(...refund.warnings);break;}
+     staged=refund.state;stagedResults.push(refund);
+    }
     if(u.characterId==='1501'&&staged.skillPoints){
      const amount=rankedParams(id,'150120')?.[3];
      if(amount===undefined){failed=true;warnings.push('Recorded Sparxie Thrill coefficient unavailable.');break;}
@@ -538,16 +544,48 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
     payment=advanceTeamResources(actionState,{kind:'skillPointChange',unitId:actor.id,eventId:id,spend:paid?1:0,gain:basic?1:0},talents,ascended);
     if(payment.warnings.length){warnings.push(...payment.warnings);continue;}
    }
+   // Stage all linked gains before publishing the attack. A missing rank,
+   // ambiguous roster or failed grant must also undo the SP transaction.
+   const rewards:ReturnType<typeof advanceTeamResources>[]=[];
+   if(payment&&(step.mechanicId==='sparxieUltimate'||step.mechanicId==='yaoBasic')){
+    const sparxie=step.mechanicId==='sparxieUltimate';
+    const base=sparxie?rankedParams(step.unitId,'150103')?.[0]:rankedParams(step.unitId,'150202')?.[2];
+    if(base===undefined||!Number.isInteger(base)||base<0){warnings.push('Recorded Punchline coefficient unavailable: '+step.mechanicId);continue;}
+    let amount=base,thrill=0;
+    const persona=sparxie?ranked?.profiles[step.unitId]?.majorTraceParams?.['1501102']:undefined;
+    if(persona){
+     const roster=state.units.map(u=>ranked?.profiles[u.id]);
+     if(roster.some((p,i)=>!p||p.id!==state.units[i].id||p.characterId!==state.units[i].characterId||!p.path)){
+      warnings.push('Persona Kaleidoscope requires a fully linked team.');continue;
+     }
+     const tier=Math.min(3,roster.filter(p=>p?.path.toLowerCase()==='elation').length)-1;
+     if(tier<0||![persona[tier],persona[tier+3]].every(n=>Number.isInteger(n)&&n>=0)){
+      warnings.push('Invalid Persona Kaleidoscope rewards.');continue;
+     }
+     amount+=persona[tier];thrill=persona[tier+3];
+    }
+    const points=advanceTeamResources(payment.state,{kind:'punchlineGain',unitId:step.unitId,amount},talents,ascended);
+    if(points.warnings.length){warnings.push(...points.warnings);continue;}
+    rewards.push(points);
+    if(thrill){
+     const grant=advanceTeamResources(points.state,{kind:'sparxieThrillGrant',unitId:step.unitId,eventId:'ultimate:'+JSON.stringify([step.actionId,step.unitId,'thrill']),amount:thrill},talents,ascended);
+     if(grant.warnings.length){warnings.push(...grant.warnings);continue;}
+     rewards.push(grant);
+    }
+   }
    if(activation){const previous=state;state=activation.state;if(activation.facesTransition){facesTransitions.push({step:index,transition:activation.facesTransition});syncFaces(state,previous);}}
    if(basicStart&&!payment){const previous=state;state=basicStart.state;publish(basicStart,index,previous);}
    if(payment){const previous=state;state=payment.state;publish(payment,index,previous);recordAction(index,step.actionId!,step.unitId,step.mechanicId,true,basicStart?[]:[step.enemyId]);}
+   const publishRewards=()=>{
+    for(const reward of rewards){const previous=state;state=reward.state;publish(reward,index,previous);}
+   };
+   if(step.mechanicId==='sparxieUltimate')publishRewards();
    if(basicStart&&step.swProgress)continue;
    for(const packet of sequence.events){
     const actor=packet.attackerUnitId??step.unitId;
     timeline.push({kind:'hit',packet:{...packet,attackerUnitId:actor},attackerId:actor,enemyId:step.enemyId});
    }
-   // Deliberately no implicit resource spend or completion; caller provides
-   // those boundaries after the action has sampled its pre-action state.
+   if(step.mechanicId==='yaoBasic')publishRewards();
    continue;
   }
   if(step.kind==='loot'){
@@ -628,8 +666,19 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
    timeline.push(step);continue;
   }
   if(['silverWolfGodmodeEnter','silverWolfBasicStart','silverWolfBasicComplete'].includes(step.event.kind)){warnings.push('Use ranked Silver Wolf lifecycle boundaries.');continue;}
+  let event=step.event;
+  if(event.kind==='bangerGrant'&&event.duration!==null){
+   const profile=ranked?.profiles[event.unitId];
+   const felicity=profile?.characterId==='1502'?profile.majorTraceParams?.['1502103']:undefined;
+   if(felicity){
+    if(!Number.isInteger(event.duration)||event.duration<1||!Number.isInteger(felicity[1])||felicity[1]<0){
+     warnings.push('Invalid Felicity Ensemble duration.');continue;
+    }
+    event={...event,duration:event.duration+felicity[1]};
+   }
+  }
   if(persistent){
-   const event=step.event,origin=step.originId;
+   const origin=step.originId;
    if(origin!==undefined&&(!validId(origin)||origin.startsWith('wave-extension:')||originIds.has(origin))){warnings.push('Invalid or duplicate originating resource boundary.');continue;}
    if(turnHistory.length&&(event.kind==='turnStarted'||event.kind==='turnEnded')){warnings.push('Use tracked combatTurn boundaries once turn history exists.');continue;}
    if(event.kind==='skillPointChange'&&event.spend>0&&!origin){warnings.push('Explicit raw expenditure requires originating boundary identity.');continue;}
@@ -639,7 +688,7 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
    if(event.kind==='skillPointChange'&&event.spend>0&&result.state.units.filter(u=>u.characterId==='1506'&&u.control.godmode&&u.resources.banger>0).length>1){warnings.push('Ambiguous active Silver Wolf zones; expenditure rolled back.');continue;}
    state=result.state;if(origin!==undefined)originIds.add(origin);publish(result,index,before,event);
    if(event.kind==='skillPointChange'&&event.spend>0)recordAction(index,event.eventId,event.unitId,'rawExpenditure',false);
-  }else{process(step.event,index);drain(index,100);}
+  }else{process(event,index);drain(index,100);}
 
  }
  snapshotQueue();

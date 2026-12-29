@@ -113,3 +113,7 @@ EL-R01/R05/R06 now have regression coverage for mixed payment, paid Loot expirat
 ## 6D.1E batch 1 evidence
 
 See the [benchmark and references](../phase-6d-elation.md). EL-R09 partially verified at Lv80. Lower levels remain unavailable. Check E0 trace conversions and inheritance per form. EL-R03 has staggered grant coverage with provisional turn boundaries. EL-R04 still requires explicit rewards because relative weights remain unverified. EL-R08 and the family exit review remain open.
+
+## 6D.1E batch 2 evidence
+
+Shared replay now handles Sparxie Ultimate rewards and Yao Guang Basic Punchline, trace refund and explicit finite Banger extension. Keep EL-R03 and EL-R09 open for automatic acquisition, extra Instant order, dynamic CRIT updates and fractional conversion evidence. Check Yao Guang’s own Zone and Ultimate controls in the browser. Next audit Pearl and Evanescia at E0.

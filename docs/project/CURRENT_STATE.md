@@ -1,10 +1,14 @@
 # PATHBOUND current state
 
-## 6D.1E first accuracy batch submitted for CI
+## 6D.1E batch 2 submitted for CI
+
+Batch 1 passed at `0145534` in [run 52589090191](https://github.com/austinmurry/Pathbound/actions/runs/52589090191). The [E0 audit](../phase-6d-elation.md) now covers Sparxie Ultimate rewards, Yao Guang Basic Punchline, Elation Skill refund, finite Banger duration and her own Build Studio buff controls. Local tests 180/180 and production build passed. No schema changes.
+
+Stay on **GPT-6.3 Astra Medium** for batch 3. Pearl and Evanescia need cross-checks of healing, inherited stats, Energy and Master Fox timing. The family exit gate remains open.
+
+## 6D.1E batch 1 accepted
 
 6F accepted at `0c58aac` after [successful deployment](https://github.com/austinmurry/Pathbound/actions/runs/52588156726). See the [independent benchmark and assumptions](../phase-6d-elation.md). Fixed ally Merrymake selection and queued Great Boon caster Elation, added numeric guards and staggered Banger coverage. Local tests 178/178 and production build passed. No schema change.
-
-Stay on **GPT-6.3 Astra Medium** for the next 6D.1E batch because E0 kit checks require comparison of recorded ranks, trace conversions, timers and team interactions. Begin with Sparxie and Yao Guang. The family exit gate remains open.
 
 ## 6D.1D.6F accepted
 

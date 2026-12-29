@@ -218,3 +218,11 @@ Local tests passed 175/175 and the production build passed. A 1,080-case matrix 
 - [Silver Wolf LV.999 Ultimate](https://www.icy-veins.com/honkai-star-rail/silver-wolf-lv-999-profile) supports the initial proc and success-dependent decay in the existing tests. No verified relative Sword/Egg/Bean weights found. Keep explicit reward selection and exclude probability-weighted reward DPS.
 
 Next audit the E0 skills, traces, and interactions of Sparxie, Yao Guang, Pearl, Evanescia, Silver Wolf LV.999, Aha, Waveflair and both Elation Trailblazer forms against pinned data and independent evidence. Include timing, profile conversions, targeting, unresolved scheduling and the 6D.1 exit checklist before 6D.2.
+
+## 6D.1E batch 2 — Sparxie and Yao Guang at E0
+
+Compared StarRailRes `03907e798b46f9eb109a1f882055cdf49ce3d374` English skill and trace tables with [Sparxie](https://www.prydwen.gg/star-rail/characters/sparxie) and [Yao Guang](https://www.prydwen.gg/star-rail/characters/yao-guang). These are catalogue and community checks. Recorded ranks and unlocked traces govern replay.
+
+- Sparxie Ultimate (150103) adds 2 Punchline. Persona Kaleidoscope (1501102) counts Sparxie herself and gives totals of 4, 6 or 10 Punchline and 1, 1 or 4 Thrill for one, two or at least three Elation units. Shared SP replay stages both rewards before publishing the attack. Duplicate actions and invalid gains cannot pay out twice or leave partial transactions. Tests check 1501101 at 2000, 2100, 3600 and 4000 ATK. The 1501103 team CRIT DMG input remains a scenario snapshot.
+- Yao Guang Basic uses the recorded Skill (150202) for its 3 Punchline after attacking. Without that rank the shared action cannot commit. Her Elation Skill (150220) refunds 1 SP up to cap with 1502102. Trace 1502103 adds a turn to each new explicit finite Banger grant. Tests check 1502101 at 119, 120, 160, 320 and 330 SPD. Build Studio now offers Zone and Ultimate RES PEN with Yao Guang selected on her own team.
+- Replays must not add separate manual grants for those automatic rewards. Skill and Ultimate activation, Technique setup, Energy, bonus Instant scheduling, natural Banger grants and exact clock order still need review. Sparxie gift odds, fractional conversion boundaries and live team CRIT changes remain open. No in-game capture or manual browser smoke test in this batch.
