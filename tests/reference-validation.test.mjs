@@ -895,6 +895,32 @@ test('Scoped Instant tally allocates actual heterogeneous enemy hits and never m
  assert.equal(legacy.instantGroups[0].complete,false);
 });
 
+test('Shared SP conservation across caps, balances, Thrill, costs and refunds',async()=>{
+ const {advanceTeamResources,EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(url('elationResources'));
+ const unit={id:'x',characterId:'1501',resources:EMPTY_RESOURCES,control:EMPTY_CONTROL_STATE,bangerGrants:[]};
+ for(const cap of [1,3,5])for(let balance=0;balance<=cap;balance++)for(const thrill of [0,1,3]){
+  for(const spend of [0,1,2,4,8])for(const gain of [0,1,6])for(const useThrill of [true,false]){
+   const initial={units:[unit],punchline:0,skillPoints:{cap,balance,thrill:{x:thrill},transactions:{}}};
+   const event={kind:'skillPointChange',unitId:'x',eventId:'cost',spend,gain,useThrill};
+   const result=advanceTeamResources(initial,event,{});
+   const offset=useThrill?Math.min(thrill,spend):0;
+   if(spend>balance+offset){
+    assert.ok(result.warnings.length);
+    assert.deepEqual(result.state,initial);
+    continue;
+   }
+   assert.deepEqual(result.warnings,[]);
+   const sp=result.state.skillPoints,tx=sp.transactions.cost;
+   assert.equal(tx.spent+tx.thrillSpent,spend);
+   assert.equal(sp.thrill.x,thrill-offset);
+   assert.equal(sp.balance,Math.min(cap,balance+offset-spend+gain));
+   assert.equal(sp.balance+sp.thrill.x,balance+thrill-spend+tx.gained);
+   assert.equal(initial.skillPoints.balance,balance);
+   assert.equal(initial.skillPoints.thrill.x,thrill);
+  }
+ }
+});
+
 test('Shared SP ledger caps refunds, offsets Sparxie costs and consumes Loot credits only once',async()=>{
  const resources=url('elationResources');
  const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE,advanceTeamResources}=await import(resources);
@@ -1124,6 +1150,56 @@ test('Explicit ranked attack completion queues Great Boon, Pearl and expenditure
  const expiredState={...rawResult.state,units:rawResult.state.units.map(u=>u.id==='s'?{...u,control:{...u.control,godmode:false}}:u)};
  const expired=run(expiredState,[{kind:'expirePaidLoot',expectedId:rawResult.pendingActions[0].id}]);assert.equal(expired.complete,true,expired.warnings.join('; '));assert.equal(expired.state.skillPoints.balance,2);
 
+ // Expiration must retire the original credit even across serialized continuations.
+ assert.deepEqual(expired.state.skillPoints.transactions.raw.paidLoot,{ownerId:'s',expired:1});
+ const restored=structuredClone(expired.state);
+ restored.secondaryQueue.pending.push({...rawResult.pendingActions[0],ordinal:5,id:'secondary:5'});
+ restored.secondaryQueue.nextOrdinal=6;
+ const reused=run(restored,[{kind:'expirePaidLoot',expectedId:'secondary:5'}]);
+ assert.equal(reused.complete,false);
+ assert.deepEqual(reused.state,restored);
+ assert.equal(reused.executed.length,0);
+ const dropped=structuredClone(rawResult.state);
+ dropped.secondaryQueue.pending=[];
+ dropped.secondaryQueue.executedIds.push('secondary:4');
+ assert.equal(run(dropped,[]).complete,false);
+ const forged=structuredClone(rawResult.state);
+ forged.secondaryQueue.pending[0].action.triggerId='wrong';
+ assert.equal(run(forged,[]).complete,false);
+ const mixed=structuredClone(initial);
+ mixed.units[2]=make('x','1501');
+ mixed.secondaryQueue.pearlCharges=[];
+ mixed.skillPoints.thrill={x:2};
+ const payment={...raw,event:{...raw.event,unitId:'x',spend:3,useThrill:true}};
+ const reserved=run(mixed,[payment]);
+ assert.equal(reserved.state.skillPoints.balance,1);
+ assert.equal(reserved.state.skillPoints.thrill.x,0);
+ assert.equal(reserved.pendingActions.length,3);
+ const firstRoll={...loot,attemptId:'roll',spEventId:'raw',secondaryId:'secondary:0'};
+ const stripped={...reserved.state,secondaryQueue:undefined};
+ const bypass=replayResourceEffects(stripped,[firstRoll],{},[],undefined,undefined,ranked);
+ assert.equal(bypass.complete,false);
+ assert.deepEqual(bypass.state,stripped);
+ assert.equal(bypass.lootRows.length,0);
+ const partial=run(reserved.state,[firstRoll]);
+ assert.equal(partial.state.skillPoints.balance,3);
+ assert.equal(partial.pendingActions.length,2);
+ const continuation=JSON.parse(JSON.stringify(partial.state));
+ continuation.units[0].control.godmode=false;
+ const expireSteps=[1,2].map(n=>({kind:'expirePaidLoot',expectedId:'secondary:'+n}));
+ const closed=run(continuation,expireSteps);
+ assert.equal(closed.complete,true,closed.warnings.join('; '));
+ assert.equal(closed.state.skillPoints.transactions.raw.paidLoot.expired,2);
+ assert.equal(Object.keys(closed.state.skillPoints.lootCredits).length,1);
+ assert.equal(closed.state.skillPoints.balance,3);
+ assert.equal(run(closed.state,[]).complete,true);
+ assert.equal(reserved.state.skillPoints.transactions.raw.paidLoot.expired,0);
+ const invalidFree=structuredClone(closed.state);
+ invalidFree.units[0].silverWolfLifecycle={usedIds:[],chance:1,freeAttemptIds:['roll']};
+ const collision=run(invalidFree,[{...raw,originId:'unique',event:{...raw.event,eventId:'unique'}}]);
+ assert.equal(collision.complete,false);
+ assert.match(collision.warnings.join(' '),/free Loot receipt/);
+ assert.deepEqual(collision.state,invalidFree);
  const longHistory={...resolved.state,secondaryQueue:{...resolved.state.secondaryQueue,nextOrdinal:12,executedIds:Array.from({length:12},(_,i)=>'secondary:'+i)}};
  const continued=run(longHistory,[raw]);assert.equal(continued.pendingActions.length,1,continued.warnings.join('; '));assert.equal(continued.pendingActions[0].id,'secondary:12');
  const malformed={...resolved.state,secondaryQueue:{...resolved.state.secondaryQueue,nextOrdinal:99}};
@@ -1206,6 +1282,24 @@ test('Owned combat derives Sword target from chronological projected HP without 
  const input={initial,profiles:{s:p},catalogue:{characters:{'1506':{id:'1506',path:'Elation',element:'Imaginary'}},character_skills:{'150603':{params:[[60,0,.45,.2,.2,3,2]]},'150604':{params:[[60,240,.2,.002,3,.004]]}}},enemies:{boss:DEFAULT_DAMAGE_SCENARIO,add:{...DEFAULT_DAMAGE_SCENARIO,enemyRes:20}},steps:[spend,loot],health:{ledger,batchId:'auto-sword'}};
  const result=evaluateOwnedCombat(input);assert.equal(result.status,'complete',result.warnings.join('; '));assert.equal(result.damage.lootTallies[0].targetId,'add');assert.equal(result.damageReceipts.length,3);
  assert.equal(result.replay.lootGroups[0].postHitHp.add,result.damageReceipts[1].hpAfter);assert.equal(result.damageReceipts[2].hpBefore,result.damageReceipts[1].hpAfter);
+ const {executeOwnedActionBoundaries}=await import(url('ownedCombat',{resourceReplay:replayUrl,resourceActionBuilder:builder,elationResources:resources,mechanicSimulator:simulator,mechanicSequences:url('mechanicSequences'),enemyHealth:url('enemyHealth')}));
+ const secondSpend={...spend,originId:'spend2',event:{...spend.event,eventId:'sp2'}};
+ const secondLoot={...loot,spEventId:'sp2',secondaryId:'secondary:1',attemptId:'second',attempt:{roll:0,reward:'egg'}};
+ const chain={...input,profileBasis:'static',ledger,boundaries:[{id:'one',steps:[spend,loot]},{id:'two',steps:[secondSpend,secondLoot]}]};
+ const enough=executeOwnedActionBoundaries({...chain,maxActions:2});
+ assert.equal(enough.status,'complete',enough.warnings.join('; '));
+ assert.equal(enough.state.skillPoints.balance,2);
+ assert.equal(enough.health.receipts.length,5);
+ const ordinary={kind:'resource',originId:'gain',event:{kind:'skillPointChange',unitId:'s',eventId:'gain',spend:0,gain:1}};
+ const afterBudget=executeOwnedActionBoundaries({...chain,maxActions:1,boundaries:[chain.boundaries[0],{id:'ordinary',steps:[ordinary]}]});
+ assert.equal(afterBudget.status,'complete',afterBudget.warnings.join('; '));
+ assert.equal(afterBudget.state.skillPoints.balance,2);
+ const limited=executeOwnedActionBoundaries({...chain,maxActions:1});
+ assert.equal(limited.status,'incomplete');
+ assert.equal(limited.results[1].replay.executed.length,0);
+ assert.deepEqual(limited.state,initial);
+ assert.deepEqual(limited.health,ledger);
+ assert.deepEqual(limited.activeEffects,[]);
  const stale=evaluateOwnedCombat({...input,steps:[spend,{...loot,damage:{...loot.damage,postHitHp:{boss:1,add:2}}}]});assert.equal(stale.status,'incomplete');assert.deepEqual(stale.state,initial);assert.deepEqual(stale.health,ledger);
 });
 

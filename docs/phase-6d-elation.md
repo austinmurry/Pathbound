@@ -198,3 +198,11 @@ The owned evaluator regression uses synthetic ranked profiles with Yao Guang, re
 Before the fix, an unknown outcome key was filtered out across boundaries or ignored when the matching damage group was absent. The owned route now checks supplied IDs against the entire request before filtering and against emitted groups during evaluation. Invalid starting resources also return the original health ledger. All 174 local tests and the production build passed. CI pending.
 
 This audit covers explicit replay with static profiles. Automatic scheduling, enemy wave replacement, exact clock behavior, independent numerical parity and Build Studio wiring remain open. Next is 6D.1D.6F after acceptance.
+
+### 6D.1D.6F — shared-resource integration audit
+
+The explicit replay now records which Silver Wolf qualified at payment, or that none qualified. For new eligible transactions, SP spent plus Thrill spent must equal pending opportunities plus used credits plus expirations. Expiration retires a credit without a roll or refund. The replay rejects excess or missing reservations, mismatched triggers and reuse through the legacy path. Free and paid attempt IDs must be disjoint. Older transactions lacking the optional eligibility field receive upper-bound checks only because historic eligibility and expirations cannot be reconstructed.
+
+The owned sequence carries its secondary action budget across all boundaries. A second paid Loot action previously ran under a budget of one when placed in a separate boundary. The new regression verifies rejection before that action executes, full resource/HP/effect rollback, and successful ordinary resource steps after the secondary budget is exhausted. Low-level replay continues to expose staged state for diagnostics.
+
+Local tests passed 175/175 and the production build passed. A 1,080-case matrix checks affordability before rewards, capped refunds and SP/Thrill conservation. A mixed payment fixture spends one SP and two Thrill, resolves one Egg, serializes the queue, then expires two remaining opportunities. The audit verifies the implemented rules. In-game timing, Thrill priority, probabilities and independent numerical parity remain subject to 6D.1E. CI pending.

@@ -71,6 +71,9 @@ function outcomeWarnings(input:Pick<OwnedCombatInput,'instantCritOutcomes'|'loot
  return warnings;
 }
 export function evaluateOwnedCombat(input:OwnedCombatInput):OwnedCombatResult{
+ return evaluateBoundary(input,0);
+}
+function evaluateBoundary(input:OwnedCombatInput,priorActions:number):OwnedCombatResult{
  const {profiles,talents,warnings}=resolveOwnedCombatProfiles(input);
  const enemyIds=Object.keys(input.enemies);
  if(!enemyIds.length||enemyIds.length>5||enemyIds.some(id=>!validId(id)||input.initial.units.some(u=>u.id===id)))warnings.push('Provide one to five distinct enemy identities.');
@@ -95,6 +98,7 @@ export function evaluateOwnedCombat(input:OwnedCombatInput):OwnedCombatResult{
  const initialCheck=advanceTeamResources(input.initial,{kind:'fixedPunchlineAction',points:0},talents,input.ascended);
  if(initialCheck.warnings.length)return {status:'invalid',state:input.initial,warnings:initialCheck.warnings,health:input.health?.ledger};
  const dispatch=createRankedResourceDispatcher({profiles,dispatchProfiles:input.dispatchProfiles??{},skills:input.catalogue.character_skills,context:input.ascended,maxActions:input.maxActions,queueMode:'explicit'});
+ dispatch.priorActions=priorActions;
  const attackerProfiles=Object.fromEntries(Object.entries(profiles).map(([id,p])=>[id,{...p,merrymakeBonus:p.settings.merrymakeBonus}]));
  const evaluate=(timeline:readonly ReplayStep[],instantGroups:readonly InstantDamageGroup[],lootGroups:readonly LootDamageGroup[],complete:boolean)=>evaluateMechanicSequence({sequence:{title:'Owned team combat',events:[],notes:[]},stats:[],enemy:input.enemies[enemyIds[0]],settings:DEFAULT_MECHANIC_SETTINGS,timeline,initialEffects:input.initialEffects,attackerProfiles,enemyProfiles:input.enemies,enemyEffectsById:input.enemyEffectsById,resourceReplayComplete:complete,instantGroups,lootGroups,instantCritOutcomes:input.instantCritOutcomes&&Object.fromEntries(instantGroups.filter(g=>own(input.instantCritOutcomes!,g.id)).map(g=>[g.id,input.instantCritOutcomes![g.id]])),lootCritOutcomes:input.lootCritOutcomes&&Object.fromEntries(lootGroups.filter(g=>own(input.lootCritOutcomes!,g.id)).map(g=>[g.id,input.lootCritOutcomes![g.id]]))});
  const resolveSwordHp:RankedReplayContext['resolveSwordHp']=input.health?(prefix,instants,loot,candidate)=>{
@@ -123,6 +127,7 @@ export type OwnedActionBoundary={id:string;steps:readonly ResourceReplayStep[]};
 export function executeOwnedActionBoundaries(input:Omit<OwnedCombatInput,'steps'|'health'> & {ledger:EnemyHealthLedger;boundaries:readonly OwnedActionBoundary[]}){
  let state=input.initial,health=input.ledger,effects=[...(input.initialEffects??[])];
  const results:OwnedCombatResult[]=[];
+ let priorActions=0;
  const ids=input.boundaries.map(b=>b.id);
  const reject=(warnings:string[])=>({status:'incomplete' as const,state:input.initial,health:input.ledger,activeEffects:[...(input.initialEffects??[])],results,warnings});
  if(input.profileBasis!=='static')return reject(['Action boundary execution requires explicit static profile basis.']);
@@ -132,9 +137,10 @@ export function executeOwnedActionBoundaries(input:Omit<OwnedCombatInput,'steps'
  if(errors.length)return reject(errors);
  for(const boundary of input.boundaries){
   const instantIds=new Set(boundary.steps.flatMap(s=>s.kind==='ahaInstant'?[s.instantId]:[])),lootIds=new Set(boundary.steps.flatMap(s=>s.kind==='loot'&&s.attemptId?[s.attemptId]:[]));
-  const result=evaluateOwnedCombat({...input,initial:state,initialEffects:effects,steps:boundary.steps,health:{ledger:health,batchId:boundary.id},instantCritOutcomes:input.instantCritOutcomes&&Object.fromEntries(Object.entries(input.instantCritOutcomes).filter(([id])=>instantIds.has(id))),lootCritOutcomes:input.lootCritOutcomes&&Object.fromEntries(Object.entries(input.lootCritOutcomes).filter(([id])=>lootIds.has(id)))});
+  const result=evaluateBoundary({...input,initial:state,initialEffects:effects,steps:boundary.steps,health:{ledger:health,batchId:boundary.id},instantCritOutcomes:input.instantCritOutcomes&&Object.fromEntries(Object.entries(input.instantCritOutcomes).filter(([id])=>instantIds.has(id))),lootCritOutcomes:input.lootCritOutcomes&&Object.fromEntries(Object.entries(input.lootCritOutcomes).filter(([id])=>lootIds.has(id)))},priorActions);
   results.push(result);
   if(result.status!=='complete'||!result.health)return reject(result.warnings);
+  priorActions+=result.replay?.executed.length??0;
   state=result.state;health=result.health;effects=result.activeEffects??[];
  }
  return {status:'complete' as const,state,health,activeEffects:effects,results,warnings:[] as string[]};

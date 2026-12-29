@@ -105,3 +105,7 @@ Resolved by owner confirmation following successful deployment of e20c98a.
 ## Final 6E audit
 
 Four-unit coverage now includes mixed Instant damage and resource-only participation, projected HP and late failure rollback. EL-R01/R05/R06/R08 remain open for the 6F shared-resource review. EL-R03/R04/R09 still require independent game evidence. EL-R07 still needs UI integration. Retain outstanding timing, scheduling and wave limitations from batch five.
+
+## 6D.1D.6F resource audit
+
+EL-R01/R05/R06 now have regression coverage for mixed payment, paid Loot expiration and replay, and cross-boundary budget exhaustion. Older transactions lack eligibility and expiry history. Keep historical uncertainty explicit. EL-R02 retains projected HP and target timing limits. EL-R03/R04/R08/R09 carry forward to 6D.1E for independent checks of duration, probability, interaction timing, bases and modifiers. EL-R07 still needs Build Studio integration. Automatic action scheduling, wave replacement and extra-turn execution remain open.

@@ -1,12 +1,16 @@
 # PATHBOUND current state
 
-## Final 6D.1D.6E audit submitted for CI
+## 6D.1D.6F shared-resource audit submitted for CI
+
+The owner accepted 6E at `918a295` and [run 52587092141](https://github.com/austinmurry/Pathbound/actions/runs/52587092141) passed. The 6F audit adds paid Loot accounting at queue boundaries and shares the secondary execution budget across the full owned action sequence. Local tests passed 175/175 and the production build passed. See the [audit limits](../phase-6d-elation.md) and [remaining evidence gaps](OPEN_ITEMS.md). No database migration or UI change.
+
+After CI and owner acceptance, stay on **GPT-6.3 Astra Medium for 6D.1E** to independently verify Elation numbers, modifier routing and timing. Preserve D16 and the 6D.1E evidence gate before 6D.2.
+
+## 6D.1D.6E accepted
 
 The owner confirmed the Safari portrait fix at `e20c98a`. [Deployment 52586006527](https://github.com/austinmurry/Pathbound/actions/runs/52586006527) passed. The fifth calculator batch passed at `ac0203d`.
 
 The sixth batch tests a complete four-unit turn, rejects unmatched explicit crit outcomes and preserves the HP ledger on invalid starting resources. Local tests passed 174/174 and the production build passed. See the [audit and limits](../phase-6d-elation.md). No schema or UI changes.
-
-After CI and owner acceptance, stay on **GPT-6.3 Astra Medium for 6D.1D.6F** to audit shared resource conservation across actions and replays. Then use Astra for the independent 6D.1E accuracy audit. Follow D16 for updates.
 
 ## Historical checkpoints
 Recorded 2026-12-09 from repository and owner-confirmed checkpoint.

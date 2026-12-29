@@ -115,7 +115,9 @@ export type BangerGrant={points:number;remainingTurns:number|null};
 /** Explicit caller-provided bounce checkpoints; the catalogue does not expose their positions. */
 export type SilverWolfBasicProgress={bounceTotal:number;nextBounce:number;lootAfter:readonly number[];lootResolved:number;waveId:string;waveIds:string[];enemyIds:readonly string[];interrupted:boolean;finalEmitted:boolean};
 export type TeamResourceUnit=ResourceUnit & {control:ResourceControlState;bangerGrants:BangerGrant[];silverWolfLifecycle?:{usedIds:string[];pendingBasic?:string;chance:number;freeRemaining?:number;freeAttemptIds?:string[];progress?:SilverWolfBasicProgress}};
-export type SkillPointLedger={balance:number;cap:number;thrill:Record<string,number>;transactions:Record<string,{unitId:string;spent:number;thrillSpent:number;gained:number}>;lootCredits?:Record<string,{transactionId:string;unitId:string}>;lootChance?:Record<string,number>};
+export type SkillPointLedger={balance:number;cap:number;thrill:Record<string,number>;transactions:Record<string,{unitId:string;spent:number;thrillSpent:number;gained:number;
+ /** Explicit replay records eligibility at payment. Undefined is legacy history. */
+ paidLoot?:{ownerId:string;expired:number}|null}>;lootCredits?:Record<string,{transactionId:string;unitId:string}>;lootChance?:Record<string,number>};
 export type SecondaryQueueEntry={id:string;ordinal:number;step:number;action:ResourceActionRequest};
 export type SecondaryQueueState={nextOrdinal:number;pending:SecondaryQueueEntry[];executedIds:string[];closedInstantIds?:string[];originIds?:string[];turnHistory?:{id:string;unitId:string;kind:'normal'|'extra';closed:boolean}[];attacks?:{id:string;unitId:string;enemyIds:string[];spent:number;completed:boolean}[];pearlCharges?:{sourceId:string;recipientId:string;coefficient:number;level:number}[]};
 export type TeamResourceState={punchline:number;secondaryQueue?:SecondaryQueueState;skillPoints?:SkillPointLedger;lastTurnStarts?:Record<string,string>;seenTurnStarts?:Record<string,string[]>;units:TeamResourceUnit[];ascended?:{rank:1|2;ahaUnitId:string;remainingTurns?:number;evanesciaProgress:Record<string,number>;evanesciaReady:Record<string,boolean>;overflowEnergy?:Record<string,number>;instant?:{id:string;consumed:number};closedInstants?:string[];pearlTurns?:Record<string,{id:string;banger:number;punchline:number}>;closedPearlTurns?:string[]}};
@@ -161,12 +163,22 @@ export function advanceTeamResources(input:TeamResourceState,event:TeamResourceE
   const used=new Map<string,number>();
   const own=(o:object,key:string)=>Object.prototype.hasOwnProperty.call(o,key);
   for(const [id,tx] of Object.entries(sp.transactions)){
-   if(!id.trim()||!tx||![tx.spent,tx.thrillSpent,tx.gained].every(integer)||tx.gained>sp.cap||!state.units.some(u=>u.id===tx.unitId&&(!tx.thrillSpent||u.characterId==='1501')))return warn('Invalid shared SP transaction history.');
+   if(!id.trim()||!tx||![tx.spent,tx.thrillSpent,tx.gained].every(integer)||tx.spent>sp.cap||tx.spent+tx.thrillSpent>100000||tx.gained>sp.cap||!state.units.some(u=>u.id===tx.unitId&&(!tx.thrillSpent||u.characterId==='1501')))return warn('Invalid shared SP transaction history.');
+   if(tx.paidLoot!=null){
+    const {ownerId,expired}=tx.paidLoot;
+    if(!integer(expired)||expired>tx.spent+tx.thrillSpent||!state.units.some(u=>u.id===ownerId&&u.characterId==='1506'))return warn('Invalid paid Loot expiration history.');
+    used.set(id,expired);
+   }
+  }
+  const freeIds=new Set<string>();
+  for(const u of state.units)for(const id of u.silverWolfLifecycle?.freeAttemptIds??[]){
+   if(u.characterId!=='1506'||typeof id!=='string'||!id.trim()||freeIds.has(id)||own(sp.lootCredits??{},id))return warn('Invalid or duplicate free Loot receipt.');
+   freeIds.add(id);
   }
   for(const [id,credit] of Object.entries(sp.lootCredits??{})){
    if(!id.trim()||!credit||!own(sp.transactions,credit.transactionId)||!state.units.some(u=>u.id===credit.unitId&&u.characterId==='1506'))return warn('Invalid shared Loot credit history.');
    const tx=sp.transactions[credit.transactionId],count=(used.get(credit.transactionId)??0)+1;
-   if(count>tx.spent+tx.thrillSpent)return warn('Shared Loot credit history exceeds paid expenditure.');
+   if(tx.paidLoot===null||tx.paidLoot&&tx.paidLoot.ownerId!==credit.unitId||count>tx.spent+tx.thrillSpent)return warn('Shared Loot credit history exceeds paid expenditure.');
    used.set(credit.transactionId,count);
   }
   if(Object.entries(sp.lootChance??{}).some(([id,chance])=>!Number.isFinite(chance)||chance<0||chance>1||!state.units.some(u=>u.id===id&&u.characterId==='1506')))return warn('Invalid shared Loot chance history.');
