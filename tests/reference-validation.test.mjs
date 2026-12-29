@@ -834,6 +834,15 @@ test('Instant Pearl charges are delayed, per recipient, once per explicit attack
  assert.equal(inline.state.units[2].resources.accumulatedEnergy,13);assert.equal(inline.state.units[2].resources.banger,15);
  assert.equal(inline.instantGroups[0].complete,true);assert.deepEqual(inline.replay.hits.map(h=>h.attackerId),['e','e','e','a']);
  assert.equal(inline.replay.hits[1].packet.isFollowUp,true);assert.equal(inline.replay.hits[2].packet.pointsOverride,5);
+ const traced={...ranked,profiles:{...ranked.profiles,e:{...ranked.profiles.e,majorTraceParams:{'1505102':[.12,3]},settings:{...ranked.profiles.e.settings,foxVulnerability:true}}}};
+ const turn={kind:'turn',event:'turn_end',unitId:'boss'};
+ const runFox=(turns)=>replayResourceEffects(threshold,[inlineStep,...Array(turns).fill(turn)],talents,[],options,undefined,traced);
+ const active=runFox(2);
+ assert.deepEqual(active.warnings,[]);
+ assert.equal(active.replay.hits[1].packet.vulnerabilityBonus,undefined);
+ assert.equal(active.replay.hits[2].effects.length,0);
+ assert.equal(active.replay.hits[3].effects[0].value,12);
+ assert.equal(active.replay.active[0].remaining,1);assert.equal(runFox(3).replay.active.length,0);
  const duplicate=replayResourceEffects({...inline.state,punchline:50},[inlineStep],talents,[],options,undefined,ranked);assert.equal(duplicate.timeline.length,0);assert.equal(duplicate.complete,false);
  const unsupported=replayResourceEffects(threshold,[{...step,inlineFox:true}],talents,[],options,undefined,ranked);
  assert.equal(unsupported.instants.length,0);assert.equal(unsupported.executed.length,0);assert.equal(unsupported.timeline.length,0);assert.equal(unsupported.state.punchline,50);
@@ -1477,4 +1486,58 @@ test('Elation conversion thresholds and caps for Sparxie and Yao Guang',async()=
   const id=stat==='ATK'?'1501':'1502';
   for(const [value,expected] of cases)assert.equal(majorTraceStatEffects(id,{[id+'101']:params},[{stat,value}])[0]?.value??0,expected);
  }
+});
+
+test('Panoptic Vision converts total combat Elation once and stacks with existing healing',async()=>{
+ const {majorTraceStatEffects}=await import(url('hsrEffects'));
+ const trace={'1503101':[2400,.32,100,.03,3600,.2]};
+ const convert=(value,params=trace)=>majorTraceStatEffects('1503',params,[{stat:'DEF',value},{stat:'Elation',value:50}]);
+ assert.deepEqual(convert(3000,{}),[]);
+ for(const [def,boost] of [[2399,10],[2400,16.4],[3000,20],[6000,38],[7000,38]]){
+  assert.equal(convert(def).find(x=>x.stat==='Outgoing Healing Boost').value,boost);
+ }
+ const settings={...DEFAULT_MECHANIC_SETTINGS,enableAbility:true};
+ const sequence=buildMechanicSequence({mechanicId:'pearlSkill',characterId:'1503',skills:{'150302':{params:[[15,.12,240]]}},traceLevels:{'150302':1},settings});
+ const result=evaluateMechanicSequence({sequence,stats:[{stat:'DEF',value:3000},{stat:'Outgoing Healing Boost',value:10+convert(3000)[1].value}],enemy:scenario,settings});
+ assert.deepEqual(result.supportResults.map(r=>r.value),[780,1560]);
+});
+
+test('Deep Learning uses the designated profile for Ice damage only and enforces Path',()=>{
+ const settings={...DEFAULT_MECHANIC_SETTINGS,enableAbility:true,archetypeUnitId:'ally',certifiedBanger:true,certifiedBangerPoints:20,archetypeElation:900};
+ const ally={id:'ally',name:'Eva',characterId:'1505',path:'Elation',element:'Physical',level:80,stats:[{stat:'Elation',value:200},{stat:'CRIT Rate',value:50},{stat:'CRIT DMG',value:100}],damageEffects:[],settings:{...settings,merrymakeBonus:0}};
+ const input={mechanicId:'pearlNight',characterId:'1503',skills:{'150308':{params:[[1,.08,1,160,.2]]},'150310':{params:[[1,.08,1,160]]},'150303':{params:[[3,.6,20]]}},traceLevels:{'150308':1,'150310':1,'150303':1},settings,teammateProfiles:{ally}};
+ const sequence=buildMechanicSequence(input);
+ assert.deepEqual(sequence.events.map(e=>[e.attackerUnitId,e.element,e.coefficient]),[[undefined,'Ice',100],[undefined,'Ice',20],['ally','Ice',60]]);
+ assert.equal(sequence.events[2].source.abilityId,'150303');
+ const enemy={...scenario,attackerLevel:80,enemyLevel:80,enemyRes:0,defReduction:0,defIgnore:0,resPen:0,vulnerability:0,broken:false};
+ const result=evaluateMechanicSequence({sequence,stats:[{stat:'DEF',value:3000},{stat:'Elation',value:0},{stat:'CRIT Rate',value:0},{stat:'CRIT DMG',value:50}],enemy,settings,attackerProfiles:{ally}});
+ assert.ok(Math.abs(result.rows.at(-1).average-7535.107*.6*3*(1+100/260)*.5*.9*1.5)<.011);
+ assert.deepEqual(result.supportResults.map(r=>r.value),[400,800]);
+ for(const change of [{mechanicId:'pearlWave'},{teammateProfiles:{}},{teammateProfiles:{ally:{...ally,characterId:'1503'}}}]){
+  assert.equal(buildMechanicSequence({...input,...change}).events.length,0);
+ }
+ assert.equal(buildMechanicSequence({...input,mechanicId:'pearlWave',teammateProfiles:{ally:{...ally,path:'Hunt'}}}).events.length,2);
+});
+
+test('Evanescia pays for Skill once and queued Fox refreshes each enemy after its hits',async()=>{
+ const resources=url('elationResources'),builder=url('resourceActionBuilder',{mechanicSequences:url('mechanicSequences')});
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence'),resourceActionBuilder:builder}));
+ const {createRankedResourceDispatcher}=await import(builder);
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
+ const initial={punchline:0,skillPoints:{balance:1,cap:5,transactions:{},thrill:{}},units:[{id:'e',characterId:'1505',resources:{...EMPTY_RESOURCES},control:{...EMPTY_CONTROL_STATE},bangerGrants:[]}]};
+ const talents={e:{characterId:'1505',params:skills['150504'].params[9]}};
+ const ranked={profiles:{e:{id:'e',characterId:'1505',path:'Elation',traceLevels:{'150502':1,'150504':10},majorTraceParams:{'1505102':[.12,3]},settings:{...DEFAULT_MECHANIC_SETTINGS,adjacentTargets:0,foxVulnerability:true}}},skills:{...skills,'150502':{params:[[1,3,1.5,10]]}}};
+ const options=createRankedResourceDispatcher({...ranked,queueMode:'explicit',dispatchProfiles:{e:{characterId:'1505',enemyId:'boss',maxEnergy:240,bangerDuration:2}}});
+ const run=(state,steps)=>replayResourceEffects(state,steps,talents,[],options,undefined,ranked);
+ const action={kind:'rankedAction',actionId:'skill',mechanicId:'evanesciaSkill',unitId:'e',enemyId:'boss'};
+ const paid=run(initial,[action,{kind:'attackCompleted',actionId:'skill'}]);
+ assert.deepEqual(paid.warnings,[]);assert.equal(paid.state.punchline,10);assert.equal(paid.state.skillPoints.balance,0);
+ const denied=run(paid.state,[{...action,actionId:'next'}]);assert.ok(denied.warnings.length);assert.equal(denied.state.punchline,10);
+ const gain={kind:'resource',event:{kind:'evanesciaEnergyGain',unitId:'e',amount:300,maxEnergy:240,duration:2}};
+ const queued=run(initial,[gain]);
+ assert.equal(queued.pendingActions.length,1);assert.equal(queued.state.units[0].resources.accumulatedEnergy,0);assert.equal(queued.state.units[0].resources.banger,100);
+ const fox=run(queued.state,[{kind:'dispatchSecondary',expectedId:queued.pendingActions[0].id,enemyIds:['boss','add']}]);
+ assert.deepEqual(fox.warnings,[]);assert.equal(fox.replay.active.length,2);
+ assert.equal(fox.replay.hits.length,4);assert.ok(fox.replay.hits.every(h=>!h.effects.length&&h.packet.vulnerabilityBonus===undefined));
+ assert.equal(fox.state.units[0].resources.accumulatedEnergy,10);
 });

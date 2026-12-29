@@ -288,7 +288,7 @@ export function resolveAscendedRank(members:readonly {characterId:string;eidolon
 export type MechanicSettings={
   ascendedPath?:boolean;ascendedUltimateReady?:boolean;partyTrick?:number;bliss?:number;highestPartyTrick?:number;pearlExtraBanger?:number;pearlExtraPunchline?:number;tbTotalDamage?:number;
   allyUnitId?:string;allySkillVariant?:'regular'|'enhanced';allyHasElation?:boolean;allySkillCoefficient?:number;allySkillHits?:number;allySkillLevel?:number;
-  incomingDamage?:number;lowHp?:boolean;lootSword?:boolean;godmode?:boolean;archetypeElation?:number;
+  incomingDamage?:number;lowHp?:boolean;lootSword?:boolean;godmode?:boolean;archetypeElation?:number;archetypeUnitId?:string;
   farming?:number;allyElement?:MechanicEvent['element'];allyElation?:number;allyCritRate?:number;allyCritDamage?:number;hiddenMMR?:number;foxVulnerability?:boolean;
   certifiedBanger:boolean;
   certifiedBangerPoints:number;
@@ -344,6 +344,7 @@ export function sanitizeMechanicSettings(value:unknown):MechanicSettings{
   result.ascendedPath=v.ascendedPath===true;result.ascendedUltimateReady=v.ascendedUltimateReady===true;
   for(const k of ['partyTrick','bliss','highestPartyTrick','pearlExtraBanger','pearlExtraPunchline','tbTotalDamage'] as const)if(typeof v[k]==='number'&&valid(v[k] as number))result[k]=clamp(v[k] as number,0,k==='tbTotalDamage'?1e12:100000);
   result.foxVulnerability=v.foxVulnerability===true;
+  if(typeof v.archetypeUnitId==='string'&&v.archetypeUnitId.length<=128)result.archetypeUnitId=v.archetypeUnitId;
   if(typeof v.allyUnitId==='string'&&v.allyUnitId.length<=128)result.allyUnitId=v.allyUnitId;
   result.allySkillVariant=v.allySkillVariant==='enhanced'?'enhanced':'regular';
   result.allyHasElation=v.allyHasElation===true;
@@ -441,7 +442,19 @@ export function buildMechanicSequence(input:{
     if(template.characterId==='1503'&&['pearlWave','pearlNight'].includes(template.id)){
       if([p[1],p[3]].every(valid))out.support={kind:'healing',coefficient:p[1]*100,flat:p[3],repeat:2};
       const ult=lookupSkillLevel(input.traceLevels,'150303',input.skills);
-      if(settings.archetypeElation!==undefined&&settings.allyCritRate!==undefined&&settings.allyCritDamage!==undefined&&ult)
+      if(settings.archetypeUnitId){
+        const ally=input.teammateProfiles?.[settings.archetypeUnitId];
+        if(!ally||ally.id!==settings.archetypeUnitId||ally.characterId==='1503'||!ally.path||!ult||
+          (ally.path.toLowerCase()==='elation')!==(template.id==='pearlNight')){
+          out.events=[];delete out.support;
+          out.notes.push('Deep Learning requires a recorded Ultimate and another linked ally. Select Starry Night for Elation or Great Wave for other Paths.');
+          return finish();
+        }
+        add('Archetype · '+ally.name+' inherited Ice Elation','elation',ult.params[1],'Ice','none',1,{
+          usingBanger:true,attackerUnitId:ally.id,pointsOverride:settings.certifiedBangerPoints,
+          source:{characterId:'1503',formId:'1503',abilityId:'150303',actionId:template.id,level:ult.level}});
+        out.notes.push('Uses the linked Archetype’s combat profile with Pearl’s entered Banger points. Deep Learning charges are manual.');
+      }else if(settings.archetypeElation!==undefined&&settings.allyCritRate!==undefined&&settings.allyCritDamage!==undefined&&ult)
         add('Archetype · inherited Ice Elation','elation',ult.params[1],'Ice','none',1,{usingBanger:true,elationOverride:settings.archetypeElation,critRateOverride:settings.allyCritRate,critDamageOverride:settings.allyCritDamage});
       else out.notes.push('Supply Archetype Elation and CRIT stats and record Ultimate level to preview inherited damage. Only select this variant for active Deep Learning; charge consumption and other inherited modifiers are excluded.');
     }

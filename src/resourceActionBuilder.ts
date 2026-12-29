@@ -30,7 +30,7 @@ export function buildResourceAction(input:{state:TeamResourceState;unitId:string
  }
  const elationIds=context?.elationUnitIds;
  const waveEligible=!!state.ascended&&context?.completeRoster===true&&context.waveflairTraceUnits?.includes(unitId)&&elationIds?.length===2&&elationIds.includes(unitId)&&elationIds.includes(context.ahaUnitId);
- const effective={...settings,enableAbility:true,...(input.instantPoints!==undefined?{punchline:input.instantPoints,instantDamage:0,enemyCount:input.instantEnemyCount??1}:{}),...(input.maxEnergy!==undefined?{maxEnergy:input.maxEnergy}:{}),
+ const effective={...settings,foxVulnerability:false,enableAbility:true,...(input.instantPoints!==undefined?{punchline:input.instantPoints,instantDamage:0,enemyCount:input.instantEnemyCount??1}:{}),...(input.maxEnergy!==undefined?{maxEnergy:input.maxEnergy}:{}),
   ...(request?.energyAccumulated!==undefined?{energyAccumulated:request.energyAccumulated}:{}),
   ...(request?.fervor!==undefined?{fervor:request.fervor}:{}),
   ...(request?{certifiedBanger:request.certifiedBangerPoints>0,certifiedBangerPoints:request.certifiedBangerPoints}:{}),

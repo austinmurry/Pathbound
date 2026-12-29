@@ -31,3 +31,7 @@ See the [benchmark and references](phase-6d-elation.md). EL-R09 partially verifi
 ## 6D.1E batch 2 evidence
 
 Shared replay now handles Sparxie Ultimate rewards and Yao Guang Basic Punchline, trace refund and explicit finite Banger extension. Keep EL-R03 and EL-R09 open for automatic acquisition, extra Instant order, dynamic CRIT updates and fractional conversion evidence. Check Yao Guang’s own Zone and Ultimate controls in the browser. Next audit Pearl and Evanescia at E0.
+
+## 6D.1E batch 3 evidence
+
+Pearl healing and linked Archetype previews, paid Evanescia Skill rewards and Fox debuff lifetimes have local coverage. Keep EL-R03 and EL-R09 open for same-hit timing, inherited resource sampling, automatic charges and teammate Banger transfers. Check both enhanced Basic variants in Build Studio. Silver Wolf LV.999 and Waveflair are next.

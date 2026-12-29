@@ -82,7 +82,12 @@ export function majorTraceStatEffects(characterId:string,params:Readonly<Record<
  const threshold=(id:string,stat:string)=>{const p=params[id],v=value(stat);if(p&&p.length>=5&&p[2]>0&&v!==undefined&&v>=p[0])add(id,'Elation',(p[1]+Math.min(p[4],v-p[0])/p[2]*p[3])*100);};
  const excess=(id:string,stat:string)=>{const p=params[id],v=value(stat);if(p&&p.length>=4&&p[1]>0&&v!==undefined&&v>p[0])add(id,'Elation',Math.min(p[3],(v-p[0])/p[1]*p[2])*100);};
  if(characterId==='1501')excess('1501101','ATK');
- if(characterId==='1503')threshold('1503101','DEF');
+ if(characterId==='1503'){
+  threshold('1503101','DEF');
+  const rate=params['1503101']?.[5];
+  const elation=(value('Elation')??0)+(out.find(e=>e.stat==='Elation')?.value??0);
+  if(Number.isFinite(rate)&&rate>=0&&elation>0)add('1503101','Outgoing Healing Boost',elation*rate);
+ }
  if(characterId==='1506')threshold('1506101','SPD');
  if(characterId==='1513'){threshold('1513101','SPD');if(params['1513103'])add('1513103','CRIT DMG',params['1513103'][0]*100);}
  if(['8009','8010'].includes(characterId)){excess(characterId+'101','ATK');if(params[characterId+'102'])add(characterId+'102','CRIT Rate',params[characterId+'102'][0]*100);}

@@ -1,10 +1,14 @@
 # PATHBOUND current state
 
-## 6D.1E batch 2 submitted for CI
+## 6D.1E batch 3 submitted for CI
+
+Batch 2 passed at `c803bdb` in [run 52590250426](https://github.com/austinmurry/Pathbound/actions/runs/52590250426). The [batch 3 audit](../phase-6d-elation.md) adds Pearl’s healing conversion and linked Archetype preview, Evanescia’s Skill Punchline and Master Fox Vulnerability in replay. Local tests 183/183 and production build passed. No database changes.
+
+Stay on **GPT-6.3 Astra Medium** for batch 4 to check Silver Wolf LV.999 and Waveflair across SP spending, Loot, Fervor and wave transitions. The family exit gate remains open.
+
+## 6D.1E batch 2 accepted
 
 Batch 1 passed at `0145534` in [run 52589090191](https://github.com/austinmurry/Pathbound/actions/runs/52589090191). The [E0 audit](../phase-6d-elation.md) now covers Sparxie Ultimate rewards, Yao Guang Basic Punchline, Elation Skill refund, finite Banger duration and her own Build Studio buff controls. Local tests 180/180 and production build passed. No schema changes.
-
-Stay on **GPT-6.3 Astra Medium** for batch 3. Pearl and Evanescia need cross-checks of healing, inherited stats, Energy and Master Fox timing. The family exit gate remains open.
 
 ## 6D.1E batch 1 accepted
 

@@ -121,6 +121,15 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
   const level=Number(levels?.[ability]);
   return Number.isInteger(level)&&level>=1?ranked?.skills[ability]?.params?.[level-1]:undefined;
  };
+ // Apply after all Fox packets. A previous application can benefit the next
+ // attack, but the isolated preview checkbox must not duplicate the live effect.
+ const foxEffects=(id:string,targets:readonly string[]):ReplayStep[]|null=>{
+  const trace=ranked?.profiles[id]?.majorTraceParams?.['1505102'];
+  if(!trace)return [];
+  if(!Number.isFinite(trace[0])||trace[0]<0||!Number.isInteger(trace[1])||trace[1]<1||trace[1]>100)return null;
+  const definition:EffectDefinition={id:'1505102:fox',label:'Weigh All Truths',source:{kind:'character',id:'1505',characterId:'1505',abilityId:'1505102'},trigger:'status_applied',recipient:'enemy',channel:{kind:'damage',stat:'vulnerability'},formula:{kind:'constant',value:trace[0]*100},validation:'verified',stacking:{max:1,mode:'replace',refresh:'reset'},lifetime:{kind:'turns',count:trace[1],clock:'recipient',boundary:'turn_end'},sampling:'snapshot',order:0};
+  return [...new Set(targets)].map(targetUnitId=>({kind:'activate',definition,input:{sourceUnitId:id,sourceCharacterId:'1505',targetUnitId,targetSide:'enemy',event:'status_applied'}}));
+ };
  // Only conventional attack basics/skills and explicitly documented exceptions.
  // No generic suffix inference: support, special or triggered actions remain unbound.
  const basicActions=new Set(['sparxieBasic','pearlBasic','sw999Basic','waveflairBasic','tb8009Basic','tb8010Basic','evanesciaBasic','yaoBasic','ahaBasic']);
@@ -208,8 +217,11 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
     for(const event of events){const result=advanceTeamResources(after,event,talents,ascended);staged.push({event,result});if(result.warnings.length)break;after=result.state;}
     if(staged.some(x=>x.result.warnings.length)){warnings.push('Secondary action rolled back: '+action.mechanicId,...staged.flatMap(x=>x.result.warnings));break;}
    }
+   const effects=expected==='1505'?foxEffects(unit.id,allocated.map(a=>a.enemyId)):[];
+   if(!effects){warnings.push('Invalid Master Fox Vulnerability trace.');break;}
    if(persistent){pending.shift();queue.executedIds.push(entry.id);}
    for(const {packet,enemyId} of allocated)timeline.push({kind:'hit',packet:{...packet,attackerUnitId:unit.id,...(packet.kind==='elation'?{pointsOverride:expected==='1513'?action.fixedPunchline:packet.usingBanger?action.certifiedBangerPoints:packet.pointsOverride??state.punchline}:{})},attackerId:unit.id,enemyId});
+   timeline.push(...effects);
    if(persistent&&expected==='1513')state={...state,units:state.units.map(u=>u.id===unit.id?{...u,control:{...u.control,waveflairEnhancedReady:true}}:u)};
    executed.push(entry);
    if(persistent){for(const item of staged){const before=state;state=item.result.state;publish(item.result,index,before,item.event);}}
@@ -473,6 +485,9 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
        // Do not silently omit attack-linked effects that are not yet schedulable in this scope.
        if(stagedPearl.some(c=>c.recipientId===id)||staged.units.some(x=>x.characterId==='1502'&&x.resources.banger>0)){failed=true;warnings.push('Inline Fox requires unresolved Pearl or Great Boon triggers; Instant rolled back.');break;}
        for(const packet of fox.events)for(const targetId of targetIds!)emit(packet,targetId,packet.count);
+       const effects=foxEffects(id,targetIds!);
+       if(!effects){failed=true;warnings.push('Invalid Master Fox Vulnerability trace.');break;}
+       hits.push(...effects);
        const energy=advanceTeamResources(staged,{kind:'evanesciaEnergyGain',unitId:id,amount:talent[3],maxEnergy:config.maxEnergy,duration:config.bangerDuration},talents,ascended);
        const attack=advanceTeamResources(energy.state,{kind:'attack',unitId:id},talents,ascended);
        if(energy.warnings.length||attack.warnings.length||energy.actions.length||attack.actions.length||energy.buffs.length||attack.buffs.length){failed=true;warnings.push('Inline Fox generated unresolved chained effects; Instant rolled back.',...energy.warnings,...attack.warnings);break;}
@@ -547,9 +562,9 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
    // Stage all linked gains before publishing the attack. A missing rank,
    // ambiguous roster or failed grant must also undo the SP transaction.
    const rewards:ReturnType<typeof advanceTeamResources>[]=[];
-   if(payment&&(step.mechanicId==='sparxieUltimate'||step.mechanicId==='yaoBasic')){
+   if(payment&&(step.mechanicId==='sparxieUltimate'||step.mechanicId==='yaoBasic'||step.mechanicId==='evanesciaSkill')){
     const sparxie=step.mechanicId==='sparxieUltimate';
-    const base=sparxie?rankedParams(step.unitId,'150103')?.[0]:rankedParams(step.unitId,'150202')?.[2];
+    const base=sparxie?rankedParams(step.unitId,'150103')?.[0]:step.mechanicId==='yaoBasic'?rankedParams(step.unitId,'150202')?.[2]:rankedParams(step.unitId,'150502')?.[3];
     if(base===undefined||!Number.isInteger(base)||base<0){warnings.push('Recorded Punchline coefficient unavailable: '+step.mechanicId);continue;}
     let amount=base,thrill=0;
     const persona=sparxie?ranked?.profiles[step.unitId]?.majorTraceParams?.['1501102']:undefined;
@@ -585,7 +600,7 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
     const actor=packet.attackerUnitId??step.unitId;
     timeline.push({kind:'hit',packet:{...packet,attackerUnitId:actor},attackerId:actor,enemyId:step.enemyId});
    }
-   if(step.mechanicId==='yaoBasic')publishRewards();
+   if(step.mechanicId!=='sparxieUltimate')publishRewards();
    continue;
   }
   if(step.kind==='loot'){
