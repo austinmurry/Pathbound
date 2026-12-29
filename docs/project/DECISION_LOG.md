@@ -23,3 +23,5 @@ Record new approvals with date, rationale, scope and superseded decision IDs. Di
 
 
 D15 — Owner approved 6D.1D.6A–F focused sequence (global SP, Godmode, Loot damage, secondary scheduling, unified combat, resource audit). Keep 6D.1E independent accuracy gate.
+
+D16 — Owner-approved 2026-12-29 model-selection and handoff policy: GPT-6.2 default for routine work; GPT-6.3 Astra recommended for especially complex mechanics/architecture and major integration or independent accuracy audits; exact usage cost varies and is not asserted. Each batch progress report and handoff names the next recommended model, brief rationale and any advisable manual switch; include the recommendation in CURRENT_STATE and MASTER_ROADMAP. Owner controls model selection and may override. See [agent instructions](../../AGENTS.md). No change to CI, evidence or acceptance gates.

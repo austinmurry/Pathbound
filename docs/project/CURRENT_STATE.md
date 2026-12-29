@@ -8,7 +8,16 @@ Recorded 2026-12-09 from repository and owner-confirmed checkpoint.
 - Phase 6C architecture accepted; Phase 6D active, Elation 6D.1D.5E first batch complete.
 - No database migration required for latest implementation.
 
-## Next implementation batch
+## Current handoff priority — model and next batch (2026-12-29)
+
+- 6D.1D.6E fifth batch implementation `ac0203d` independently passed [GitHub Actions run 48832039567](https://github.com/austinmurry/Pathbound/actions/runs/48832039567). This is the latest validated implementation as of this update; earlier snapshots below are historical.
+- **Next: 6D.1D.6E sixth/final full-team integration audit — GPT-6.3 Astra recommended** because it must review cross-mechanic consistency, transaction/receipt boundaries and remaining unsupported behavior. Use GPT-6.2 for isolated corrective patches or straightforward test additions when appropriate. Await owner authorization to begin.
+- **6D.1D.6F final shared-resource integration audit — GPT-6.3 Astra recommended.**
+- **6D.1E independent Elation accuracy audit — GPT-6.3 Astra recommended.** Preserve the evidence/coverage exit gate before proceeding to 6D.2; passing CI alone is not gameplay parity.
+- Return to GPT-6.2 for routine subsequent implementation, escalating only as complexity warrants.
+- Model selection is owner-controlled; see [agent instructions](../../AGENTS.md) and decision D16. Each progress report and handoff must identify the recommended next model, reason and whether a manual switch is advisable. This documentation-only change does not implement the next batch or close outstanding mechanics.
+
+## Historical next implementation batch (baseline)
 Continue 6D.1D.5E: inspect resourceReplay.ts, resourceActionBuilder.ts, elationResources.ts and tests/reference-validation.test.mjs. Add mixed participant regression fixtures, verify owned identities/order and Aha last, enhanced Waveflair/Fervor and Godmode SW, non-damage participants, staged resource/effect consistency. Do not declare unsupported actions working. Then 6D.1D.5F actual damage tally and True DMG. See [technical log](../phase-6d-elation.md) and [open items](OPEN_ITEMS.md).
 
 ## Handoff procedure
