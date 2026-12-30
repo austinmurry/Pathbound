@@ -128,6 +128,7 @@ export type ResourceTalent={characterId:string;params:readonly number[]};
 export type TeamResourceEvent=
  |{kind:'skillPointChange';unitId:string;eventId:string;spend:number;gain:number;useThrill?:boolean}
  |{kind:'sparxieThrillGrant';unitId:string;eventId:string;amount:number}
+ |{kind:'waveflairActionGain';unitId:string;amount:number;fervor:number}
  |{kind:'punchlineGain';unitId:string;amount:number}
  |{kind:'punchlineSpend';amount:number}
  |{kind:'fixedPunchlineAction';points:number}
@@ -138,6 +139,7 @@ export type TeamResourceEvent=
  |{kind:'turnEnded';unitId:string}
  |{kind:'attack';unitId:string}
  |{kind:'ahaActionCompleted';unitId:string}
+ |{kind:'silverWolfTraceMMR';unitId:string;amount:number}
  |{kind:'silverWolfElationMMR';unitId:string;amount:number}
  |{kind:'silverWolfGodmodeEnter'|'silverWolfBasicComplete';unitId:string;actionId:string}
  |{kind:'silverWolfBasicStart';unitId:string;actionId:string;freeCount?:number;progress?:SilverWolfBasicProgress}
@@ -243,6 +245,13 @@ export function advanceTeamResources(input:TeamResourceState,event:TeamResourceE
    if(!sp||u.characterId!=='1501'||!e.eventId.trim()||Object.prototype.hasOwnProperty.call(sp.transactions,e.eventId)||!integer(e.amount)||!integer((sp.thrill[u.id]??0)+e.amount))return warn('Invalid or duplicate Thrill grant.');
    sp.thrill[u.id]=(sp.thrill[u.id]??0)+e.amount;
    sp.transactions={...sp.transactions,[e.eventId]:{unitId:u.id,spent:0,thrillSpent:0,gained:0}};
+   break;
+  }
+  case 'waveflairActionGain':{
+   const u=unit!,p=params(u);
+   if(u.characterId!=='1513'||!p||![p[0],p[3],p[4],event.amount,event.fervor].every(valid)||p[0]<=0||p[3]<p[0]||state.punchline+event.amount>100000)return warn('Invalid Waveflair action rewards or Talent.');
+   gain(u,event.amount);
+   update(u,{kind:'waveflairAttack',unitId:u.id,amount:event.fervor,cap:p[3],threshold:p[0],fixedPunchline:p[4]});
    break;
   }
   case 'punchlineGain':gain(unit!,event.amount);break;
@@ -399,9 +408,10 @@ export function advanceTeamResources(input:TeamResourceState,event:TeamResourceE
    }
    break;
   }
+  case 'silverWolfTraceMMR':
   case 'silverWolfElationMMR':{
    const u=unit!,p=params(u);
-   if(u.characterId!=='1506'||u.control.godmode||!p||![p[0],p[1],event.amount].every(valid)||p[0]<=0)return warn('Regular Silver Wolf Elation Skill unavailable.');
+   if(u.characterId!=='1506'||(event.kind==='silverWolfElationMMR'&&u.control.godmode)||!p||![p[0],p[1],event.amount].every(valid)||p[0]<=0)return warn('Regular Silver Wolf Elation Skill unavailable.');
    const overflow=state.ascended?ap('1506')?.[0]:p[1];
    if(overflow===undefined||!valid(overflow))return warn('Silver Wolf MMR overflow cap unavailable.');
    update(u,{kind:'silverWolfPunchline',unitId:u.id,amount:event.amount,cap:p[0]+overflow,threshold:p[0]});break;

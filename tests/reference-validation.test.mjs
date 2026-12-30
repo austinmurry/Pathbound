@@ -799,6 +799,14 @@ test('Instant mixed participants: regular SW MMR, Woe before hits, enhanced Wave
  const enhanced=replayResourceEffects(god,[{...step,participants:['s']}],talents,[],undefined,undefined,ranked);
  assert.equal(enhanced.complete,true,enhanced.warnings.join('; '));assert.deepEqual(enhanced.lootResetPending,['s']);assert.equal(enhanced.replay.hits.filter(h=>h.attackerId==='s').length,6);
  assert.equal(enhanced.state.units[1].resources.mmr,50);
+ ranked.profiles.s.majorTraceParams={'1506102':[20,40,20,20]};
+ for(const [consumed,bonus] of [[19,0],[20,20],[39,20],[40,40]]){
+  for(const state of [initial,god]){
+   const result=replayResourceEffects(state,[{...step,consumed,participants:['s']}],talents,[],undefined,undefined,ranked);
+   assert.equal(result.complete,true,result.warnings.join(', '));
+   assert.equal(result.state.units[1].resources.mmr,50+bonus+(state===initial?15:0));
+  }
+ }
 });
 
 test('Instant Pearl charges are delayed, per recipient, once per explicit attack and atomic',async()=>{
@@ -964,9 +972,24 @@ test('Ranked SP actions and Farming share atomic payment, reward and trigger pro
  const skill={kind:'rankedAction',unitId:'w',mechanicId:'waveflairSkill',enemyId:'boss',actionId:'skill'};
  const basic={kind:'rankedAction',unitId:'p',mechanicId:'sparxieBasic',enemyId:'boss',actionId:'basic'};
  const farming={kind:'sparxieFarming',unitId:'p',actionId:'gift',gift:'straightFire',cost:1};
- const args=[{},[],undefined,undefined,ranked];
+ const args=[{w:{characterId:'1513',params:[10,.4,.72,30,20,1,1]}},[],undefined,undefined,ranked];
  const r=replayResourceEffects(initial,[skill,basic,farming],...args);
- assert.equal(r.complete,true,r.warnings.join('; '));assert.equal(r.state.skillPoints.balance,3);assert.equal(r.state.skillPoints.thrill.p,0);assert.equal(r.state.punchline,2);
+ assert.equal(r.complete,true,r.warnings.join('; '));assert.equal(r.state.skillPoints.balance,3);assert.equal(r.state.skillPoints.thrill.p,0);assert.equal(r.state.punchline,6);
+ assert.equal(r.state.units[1].resources.fervor,4);
+ const ult={...skill,mechanicId:'waveflairUltimate',actionId:'ult'};
+ ranked.profiles.w.traceLevels['151303']=1;ranked.skills['151303']={params:[[4,8,6,.3,4]]};
+ const crossing=replayResourceEffects(initial,[skill,ult],...args);
+ assert.equal(crossing.state.punchline,10);assert.equal(crossing.state.units[1].resources.fervor,12);
+ assert.equal(crossing.state.skillPoints.balance,0);assert.equal(crossing.pendingActions.length,1);
+ assert.equal(crossing.pendingActions[0].action.fixedPunchline,20);
+ assert.equal(crossing.replay.active[0].snapshot,30);assert.equal(crossing.replay.active[0].remaining,4);
+ assert.equal(crossing.replay.hits.at(-1).effects.length,0);
+ const end=unitId=>({kind:'resource',event:{kind:'turnEnded',unitId}});
+ const turns=[ult,end('p'),end('w'),end('w'),end('w')];
+ assert.equal(replayResourceEffects(initial,turns,...args).replay.active[0].remaining,1);
+ assert.equal(replayResourceEffects(initial,[...turns,end('w')],...args).replay.active.length,0);
+ const bad=replayResourceEffects(initial,[skill],{},[],undefined,undefined,ranked);
+ assert.equal(bad.state.skillPoints.balance,1);assert.equal(bad.state.punchline,0);assert.equal(bad.timeline.length,0);
  assert.deepEqual(r.actionSpRecords.map(x=>[x.actionId,x.effectiveSpent,x.gained,x.attack]),[['skill',1,0,true],['basic',0,1,true],['gift',1,2,false]]);
  const blocked=replayResourceEffects(initial,[skill,{...skill,actionId:'skill2'}],...args);
  assert.equal(blocked.complete,false);assert.equal(blocked.timeline.filter(x=>x.kind==='hit').length,1);assert.equal(blocked.state.skillPoints.balance,0);
@@ -1012,6 +1035,12 @@ test('Ranked Silver Wolf Godmode entry and explicit Enhanced Basic completion pr
  const basic=id=>({kind:'rankedAction',unitId:'s',mechanicId:'sw999EnhancedBasic',enemyId:'boss',actionId:id});
  const finish=id=>({kind:'silverWolfBasicComplete',unitId:'s',actionId:id});
  const run=(state,steps)=>replayResourceEffects(state,steps,{s:{characterId:'1506',params:talent}},[],undefined,undefined,ranked);
+ ranked.profiles.s.majorTraceParams={'1506103':[20]};
+ const traced=run(initial,[enter,enter]);assert.equal(traced.state.units[0].resources.mmr,80);
+ ranked.profiles.s.traceLevels['150602']=1;ranked.skills['150602']={params:[[1.6,5]]};
+ const skill={kind:'rankedAction',unitId:'s',mechanicId:'sw999Skill',actionId:'paid',enemyId:'boss'};
+ const paid=run(initial,[skill,skill]);assert.equal(paid.state.skillPoints.balance,1);assert.equal(paid.state.punchline,5);assert.equal(paid.state.units[0].resources.mmr,65);
+ ranked.profiles.s.majorTraceParams={};
  const first=run(initial,[enter,basic('b1')]);
  assert.equal(first.complete,false);assert.equal(first.state.units[0].control.godmode,true);assert.equal(first.state.units[0].resources.mmr,60);assert.equal(first.state.skillPoints.balance,2);assert.equal(first.state.skillPoints.lootChance.s,1);
  assert.equal(first.godmodeTransitions[0].actionAdvance,100);
@@ -1141,7 +1170,7 @@ test('Explicit ranked attack completion queues Great Boon, Pearl and expenditure
  const profile=(id,characterId,element,traceLevels)=>({id,name:id,characterId,path:'Elation',element,level:80,stats:[{stat:'Elation',value:100}],baseStats:[],majorTraceParams:{},damageEffects:[],traceLevels,settings:DEFAULT_MECHANIC_SETTINGS});
  const ranked={profiles:{s:profile('s','1506','Imaginary',{'150603':1,'150604':1}),y:profile('y','1502','Physical',{'150204':1}),w:profile('w','1513','Quantum',{'151302':1})},skills:{'150603':{params:[[60,0,.45,.2,.2,3,2]]},'150604':{params:[[60,240,.2,.002,3,.004]]},'150204':{params:[[.1]]},'151302':{params:[[1.2,4,4]]}}};
  const options={queueMode:'explicit',profiles:{},buildAction:()=>[]};
- const run=(state,steps)=>replayResourceEffects(state,steps,{s:{characterId:'1506',params:[60,240,.2,.002,3,.004]}},[],options,undefined,ranked);
+ const run=(state,steps)=>replayResourceEffects(state,steps,{s:{characterId:'1506',params:[60,240,.2,.002,3,.004]},w:{characterId:'1513',params:[10,.4,.72,30,20,1,1]}},[],options,undefined,ranked);
  const start=run(initial,[{kind:'rankedAction',unitId:'w',mechanicId:'waveflairSkill',enemyId:'boss',actionId:'skill'}]);
  assert.equal(start.state.skillPoints.balance,1);assert.equal(start.pendingActions.length,1);assert.equal(start.pendingActions[0].action.mechanicId,'sw999PaidLoot');
  const done=run(start.state,[{kind:'attackCompleted',actionId:'skill'}]);
@@ -1161,7 +1190,7 @@ test('Explicit ranked attack completion queues Great Boon, Pearl and expenditure
  const loot={kind:'loot',unitId:'s',spEventId:'skill',secondaryId:done.pendingActions[0].id,attemptId:'loot',params:[],enemyCount:1,skillPointCap:5,startingSkillPoints:1,startingChance:1,attempt:{roll:0,reward:'egg'},damage:{enemyIds:['boss']}};
  const resolved=run(done.state,[loot,{kind:'dispatchSecondary'},{kind:'dispatchSecondary'},{kind:'dispatchSecondary'}]);
  assert.equal(resolved.complete,true,resolved.warnings.join('; '));assert.equal(resolved.state.skillPoints.balance,3);assert.equal(resolved.lootGroups.length,1);assert.equal(resolved.replay.hits.length,4);
- assert.deepEqual(resolved.replay.hits.slice(1).map(h=>h.packet.pointsOverride),[10,15,15]);assert.equal(resolved.state.secondaryQueue.executedIds.length,4);
+ assert.deepEqual(resolved.replay.hits.slice(1).map(h=>h.packet.pointsOverride),[14,15,15]);assert.equal(resolved.state.secondaryQueue.executedIds.length,4);
  const retry=run(resolved.state,[loot]);assert.equal(retry.lootGroups.length,0);assert.equal(retry.state.skillPoints.balance,3);
  const raw={kind:'resource',originId:'origin-1',event:{kind:'skillPointChange',unitId:'w',eventId:'raw',spend:1,gain:0}};
  const rawResult=run(resolved.state,[raw]);assert.equal(rawResult.pendingActions.length,1,rawResult.warnings.join('; '));assert.equal(rawResult.state.skillPoints.balance,2);

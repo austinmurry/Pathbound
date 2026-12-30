@@ -35,3 +35,7 @@ Shared replay now handles Sparxie Ultimate rewards and Yao Guang Basic Punchline
 ## 6D.1E batch 3 evidence
 
 Pearl healing and linked Archetype previews, paid Evanescia Skill rewards and Fox debuff lifetimes have local coverage. Keep EL-R03 and EL-R09 open for same-hit timing, inherited resource sampling, automatic charges and teammate Banger transfers. Check both enhanced Basic variants in Build Studio. Silver Wolf LV.999 and Waveflair are next.
+
+## 6D.1E batch 4 evidence
+
+Silver Wolf MMR thresholds and Waveflair action gains now have shared replay coverage. Keep EL-R04 and EL-R09 open for Loot weights and live SPD conversions. Validate teammate trace counters, exact timing and combined dispatch before family exit.

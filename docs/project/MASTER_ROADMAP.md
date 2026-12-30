@@ -29,7 +29,7 @@ Owner-approved policy: [agent instructions](../../AGENTS.md) / D16. GPT-6.2 is t
 | 6D.1E Elation accuracy audit | GPT-6.3 Astra | Independent numerical and gameplay evidence gate |
 | Routine fixes, regression additions, and subsequent bounded implementation | GPT-6.2 | Maintain quality with usage-conscious defaults |
 
-6D.1E batch 2 passed at c803bdb. Batch 3 covers Pearl and Evanescia. Stay on GPT-6.3 Astra Medium for batch 4 because Silver Wolf LV.999 and Waveflair interact across SP spending, Loot, Fervor and wave transitions. Complete the family exit review before 6D.2.
+6D.1E batch 3 passed at cfc2517. Batch 4 covers Silver Wolf LV.999 and Waveflair. Stay on **GPT-6.3 Astra Medium** for batch 5 to check Aha and both Elation Trailblazer forms across Instant ordering, inherited damage and targeting. Complete the family exit review before 6D.2.
 
 ## Active Phase 6D
 Elation first (6D.1), then DoT, follow-up/summons, Break, direct damage, supports, sustain and remaining forms; overlap is expected. Do not claim complete kits from mapped abilities. The detailed [Elation log](../phase-6d-elation.md) and [calculator gates](../calculator-open-items.md) control completion.

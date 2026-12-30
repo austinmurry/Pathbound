@@ -298,7 +298,11 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
    const talent=rankedParams(unit.id,'150604')!;
    const result=advanceTeamResources(state,{kind:step.kind==='silverWolfUltimate'?'silverWolfGodmodeEnter':'silverWolfBasicComplete',unitId:unit.id,actionId:step.actionId},{...talents,[unit.id]:{characterId:'1506',params:talent}},ascended);
    if(result.warnings.length){warnings.push(...result.warnings);continue;}
+   const entry=step.kind==='silverWolfUltimate'?profile.majorTraceParams?.['1506103']:undefined;
+   const bonus=entry?advanceTeamResources(result.state,{kind:'silverWolfTraceMMR',unitId:unit.id,amount:entry[0]},{...talents,[unit.id]:{characterId:'1506',params:talent}},ascended):undefined;
+   if(bonus?.warnings.length){warnings.push(...bonus.warnings);continue;}
    const previous=state;state=result.state;publish(result,index,previous);
+   if(bonus){state=bonus.state;publish(bonus,index,result.state);}
    if(persistent&&step.kind==='silverWolfBasicComplete'&&unit.silverWolfLifecycle?.progress?.finalEmitted){const ids=unit.silverWolfLifecycle.progress.enemyIds;if(!attackRecords.some(a=>a.id===step.actionId))attackRecords.push({id:step.actionId,unitId:unit.id,enemyIds:[...ids],spent:0,completed:false});}
    const next=state.units.find(u=>u.id===unit.id)!;
    if(step.kind==='silverWolfUltimate'){
@@ -415,6 +419,18 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
     const mechanicId=u.characterId==='1513'?(u.control.waveflairEnhancedReady?'waveflairEnhancedElation':'waveflairElationSkill'):u.characterId==='1506'?(u.control.godmode?'sw999EnhancedElation':'sw999ElationSkill'):ids[u.characterId];
     if(!mechanicId){failed=true;warnings.push('Instant participant requires unresolved non-damage resource transition: '+id);break;}
     const seq=buildResourceAction({state:staged,unitId:id,mechanicId,profiles:ranked.profiles,skills:ranked.skills,context:ascended,instantPoints:consumed,instantEnemyCount:enemyCount});
+    const trace=u.characterId==='1506'?ranked.profiles[id]?.majorTraceParams?.['1506102']:undefined;
+    if(trace){
+     if(![trace[0],trace[1],trace[2],trace[3]].every(n=>Number.isInteger(n)&&n>=0)||trace[0]<=0||trace[1]<=trace[0]){
+      failed=true;warnings.push('Invalid Silver Wolf MMR thresholds.');break;
+     }
+     const amount=(consumed>=trace[0]?trace[2]:0)+(consumed>=trace[1]?trace[3]:0);
+     if(amount){
+      const bonus=advanceTeamResources(staged,{kind:'silverWolfTraceMMR',unitId:id,amount},talents,ascended);
+      if(bonus.warnings.length){failed=true;warnings.push(...bonus.warnings);break;}
+      staged=bonus.state;stagedResults.push(bonus);
+     }
+    }
     if(u.characterId==='1506'&&!u.control.godmode){
      const amount=rankedParams(id,'150620')?.[0];
      if(!seq||amount===undefined||!Number.isFinite(amount)||amount<0||seq.events.length||!seq.state?.some(x=>x.label==='Hidden MMR gained'&&x.value===amount)){failed=true;warnings.push('Regular Silver Wolf Elation Skill unavailable: '+id);break;}
@@ -562,6 +578,27 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
    // Stage all linked gains before publishing the attack. A missing rank,
    // ambiguous roster or failed grant must also undo the SP transaction.
    const rewards:ReturnType<typeof advanceTeamResources>[]=[];
+   let speedBuff:ReplayStep|undefined;
+   const waveSkill=step.mechanicId==='waveflairSkill';
+   if(payment&&(waveSkill||step.mechanicId==='waveflairUltimate'||step.mechanicId==='sw999Skill')){
+    const wolf=step.mechanicId==='sw999Skill';
+    const params=rankedParams(step.unitId,wolf?'150602':waveSkill?'151302':'151303');
+    const amount=params?.[wolf||waveSkill?1:2],fervor=params?.[waveSkill?2:1];
+    if(amount===undefined||!Number.isInteger(amount)||amount<0||(!wolf&&!Number.isInteger(fervor))){
+     warnings.push('Missing ranked action rewards: '+step.mechanicId);continue;
+    }
+    if(step.mechanicId==='waveflairUltimate'){
+     if(!params||!Number.isFinite(params[3])||params[3]<0||!Number.isInteger(params[4])||params[4]<1||params[4]>100){
+      warnings.push('Invalid Waveflair Ultimate speed buff.');continue;
+     }
+     const definition:EffectDefinition={id:'151303:speed',label:'Waveflair · Ultimate SPD',source:{kind:'character',id:'1513',characterId:'1513',abilityId:'151303'},trigger:'status_applied',recipient:'allies',channel:{kind:'stat',stat:'SPD%'},formula:{kind:'constant',value:params[3]*100},validation:'verified',stacking:{max:1,mode:'replace',refresh:'reset'},lifetime:{kind:'turns',count:params[4],clock:'recipient',boundary:'turn_end'},sampling:'snapshot',order:0};
+     speedBuff={kind:'activate',definition,input:{sourceUnitId:step.unitId,sourceCharacterId:'1513',targetUnitId:step.unitId,targetSide:'ally',event:'status_applied'}};
+    }
+    const reward=advanceTeamResources(payment.state,wolf?{kind:'punchlineGain',unitId:step.unitId,amount}:
+     {kind:'waveflairActionGain',unitId:step.unitId,amount,fervor:fervor!},talents,ascended);
+    if(reward.warnings.length){warnings.push(...reward.warnings);continue;}
+    rewards.push(reward);
+   }
    if(payment&&(step.mechanicId==='sparxieUltimate'||step.mechanicId==='yaoBasic'||step.mechanicId==='evanesciaSkill')){
     const sparxie=step.mechanicId==='sparxieUltimate';
     const base=sparxie?rankedParams(step.unitId,'150103')?.[0]:step.mechanicId==='yaoBasic'?rankedParams(step.unitId,'150202')?.[2]:rankedParams(step.unitId,'150502')?.[3];
@@ -594,13 +631,15 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
    const publishRewards=()=>{
     for(const reward of rewards){const previous=state;state=reward.state;publish(reward,index,previous);}
    };
-   if(step.mechanicId==='sparxieUltimate')publishRewards();
+   const beforeDamage=step.mechanicId==='sparxieUltimate'||step.mechanicId==='sw999Skill';
+   if(beforeDamage)publishRewards();
    if(basicStart&&step.swProgress)continue;
    for(const packet of sequence.events){
     const actor=packet.attackerUnitId??step.unitId;
     timeline.push({kind:'hit',packet:{...packet,attackerUnitId:actor},attackerId:actor,enemyId:step.enemyId});
    }
-   if(step.mechanicId!=='sparxieUltimate')publishRewards();
+   if(!beforeDamage)publishRewards();
+   if(speedBuff)timeline.push(speedBuff);
    continue;
   }
   if(step.kind==='loot'){
@@ -680,7 +719,7 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
    if(step.kind==='turn'&&(step.event==='turn_end'||step.event==='turn_start')&&state.units.some(u=>u.id===step.unitId)){warnings.push('Use resource turnStarted/turnEnded for allied turn boundaries.');continue;}
    timeline.push(step);continue;
   }
-  if(['silverWolfGodmodeEnter','silverWolfBasicStart','silverWolfBasicComplete'].includes(step.event.kind)){warnings.push('Use ranked Silver Wolf lifecycle boundaries.');continue;}
+  if(['waveflairActionGain','silverWolfTraceMMR','silverWolfGodmodeEnter','silverWolfBasicStart','silverWolfBasicComplete'].includes(step.event.kind)){warnings.push('Use the matching ranked action or lifecycle boundary.');continue;}
   let event=step.event;
   if(event.kind==='bangerGrant'&&event.duration!==null){
    const profile=ranked?.profiles[event.unitId];
