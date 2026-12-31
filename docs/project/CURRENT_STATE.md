@@ -1,10 +1,14 @@
 # PATHBOUND current state
 
-## 6D.1E batch 4 submitted for CI
+## 6D.1E batch 5 submitted for CI
+
+Batch 4 passed at `b8ea589` in [run 52845533462](https://github.com/austinmurry/Pathbound/actions/runs/52845533462). The [batch 5 audit](../phase-6d-elation.md) covers Aha targeting, SP, Wishpower and both Trailblazers’ Banger and attack rewards. Local tests 184/184 and production build passed. No schema changes.
+
+Stay on **GPT-6.3 Astra Medium** for batch 6 because the Elation exit review must reconcile cross-team ordering, resource accounting and independent damage evidence.
+
+## 6D.1E batch 4 accepted
 
 Batch 3 passed at `cfc2517` in [run 52592120698](https://github.com/austinmurry/Pathbound/actions/runs/52592120698). The [batch 4 audit](../phase-6d-elation.md) covers Silver Wolf Skill and MMR traces, Waveflair rewards and Ultimate SPD, Loot and wave continuation. Local tests 183/183 and production build passed. No schema or UI changes.
-
-Stay on **GPT-6.3 Astra Medium** for batch 5 to check Aha and both Elation Trailblazer forms across Instant ordering, inherited damage and targeting.
 
 ## 6D.1E batch 3 accepted
 

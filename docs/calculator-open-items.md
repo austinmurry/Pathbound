@@ -39,3 +39,7 @@ Pearl healing and linked Archetype previews, paid Evanescia Skill rewards and Fo
 ## 6D.1E batch 4 evidence
 
 Silver Wolf MMR thresholds and Waveflair action gains now have shared replay coverage. Keep EL-R04 and EL-R09 open for Loot weights and live SPD conversions. Validate teammate trace counters, exact timing and combined dispatch before family exit.
+
+## 6D.1E batch 5 evidence
+
+Shared replay covers Aha Basic and Skill Wishpower and both Trailblazers’ attack rewards. Review Emanator lifecycle, heal/shield triggers, next-Skill stacks, Banger sampling and Ultimate scheduling in the family exit audit. Check the Emanator selector in Build Studio.

@@ -193,6 +193,10 @@ test('Trailblazer targeted Ultimate branches by ally path and applies fixed Punc
   const settings={...DEFAULT_MECHANIC_SETTINGS,enableAbility:true};
   const input={mechanicId:'tb'+id+'Ultimate',characterId:id,skills:{[skill]:{params:[[.5,3,.5,10,20,5]]}},traceLevels:{[skill]:1},settings};
   const basic=buildMechanicSequence(input);
+  const linked={...input,majorTraceParams:{[id+'102']:[.15,1]},settings:{...settings,allyUnitId:'a'},teammateProfiles:{a:{id:'wrong',path:'Hunt'}}};
+  const invalid=buildMechanicSequence(linked);
+  assert.equal(invalid.state.at(-1).value,1);assert.match(invalid.state.at(-1).label,/Skill Points/);
+  assert.ok(invalid.notes.some(n=>n.includes('unavailable')));
   assert.equal(basic.events.length,0);
   assert.deepEqual(basic.state.map(x=>x.value),[50,3,5,50]);
   const seq=buildMechanicSequence({...input,settings:{...settings,allyHasElation:true,allyElement:'Ice',allyElation:150,allyCritRate:80,allyCritDamage:100,allySkillCoefficient:60,allySkillHits:2}});
@@ -1569,4 +1573,39 @@ test('Evanescia pays for Skill once and queued Fox refreshes each enemy after it
  assert.deepEqual(fox.warnings,[]);assert.equal(fox.replay.active.length,2);
  assert.equal(fox.replay.hits.length,4);assert.ok(fox.replay.hits.every(h=>!h.effects.length&&h.packet.vulnerabilityBonus===undefined));
  assert.equal(fox.state.units[0].resources.accumulatedEnergy,10);
+});
+
+test('Aha and both Elation Trailblazers resolve owned targets and paid action rewards once',async()=>{
+ const resources=url('elationResources'),builder=url('resourceActionBuilder',{mechanicSequences:url('mechanicSequences')});
+ const {replayResourceEffects}=await import(url('resourceReplay',{elationResources:resources,combatAdapter:adapter,lootSequence:url('lootSequence'),resourceActionBuilder:builder}));
+ const {EMPTY_RESOURCES,EMPTY_CONTROL_STATE}=await import(resources);
+ const unit=(id,characterId,banger)=>({id,characterId,resources:{...EMPTY_RESOURCES,banger},control:{...EMPTY_CONTROL_STATE},bangerGrants:banger?[{points:banger,remainingTurns:2}]:[]});
+ const talents={a:{characterId:'1511',params:[1,40,1,0,20,8,1,8,.4,3,10]}};
+ for(const form of ['8009','8010']){
+  const initial={punchline:0,units:[unit('a','1511',60),unit('t',form,5)],skillPoints:{balance:1,cap:5,transactions:{},thrill:{}}};
+  const profiles={a:{id:'a',characterId:'1511',element:'Quantum',path:'Elation',traceLevels:{'151101':1,'151102':1},majorTraceParams:{'1511101':[.2,3,1]},settings:{...DEFAULT_MECHANIC_SETTINGS,allyUnitId:'t',allyElement:'Fire'}},
+   t:{id:'t',characterId:form,element:'Lightning',path:'Elation',traceLevels:{[form+'01']:1,[form+'02']:1,[form+'04']:1},majorTraceParams:{},settings:DEFAULT_MECHANIC_SETTINGS}};
+  const skills={'151101':{params:[[.7,1]]},'151102':{params:[[.2,.5,0,0,1,1]]},[form+'01']:{params:[[1]]},[form+'02']:{params:[[.6,20]]},[form+'04']:{params:[[10,3,.3]]}};
+  const run=(state,unitId,mechanicId,extra={})=>replayResourceEffects(state,[{kind:'rankedAction',actionId:mechanicId,unitId,mechanicId,enemyId:'boss',maxEnergy:100,bangerDuration:2,...extra}],talents,[],undefined,undefined,{profiles,skills});
+  const aha=run(initial,'a','ahaSkill');
+  assert.deepEqual(aha.warnings,[]);assert.deepEqual(aha.replay.hits.map(h=>h.packet.element),['Quantum','Lightning']);
+  assert.equal(aha.state.units[0].resources.wishpower,1);assert.equal(aha.state.skillPoints.balance,1);assert.equal(aha.actionSpRecords[0].effectiveSpent,1);
+  assert.equal(run(aha.state,'a','ahaSkill').state.units[0].resources.wishpower,1);
+  assert.equal(run(initial,'a','ahaBasic').state.units[0].resources.wishpower,1);
+  profiles.a.majorTraceParams={};
+  const locked=run(initial,'a','ahaSkill');assert.equal(locked.replay.hits.length,1);assert.equal(locked.state.skillPoints.balance,0);
+  profiles.a.majorTraceParams={'1511101':[.2,3,1]};
+  profiles.a.settings.allyUnitId='a';assert.equal(run(initial,'a','ahaSkill').timeline.length,0);
+  profiles.a.settings.allyUnitId='t';
+  assert.equal(run({...initial,skillPoints:{...initial.skillPoints,balance:0}},'a','ahaSkill').timeline.length,0);
+  const skill='tb'+form+'Skill';
+  const tb=run(initial,'t',skill);assert.deepEqual(tb.warnings,[]);
+  assert.equal(tb.replay.hits[1].packet.pointsOverride,60);assert.equal(tb.state.units[1].resources.banger,25);
+  assert.equal(tb.state.punchline,3);assert.equal(tb.state.units[1].resources.energy,10);
+  const basic=run(tb.state,'t','tb'+form+'Basic',{maxEnergy:15});
+  assert.equal(basic.state.units[1].resources.energy,15);assert.equal(basic.state.punchline,6);
+  const empty={...initial,units:[initial.units[0],unit('t',form,0)]};
+  assert.equal(run(empty,'t',skill).replay.hits.length,1);
+  assert.deepEqual(run(initial,'t',skill,{bangerDuration:0}).state,initial);
+ }
 });

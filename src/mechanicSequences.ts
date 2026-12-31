@@ -485,7 +485,9 @@ export function buildMechanicSequence(input:{
       const teamCrit=p[0]+(ap&&valid(ap[0])?ap[0]:0);
       out.state=[{label:ap?'Team CRIT DMG bonus (%)':'Target CRIT DMG bonus (%)',value:teamCrit*100},{label:'Buff duration (turns)',value:p[1]},{label:'Punchline gained',value:p[5]}];
       const ally=settings.allyUnitId?input.teammateProfiles?.[settings.allyUnitId]:undefined;
-      if(settings.allyUnitId&&!ally){out.notes.push('Selected teammate profile is unavailable; no triggered action calculated.');break;}
+      const refund=input.majorTraceParams?.[template.characterId+'102']?.[1];
+      if(refund!==undefined&&Number.isInteger(refund)&&refund>0)out.state.push({label:'Skill Points restored before cap',value:refund});
+      if(settings.allyUnitId&&(!ally||ally.id!==settings.allyUnitId||!ally.path)){out.notes.push('Selected teammate profile is unavailable; no triggered action calculated.');break;}
       if(ally?ally.path.toLowerCase()!=='elation':!settings.allyHasElation){out.state.push({label:'Target action advance (%)',value:p[2]*100});break;}
       out.state.push({label:'Target Certified Banger gained',value:p[3]},{label:'Triggered skill fixed Punchline',value:p[4]});
       if(ally){
@@ -600,11 +602,17 @@ export function buildMechanicSequence(input:{
       out.notes.push('Woe’s Whisper vulnerability is applied in the action preview from the recorded skill; random hits assume inspected target.');
       break;
     case 'ahaBasic':add('Basic · Quantum Elation','elation',p[0],'Quantum','none',1,{usingBanger:true});break;
-    case 'ahaSkill':
+    case 'ahaSkill':{
+      const target=settings.allyUnitId?input.teammateProfiles?.[settings.allyUnitId]:undefined;
+      if(settings.allyUnitId&&(!target||target.id!==settings.allyUnitId||target.characterId==='1511')){
+        out.notes.push('Select another linked teammate as Emanator.');break;
+      }
+      const element=target?target.element:settings.allyElement;
       add('Skill · Quantum Elation follow-up','elation',p[1],'Quantum','none',1,{usingBanger:true,isFollowUp:true});
-      if(input.majorTraceParams?.['1511101']&&settings.allyElement)add('Major trace · Emanator element Elation','elation',input.majorTraceParams['1511101'][0],settings.allyElement,'none',1,{usingBanger:true});
+      if(input.majorTraceParams?.['1511101']&&element)add('Major trace · Emanator element Elation','elation',input.majorTraceParams['1511101'][0],element,'none',1,{usingBanger:true});
       else out.notes.push('Select Emanator element with the major trace unlocked for the extra hit.');
       break;
+    }
     case 'ahaElationSkill':
       add('Elation Skill · area','elation',p[0],'Quantum','none',1,{usingBanger:false});
       if((settings.instantDamage??0)>0)add('Instant · ally damage tally share','detonation',p[1]/(settings.enemyCount??1),'Quantum','none',1,{preMitigatedInput:settings.instantDamage});

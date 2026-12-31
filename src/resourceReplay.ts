@@ -10,7 +10,7 @@ import type {GameData} from './hsrStats';
 export type RankedReplayContext={profiles:Readonly<Record<string,TeammateProfile>>;skills:GameData['character_skills'];instantResourceProfiles?:Readonly<Record<string,{maxEnergy:number;bangerDuration:number}>>;resolveSwordHp?:(prefix:readonly ReplayStep[],instants:readonly InstantDamageGroup[],loot:readonly LootDamageGroup[],candidate:LootDamageGroup)=>Readonly<Record<string,number>>|undefined;};
 export type ResourceDispatchProfile={characterId:string;enemyId:string;maxEnergy?:number;bangerDuration?:number};
 export type ResourceDispatchOptions={profiles:Readonly<Record<string,ResourceDispatchProfile>>;buildAction:(request:ResourceActionRequest,state:TeamResourceState)=>readonly import('./combatAdapter').ActionPacket[];maxActions?:number;priorActions?:number;queueMode?:'legacy'|'explicit'};
-export type ResourceReplayStep=ReplayStep|{kind:'combatTurn';unitId:string;turnId:string;boundary:'start'|'end';turnKind?:'normal'|'extra'}|{kind:'expirePaidLoot';expectedId:string}|{kind:'dispatchSecondary';expectedId?:string;enemyIds?:readonly string[];randomTargets?:readonly string[]}|{kind:'attackCompleted';actionId:string;boonTargets?:Readonly<Record<string,readonly string[]>>;pearlTarget?:string}|{kind:'pearlNextAttack';attackId:string;unitId:string;enemyId:string}|{kind:'ahaInstant';instantId:string;ahaUnitId?:string;participants:readonly string[];consumed:number;enemyId:string;enemyCount:number;enemyIds?:readonly string[];randomTargets?:Readonly<Record<string,readonly string[]>>;inlineFox?:boolean}|{kind:'silverWolfUltimate';unitId:string;actionId:string}|{kind:'silverWolfBasicComplete';unitId:string;actionId:string}|{kind:'silverWolfBounce';unitId:string;actionId:string;start:number;targets:readonly string[]}|{kind:'silverWolfWaveInterrupt';unitId:string;actionId:string;waveId:string}|{kind:'silverWolfWaveResume';unitId:string;actionId:string;waveId:string;enemyIds:readonly string[]}|{kind:'silverWolfFinalHit';unitId:string;actionId:string}|{kind:'sparxieFarming';unitId:string;actionId:string;gift:'straightFire'|'unrealBanger';cost:number}|{kind:'rankedAction';unitId:string;mechanicId:string;enemyId:string;maxEnergy?:number;actionId?:string;swProgress?:{waveId:string;enemyIds:readonly string[];lootAfter:readonly number[]}}|{kind:'resource';event:TeamResourceEvent;originId?:string}|{kind:'loot';unitId:string;params:readonly number[];attempt:LootAttempt;enemyCount:number;skillPointCap:number;startingSkillPoints:number;startingChance:number;resetChance?:boolean;spEventId?:string;attemptId?:string;freeBasicId?:string;secondaryId?:string;damage?:{enemyIds:readonly string[];postHitHp?:Readonly<Record<string,number>>}};
+export type ResourceReplayStep=ReplayStep|{kind:'combatTurn';unitId:string;turnId:string;boundary:'start'|'end';turnKind?:'normal'|'extra'}|{kind:'expirePaidLoot';expectedId:string}|{kind:'dispatchSecondary';expectedId?:string;enemyIds?:readonly string[];randomTargets?:readonly string[]}|{kind:'attackCompleted';actionId:string;boonTargets?:Readonly<Record<string,readonly string[]>>;pearlTarget?:string}|{kind:'pearlNextAttack';attackId:string;unitId:string;enemyId:string}|{kind:'ahaInstant';instantId:string;ahaUnitId?:string;participants:readonly string[];consumed:number;enemyId:string;enemyCount:number;enemyIds?:readonly string[];randomTargets?:Readonly<Record<string,readonly string[]>>;inlineFox?:boolean}|{kind:'silverWolfUltimate';unitId:string;actionId:string}|{kind:'silverWolfBasicComplete';unitId:string;actionId:string}|{kind:'silverWolfBounce';unitId:string;actionId:string;start:number;targets:readonly string[]}|{kind:'silverWolfWaveInterrupt';unitId:string;actionId:string;waveId:string}|{kind:'silverWolfWaveResume';unitId:string;actionId:string;waveId:string;enemyIds:readonly string[]}|{kind:'silverWolfFinalHit';unitId:string;actionId:string}|{kind:'sparxieFarming';unitId:string;actionId:string;gift:'straightFire'|'unrealBanger';cost:number}|{kind:'rankedAction';unitId:string;mechanicId:string;enemyId:string;maxEnergy?:number;bangerDuration?:number;actionId?:string;swProgress?:{waveId:string;enemyIds:readonly string[];lootAfter:readonly number[]}}|{kind:'resource';event:TeamResourceEvent;originId?:string}|{kind:'loot';unitId:string;params:readonly number[];attempt:LootAttempt;enemyCount:number;skillPointCap:number;startingSkillPoints:number;startingChance:number;resetChance?:boolean;spEventId?:string;attemptId?:string;freeBasicId?:string;secondaryId?:string;damage?:{enemyIds:readonly string[];postHitHp?:Readonly<Record<string,number>>}};
 // Reconcile reservations only at replay boundaries. During an action the
 // resource state and FIFO are staged separately until publication.
 function paidQueueMatches(initial:TeamResourceState,pending:readonly SecondaryQueueEntry[]){
@@ -572,12 +572,40 @@ export function replayResourceEffects(initial:TeamResourceState,steps:readonly R
     if(!id?.trim()||!actor||(!basic&&!paid&&!free)){warnings.push('Shared ranked action requires identity and supported SP rule: '+step.mechanicId);continue;}
     if(actor.characterId==='1506'&&((step.mechanicId==='sw999EnhancedBasic'&&!actor.control.godmode)||(['sw999Basic','sw999Skill'].includes(step.mechanicId)&&actor.control.godmode))){warnings.push('Silver Wolf action variant does not match Godmode.');continue;}
     if(persistent&&paid&&actionState.units.filter(u=>u.characterId==='1506'&&u.control.godmode&&u.resources.banger>0).length>1){warnings.push('Ambiguous active Silver Wolf zones.');continue;}
-    payment=advanceTeamResources(actionState,{kind:'skillPointChange',unitId:actor.id,eventId:id,spend:paid?1:0,gain:basic?1:0},talents,ascended);
+    const ahaTrace=step.mechanicId==='ahaSkill'?ranked?.profiles[actor.id]?.majorTraceParams?.['1511101']:undefined;
+    if(ahaTrace&&(!Number.isInteger(ahaTrace[2])||ahaTrace[2]<0||sequence.events.length!==2)){
+     warnings.push('Aha trace requires a valid Emanator element and SP refund.');continue;
+    }
+    payment=advanceTeamResources(actionState,{kind:'skillPointChange',unitId:actor.id,eventId:id,spend:paid?1:0,gain:basic?1:ahaTrace?.[2]??0},talents,ascended);
     if(payment.warnings.length){warnings.push(...payment.warnings);continue;}
    }
    // Stage all linked gains before publishing the attack. A missing rank,
    // ambiguous roster or failed grant must also undo the SP transaction.
    const rewards:ReturnType<typeof advanceTeamResources>[]=[];
+   if(payment&&(step.mechanicId==='ahaBasic'||step.mechanicId==='ahaSkill')){
+    const wish=advanceTeamResources(payment.state,{kind:'ahaActionCompleted',unitId:step.unitId},talents,ascended);
+    if(wish.warnings.length){warnings.push(...wish.warnings);continue;}
+    rewards.push(wish);
+   }
+   if(payment&&['tb8009Basic','tb8010Basic','tb8009Skill','tb8010Skill'].includes(step.mechanicId)){
+    const form=step.mechanicId.slice(2,6),talent=rankedParams(step.unitId,form+'04');
+    const actor=payment.state.units.find(u=>u.id===step.unitId)!;
+    const cap=step.maxEnergy;
+    if(!talent||![talent[0],talent[1]].every(n=>Number.isInteger(n)&&n>=0)||cap===undefined||!Number.isFinite(cap)||cap<=0||cap>100000||actor.resources.energy>cap){
+     warnings.push('Trailblazer attack requires recorded Talent and actual Max Energy.');continue;
+    }
+    const points=advanceTeamResources(payment.state,{kind:'punchlineGain',unitId:step.unitId,amount:talent[1]},talents,ascended);
+    if(points.warnings.length){warnings.push(...points.warnings);continue;}
+    points.state= {...points.state,units:points.state.units.map(u=>u.id===step.unitId?{...u,resources:{...u.resources,energy:Math.min(cap,u.resources.energy+talent[0])}}:u)};
+    rewards.push(points);
+    if(step.mechanicId.endsWith('Skill')){
+     const amount=rankedParams(step.unitId,form+'02')?.[1];
+     if(amount===undefined||step.bangerDuration===undefined){warnings.push('Trailblazer Skill needs Banger amount and explicit duration.');continue;}
+     const grant=advanceTeamResources(points.state,{kind:'bangerGrant',unitId:step.unitId,amount,duration:step.bangerDuration},talents,ascended);
+     if(grant.warnings.length){warnings.push(...grant.warnings);continue;}
+     rewards.push(grant);
+    }
+   }
    let speedBuff:ReplayStep|undefined;
    const waveSkill=step.mechanicId==='waveflairSkill';
    if(payment&&(waveSkill||step.mechanicId==='waveflairUltimate'||step.mechanicId==='sw999Skill')){

@@ -28,6 +28,10 @@ export function buildResourceAction(input:{state:TeamResourceState;unitId:string
   const sampled=linked&&p.id===id?sampleResourceSettings(state,id,p.settings,context):null;
   if(sampled)sampledProfiles[id]={...p,settings:sampled};
  }
+ // The caster must hold Banger to enable the Talent. Only its scaling
+ // uses the team's highest balance, including in ordinary non-Ascended play.
+ if(input.mechanicId==='tb8009Skill'||input.mechanicId==='tb8010Skill')
+  settings.certifiedBangerPoints=Math.max(...state.units.map(u=>u.resources.banger));
  const elationIds=context?.elationUnitIds;
  const waveEligible=!!state.ascended&&context?.completeRoster===true&&context.waveflairTraceUnits?.includes(unitId)&&elationIds?.length===2&&elationIds.includes(unitId)&&elationIds.includes(context.ahaUnitId);
  const effective={...settings,foxVulnerability:false,enableAbility:true,...(input.instantPoints!==undefined?{punchline:input.instantPoints,instantDamage:0,enemyCount:input.instantEnemyCount??1}:{}),...(input.maxEnergy!==undefined?{maxEnergy:input.maxEnergy}:{}),

@@ -78,7 +78,7 @@ export default function MechanicsPanel(props:Props){
     const actionEffects=typeof vulnerability==='number'&&Number.isFinite(vulnerability)&&!effects.some(e=>e.kind==='vulnerability'&&e.source.includes('Let Thy Fortune Burst in Flames'))?[...effects,{kind:'vulnerability' as const,value:vulnerability*100,source:'Woe’s Whisper',target:'enemy' as const}]:effects;
     return evaluateMechanicSequence({sequence,stats,enemy,settings,effects:actionEffects,additionalElation,attackerProfiles:props.teammateProfiles});
   },[sequence,stats,enemy,settings,effects,additionalElation,chosen,skills,traceLevels,props.teammateProfiles]);
-  const automaticAlly=['yaoGreatBoon','tb8009Ultimate','tb8010Ultimate','pearlElationSkill'].includes(chosen);
+  const automaticAlly=['ahaSkill','yaoGreatBoon','tb8009Ultimate','tb8010Ultimate','pearlElationSkill'].includes(chosen);
   const ally=settings.allyUnitId?props.teammateProfiles?.[settings.allyUnitId]:undefined;
   const usesBanger=['ahaUltimate','ahaBasic','ahaSkill','evanesciaUltimate','evanesciaElation','evanesciaSkill','evanesciaFox','yaoGreatBoon','pearlWave','pearlNight','sw999Basic','sw999Skill','waveflairSkill','waveflairUltimate','tb8009Skill','tb8010Skill','sparxieEnhanced','sparxieUltimate','sw999EnhancedBasic','sw999Loot'].includes(chosen);
   const hasElation=usesBanger||['tb8009Ultimate','tb8010Ultimate'].includes(chosen)||(chosen.endsWith('ElationSkill')&&chosen!=='sw999ElationSkill')||['sw999EnhancedElation','waveflairEnhancedElation','waveflairFervor'].includes(chosen);
